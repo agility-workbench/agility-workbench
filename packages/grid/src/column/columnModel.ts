@@ -844,12 +844,14 @@ export class ColumnModel implements IColumnModel {
    * the session registry by colId, so widths and live SortModel references survive
    * re-discoveries. Returns generated leaf colId → instanceID plus whether the layout actually
    * changed — an identical discovery (same ids and labels) is a no-op, so per-request reconciles
-   * don't thrash the header.
+   * don't thrash the header. `force` rebuilds anyway: the signature cannot see what generated
+   * columns inherit from their sources (formatter, formatter options, type), so a source column
+   * redefined in place takes it.
    */
-  setPivotResultColumns(defs: ColDef[]): { resolution: Map<string, string>; changed: boolean } {
+  setPivotResultColumns(defs: ColDef[], force = false): { resolution: Map<string, string>; changed: boolean } {
     if (!this.pivotDisplayActive) this.enterPivotDisplay();
     const signature = this.pivotDefsSignature(defs);
-    if (signature === this.pivotLayoutSignature) {
+    if (!force && signature === this.pivotLayoutSignature) {
       return { resolution: new Map(this.pivotResolutionCache), changed: false };
     }
 
@@ -1423,16 +1425,20 @@ export class ColumnModel implements IColumnModel {
     }
 
     const collator = column.getCollator();
+    // The node's value when there is a node; the value handed in when there is none — a
+    // server-side pivot orders its header from pivot values the server sent, with no rows behind
+    // them (see finishPivotDiscovery).
+    const valueOf = (value: any, node: IRowNode | undefined) => (node ? column.getValue(node) : value);
     const comparator = numericLikely
       ? (a: any, b: any, nodeA: IRowNode, nodeB: IRowNode) => {
-        const av = column.getValue(nodeA), bv = column.getValue(nodeB);
+        const av = valueOf(a, nodeA), bv = valueOf(b, nodeB);
         if (av === bv) return 0;
         if (av == null) return -1;
         if (bv == null) return 1;
         return (Number(av) - Number(bv));
       }
       : (a: any, b: any, nodeA: IRowNode, nodeB: IRowNode) => {
-        const av = column.getValue(nodeA), bv = column.getValue(nodeB);
+        const av = valueOf(a, nodeA), bv = valueOf(b, nodeB);
         if (av === bv) return 0;
         if (av == null) return -1;
         if (bv == null) return 1;

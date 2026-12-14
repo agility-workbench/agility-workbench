@@ -3,6 +3,48 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## 1.18.0 — 2026-12-14
+
+### Features
+
+- **Pivot mode works on the server-side row model.** The server computes the values. Each
+  `getRows` request carries `request.pivot` (`pivotBy` column keys, the `values` measures as
+  `{ key, type }`, `maxPivotColumns`) alongside the usual `groupBy`/`groupKeys`, and `aggregates` is
+  empty while pivoting. The server returns group rows with one value per pivot field under a
+  property it names, and declares the complete field list for the current filters on every root
+  response as `pivotFields: [{ field, pivotKeys, valueKey, aggregate }]` (new types
+  `IServerSidePivot`, `IServerSidePivotField`). The grid orders the generated header itself
+  (`pivotComparator`, then the column comparator, blanks last — the client-side order) and applies
+  `maxPivotColumns` and `pivotColumnLimitReached` as client-side. It never asks for leaf rows: the
+  deepest row-group level does not expand, and with no row groups the request is for the single
+  grand-total row, shown as **Total**. A sort on a generated column is sent with its field as the
+  key; when a reconfigured pivot reloads before the server has named that field again, the grid
+  asks once more, sorted, as soon as it has. A change of pivot columns, measures or row groups
+  refetches. The header order calls a column's sort comparator without row nodes (there are no
+  rows behind the server's pivot values); a comparator that reads them needs `pivotComparator`. Footer grand totals per
+  generated column come from `getAggregates` / `serverSideAggregationSource`, whose request gains
+  the same `pivot` block. Without one, the footer of a grouped server-side pivot stays empty. The
+  column panel, the toolbar toggle, the state layers, sheets and the pivot export work unchanged;
+  the export writes the group rows the grid has loaded. Malformed fields, and a root response
+  without `pivotFields`, warn once. `isPivotSupported()` is now false only with tree data, and the
+  sheet strip's **+** tooltip says so ("Pivot sheets cannot be used with tree data").
+
+### Fixes
+
+- **Changing column definitions while pivoted now reformats the pivot value columns.** A value
+  column inherits its source column's `valueFormatter` and `formatterOptions`, but a new definition
+  for the source (rounding an average with `formatterOptions: { maximumFractionDigits: 1 }`, say)
+  only reached the generated columns once a role changed, because they were rebuilt only when their
+  ids or labels changed. They are now rebuilt from the current pivot as soon as the definitions are
+  replaced, on both row models, keeping their widths and sorts and without a refetch.
+
+- **Whole-dataset totals on the server-side row model are fetched once per distinct request.** The
+  grid used to call `getAggregates` / `serverSideAggregationSource` again on every block arrival,
+  page move and group expansion, though none of them changes the totals. It now asks again only
+  when the request changes (filters, quick filter, sort, measures, pivot), after
+  `refreshServerSideData()` or a transaction, when the aggregation source changes, or after a
+  failed request.
+
 ## 1.17.0 — 2026-11-17
 
 ### Features
