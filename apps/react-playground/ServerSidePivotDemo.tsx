@@ -207,6 +207,7 @@ function describeResponse(result: ReturnType<typeof serveRows>): string {
 export function ServerSidePivotDemo() {
   const apiRef = useRef<IGridAPI | null>(null);
   const [withTotals, setWithTotals] = useState(true);
+  const [roundNumbers, setRoundNumbers] = useState(true);
   const [generation, setGeneration] = useState(0);
   const [log, setLog] = useState<LogEntry | null>(null);
   const [rowRequests, setRowRequests] = useState(0);
@@ -240,9 +241,14 @@ export function ServerSidePivotDemo() {
     { colId: "country", key: "country", label: "Country", width: 130 },
     { colId: "quarter", key: "quarter", label: "Quarter", width: 110 },
     { colId: "product", key: "product", label: "Product", width: 130 },
-    { colId: "units", key: "units", label: "Units", width: 110, type: ColumnType.NUMBER },
+    // Pivot value columns take their formatting from the source column (counts excepted), so
+    // these options round an "Units — Average" measure too. Live: the columnDefs prop is.
+    {
+      colId: "units", key: "units", label: "Units", width: 110, type: ColumnType.NUMBER,
+      ...(roundNumbers ? { formatterOptions: { maximumFractionDigits: 1 } } : {}),
+    },
     { colId: "revenue", key: "revenue", label: "Revenue", width: 140, type: ColumnType.CURRENCY },
-  ], []);
+  ], [roundNumbers]);
 
   const onGridReady = (api: IGridAPI) => {
     apiRef.current = api;
@@ -251,7 +257,10 @@ export function ServerSidePivotDemo() {
     api.setPivotMode(true);
     api.setRowGroupColumns(["region"]);
     api.setPivotColumns(["quarter"]);
-    api.setAggregates([{ colId: "revenue", type: AggregateType.SUM }]);
+    api.setAggregates([
+      { colId: "revenue", type: AggregateType.SUM },
+      { colId: "units", type: AggregateType.AVG },
+    ]);
   };
 
   useEffect(() => {
@@ -276,6 +285,10 @@ export function ServerSidePivotDemo() {
         <label style={smallLabel}>
           <input type="checkbox" checked={withTotals} onChange={(e) => setWithTotals(e.target.checked)} />
           getAggregates on the data source (footer grand totals)
+        </label>
+        <label style={smallLabel}>
+          <input type="checkbox" checked={roundNumbers} onChange={(e) => setRoundNumbers(e.target.checked)} />
+          Round Units to 1 decimal (formatterOptions on the source column)
         </label>
         <button className="btn" type="button" onClick={() => apiRef.current?.setPivotMode(!apiRef.current.getPivotMode())}>
           Toggle pivot mode

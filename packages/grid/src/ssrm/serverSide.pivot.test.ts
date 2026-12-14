@@ -584,4 +584,28 @@ describe("server-side pivot", () => {
     expect(leafColIds(core)).toContain("pv:Q2|revenue|sum");
     expect(cell(core, viewNodes(core)[0], "pv:Q2|revenue|sum")).toBe(17);
   });
+
+  it("formats a measure through its source column, and a column-def change while pivoted reformats it", async () => {
+    const { source } = makePivotServer();
+    const core = makeGrid(source);
+    await flush();
+    core.dispatch({ type: "pivotModeSet", on: true });
+    core.dispatch({ type: "rowGroupSet", colIds: ["region"] });
+    core.dispatch({ type: "aggregateModelSet", aggregateModels: [{ key: "revenue", type: AggregateType.AVG }] });
+    core.dispatch({ type: "pivotColumnsSet", colIds: ["quarter"] });
+    await flush();
+    const avgQ2 = () => core.getColumnModel().getLeaves().find(c => c.colId === "pv:Q2|revenue|avg")!;
+    const [emea] = viewNodes(core);
+    // EMEA Q2: (10 + 7) / 2 = 8.5
+    expect(avgQ2().formatValue(8.5, emea)).toBe("8.5");
+
+    core.setColumnDefsFromProps(COLUMN_DEFS.map(d =>
+      d.colId === "revenue" ? { ...d, formatterOptions: { maximumFractionDigits: 0 } } : { ...d }));
+    await flush();
+
+    expect(core.getPivotMode()).toBe(true);
+    expect(avgQ2().formatValue(8.5, emea)).toBe("9");
+    // Rebuilt in place: the stamped cells still resolve, without a refetch.
+    expect(cell(core, viewNodes(core)[0], "pv:Q2|revenue|avg")).toBe(8.5);
+  });
 });

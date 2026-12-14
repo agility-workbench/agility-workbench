@@ -844,12 +844,14 @@ export class ColumnModel implements IColumnModel {
    * the session registry by colId, so widths and live SortModel references survive
    * re-discoveries. Returns generated leaf colId → instanceID plus whether the layout actually
    * changed — an identical discovery (same ids and labels) is a no-op, so per-request reconciles
-   * don't thrash the header.
+   * don't thrash the header. `force` rebuilds anyway: the signature cannot see what generated
+   * columns inherit from their sources (formatter, formatter options, type), so a source column
+   * redefined in place takes it.
    */
-  setPivotResultColumns(defs: ColDef[]): { resolution: Map<string, string>; changed: boolean } {
+  setPivotResultColumns(defs: ColDef[], force = false): { resolution: Map<string, string>; changed: boolean } {
     if (!this.pivotDisplayActive) this.enterPivotDisplay();
     const signature = this.pivotDefsSignature(defs);
-    if (signature === this.pivotLayoutSignature) {
+    if (!force && signature === this.pivotLayoutSignature) {
       return { resolution: new Map(this.pivotResolutionCache), changed: false };
     }
 

@@ -151,6 +151,12 @@ The mode is updatable at runtime (`updateGridOptions({ pivotColumnMoveMode })`,
 or the React prop / Angular input). In both modes generated columns stay
 unpinnable and confined to the pivot area.
 
+- A generated value column formats like its source column: it inherits the
+  source's `valueFormatter` and `formatterOptions` (counts excepted, which stay
+  plain numbers). To round an average, set the options on the source column,
+  for example `formatterOptions: { maximumFractionDigits: 1 }` on Units. A
+  change to the column definitions while pivoted reformats the generated
+  columns at once, without re-deriving the pivot or refetching.
 - `pivotResultColumnDef` styles every generated value column (width, cell
   class, formatter) without being able to unlock the grid-owned behavior.
 - `pivotComparator` on a pivot column orders its distinct values across the

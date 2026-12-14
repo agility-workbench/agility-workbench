@@ -191,17 +191,25 @@ function describeResponse(result: ReturnType<typeof serveRows>): string {
   return `rows: ${result.rows.length} of ${result.totalRows} · ${fieldText}`;
 }
 
-const COLUMNS: ColDef[] = [
-  { colId: "region", key: "region", label: "Region", width: 130 },
-  { colId: "country", key: "country", label: "Country", width: 130 },
-  { colId: "quarter", key: "quarter", label: "Quarter", width: 110 },
-  { colId: "product", key: "product", label: "Product", width: 130 },
-  { colId: "units", key: "units", label: "Units", width: 110, type: ColumnType.NUMBER },
-  { colId: "revenue", key: "revenue", label: "Revenue", width: 140, type: ColumnType.CURRENCY },
-];
+// Pivot value columns take their formatting from the source column (counts excepted), so the
+// Units options round an "Units — Average" measure too. Live: applied with api.setColumnDefs.
+function columns(roundNumbers: boolean): ColDef[] {
+  return [
+    { colId: "region", key: "region", label: "Region", width: 130 },
+    { colId: "country", key: "country", label: "Country", width: 130 },
+    { colId: "quarter", key: "quarter", label: "Quarter", width: 110 },
+    { colId: "product", key: "product", label: "Product", width: 130 },
+    {
+      colId: "units", key: "units", label: "Units", width: 110, type: ColumnType.NUMBER,
+      ...(roundNumbers ? { formatterOptions: { maximumFractionDigits: 1 } } : {}),
+    },
+    { colId: "revenue", key: "revenue", label: "Revenue", width: 140, type: ColumnType.CURRENCY },
+  ];
+}
 
 export function mountServerSidePivotDemo(container: HTMLElement): () => void {
   let withTotals = true;
+  let roundNumbers = true;
   let lastRequest = "—";
   let lastResponse = "—";
   let rowRequests = 0;
@@ -254,6 +262,10 @@ export function mountServerSidePivotDemo(container: HTMLElement): () => void {
   }
 
   const smallLabel = { fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "4px" };
+  const roundBox = checkbox(roundNumbers, value => {
+    roundNumbers = value;
+    api.setColumnDefs(columns(roundNumbers));
+  });
   const totalsBox = checkbox(withTotals, value => {
     withTotals = value;
     remount();
@@ -272,6 +284,7 @@ export function mountServerSidePivotDemo(container: HTMLElement): () => void {
     ),
     toolbarRow(
       field("getAggregates on the data source (footer grand totals)", totalsBox, { style: smallLabel }),
+      field("Round Units to 1 decimal (formatterOptions on the source column)", roundBox, { style: smallLabel }),
       btn("Toggle pivot mode", () => api.setPivotMode(!api.getPivotMode())),
       btn("Remount grid", () => remount()),
     ),
@@ -284,7 +297,7 @@ export function mountServerSidePivotDemo(container: HTMLElement): () => void {
 
   function create(): IGridAPI {
     const grid = createGrid(host, {
-      columnDefs: COLUMNS,
+      columnDefs: columns(roundNumbers),
       rowIdKey: "id",
       rowModelType: "serverSide",
       // The data source is a creation-time decision here, so a wiring change rebuilds the grid.
@@ -298,7 +311,10 @@ export function mountServerSidePivotDemo(container: HTMLElement): () => void {
     grid.setPivotMode(true);
     grid.setRowGroupColumns(["region"]);
     grid.setPivotColumns(["quarter"]);
-    grid.setAggregates([{ colId: "revenue", type: AggregateType.SUM }]);
+    grid.setAggregates([
+      { colId: "revenue", type: AggregateType.SUM },
+      { colId: "units", type: AggregateType.AVG },
+    ]);
     return grid;
   }
 

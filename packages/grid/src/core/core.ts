@@ -228,6 +228,8 @@ export class GridCore implements IGridCore {
   private pivotSeeded = false;
   // Last reported generated-column truncation (0 = not truncated) — see setPivotColumnLimit.
   private pivotLimitTruncated = 0;
+  // The discovery the generated columns were last built from (see refreshPivotResultColumnDefs).
+  private lastPivotDiscovery: PivotDiscovery | null = null;
   // Pivot mode is a state LAYER, not a lens over the current state: the roles assigned while
   // pivoted (row groups, pivot columns, values) describe the pivot view alone. So entering stashes
   // the flat grid's state here and exiting restores it, while exiting stashes the pivot view's own
@@ -700,6 +702,7 @@ export class GridCore implements IGridCore {
     this.reconcileAggregateModelColumns();
     this.reconcileGroupModelColumns();
     this.reconcilePivotModelColumns();
+    this.refreshPivotResultColumnDefs();
     // One-time: apply the initial pivot options now that columns exist to resolve against. The
     // next data-bearing request carries the pivot state; entering mode here costs no extra derive.
     if (!this.pivotSeeded) {
@@ -5228,12 +5231,17 @@ export class GridCore implements IGridCore {
   // group-node aggregateValues the cell renderer can read directly. An unchanged discovery is a
   // no-op (no layout rebuild, no event), so per-request reconciles don't thrash the header.
   onPivotResult(_id: number, discovery: PivotDiscovery): PivotResolution {
+    this.lastPivotDiscovery = discovery;
+    return this.reconcilePivotResultColumns(discovery, false);
+  }
+
+  private reconcilePivotResultColumns(discovery: PivotDiscovery, force: boolean): PivotResolution {
     const defs = buildPivotResultColDefs({
       discovery,
       pivotColumns: this.pivotColumns,
       pivotResultColumnDef: this.options.pivotResultColumnDef,
     });
-    const { resolution, changed } = this.columnModel.setPivotResultColumns(defs);
+    const { resolution, changed } = this.columnModel.setPivotResultColumns(defs, force);
     if (changed) {
       this.clearSelectionForColumnChange();
       // Rows paint right after this returns — the renderer rebuilds its pool/header on this event
@@ -5242,6 +5250,19 @@ export class GridCore implements IGridCore {
     }
     this.setPivotColumnLimit(discovery.truncatedLeafCount);
     return resolution;
+  }
+
+  /**
+   * Column defs were replaced while the pivot layout is displayed: rebuild the generated columns
+   * from the last discovery, now, so what they inherit from their sources (formatter, formatter
+   * options, type) follows the new defs. Not left to the next discovery: a defs swap that changes
+   * no role triggers none on the server-side model, and the client-side one would find the same
+   * ids and labels and keep the old columns. Generated instances are reused by colId, so the
+   * instanceIDs group rows are stamped under stay valid and nothing refetches.
+   */
+  private refreshPivotResultColumnDefs(): void {
+    if (!this.pivotMode || !this.lastPivotDiscovery || !this.columnModel.isPivotDisplayActive()) return;
+    this.reconcilePivotResultColumns(this.lastPivotDiscovery, true);
   }
 
   /**

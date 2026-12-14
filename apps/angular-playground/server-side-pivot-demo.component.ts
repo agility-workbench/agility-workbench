@@ -1,4 +1,4 @@
-import { Component, signal } from "@angular/core";
+import { Component, computed, signal } from "@angular/core";
 import {
   AggregateType,
   AwbGrid,
@@ -219,6 +219,10 @@ function describeResponse(result: ReturnType<typeof serveRows>): string {
         <input type="checkbox" [checked]="withTotals()" (change)="onTotalsChange($event)" />
         getAggregates on the data source (footer grand totals)
       </label>
+      <label style="font-size: 12px; display: flex; align-items: center; gap: 4px">
+        <input type="checkbox" [checked]="roundNumbers()" (change)="onRoundChange($event)" />
+        Round Units to 1 decimal (formatterOptions on the source column)
+      </label>
       <button class="btn" type="button" (click)="togglePivotMode()">Toggle pivot mode</button>
       <button class="btn" type="button" (click)="remount()">Remount grid</button>
     </div>
@@ -238,7 +242,7 @@ function describeResponse(result: ReturnType<typeof serveRows>): string {
     <div style="flex: 1; min-width: 0; min-height: 0">
       @for (gen of [generation()]; track gen) {
         <awb-grid
-          [columnDefs]="columnDefs"
+          [columnDefs]="columnDefs()"
           rowIdKey="id"
           rowModelType="serverSide"
           [serverSideDataSource]="makeDataSource()"
@@ -254,6 +258,7 @@ function describeResponse(result: ReturnType<typeof serveRows>): string {
 })
 export class ServerSidePivotDemoComponent {
   readonly withTotals = signal(true);
+  readonly roundNumbers = signal(true);
   readonly lastRequest = signal("—");
   readonly lastResponse = signal("—");
   readonly rowRequests = signal(0);
@@ -263,14 +268,19 @@ export class ServerSidePivotDemoComponent {
    * one change-detection turn never actually destroys the component. */
   readonly generation = signal(0);
 
-  readonly columnDefs: NgColDef[] = [
+  // Pivot value columns take their formatting from the source column (counts excepted), so the
+  // Units options round an "Units — Average" measure too. Live: the columnDefs input is.
+  readonly columnDefs = computed<NgColDef[]>(() => [
     { colId: "region", key: "region", label: "Region", width: 130 },
     { colId: "country", key: "country", label: "Country", width: 130 },
     { colId: "quarter", key: "quarter", label: "Quarter", width: 110 },
     { colId: "product", key: "product", label: "Product", width: 130 },
-    { colId: "units", key: "units", label: "Units", width: 110, type: ColumnType.NUMBER },
+    {
+      colId: "units", key: "units", label: "Units", width: 110, type: ColumnType.NUMBER,
+      ...(this.roundNumbers() ? { formatterOptions: { maximumFractionDigits: 1 } } : {}),
+    },
     { colId: "revenue", key: "revenue", label: "Revenue", width: 140, type: ColumnType.CURRENCY },
-  ];
+  ]);
 
   readonly getGroupChildCount = (row: any) => row.childCount;
 
@@ -313,7 +323,14 @@ export class ServerSidePivotDemoComponent {
     api.setPivotMode(true);
     api.setRowGroupColumns(["region"]);
     api.setPivotColumns(["quarter"]);
-    api.setAggregates([{ colId: "revenue", type: AggregateType.SUM }]);
+    api.setAggregates([
+      { colId: "revenue", type: AggregateType.SUM },
+      { colId: "units", type: AggregateType.AVG },
+    ]);
+  }
+
+  onRoundChange(ev: Event): void {
+    this.roundNumbers.set((ev.target as HTMLInputElement).checked);
   }
 
   onTotalsChange(ev: Event): void {

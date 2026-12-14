@@ -31,6 +31,13 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 
 ### Fixes
 
+- **Changing column definitions while pivoted now reformats the pivot value columns.** A value
+  column inherits its source column's `valueFormatter` and `formatterOptions`, but a new definition
+  for the source (rounding an average with `formatterOptions: { maximumFractionDigits: 1 }`, say)
+  only reached the generated columns once a role changed, because they were rebuilt only when their
+  ids or labels changed. They are now rebuilt from the current pivot as soon as the definitions are
+  replaced, on both row models, keeping their widths and sorts and without a refetch.
+
 - **Whole-dataset totals on the server-side row model are fetched once per distinct request.** The
   grid used to call `getAggregates` / `serverSideAggregationSource` again on every block arrival,
   page move and group expansion, though none of them changes the totals. It now asks again only

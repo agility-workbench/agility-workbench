@@ -736,4 +736,21 @@ describe("GridAPI pivot view state", () => {
     expect(core.getPivotColumns()).toEqual([]);
     expect(core.getAggregateModel()).toEqual([]);
   });
+
+  it("a column-def change while pivoted reformats the generated columns it feeds", () => {
+    const core = makeGrid();
+    core.dispatch({ type: "pivotModeSet", on: true });
+    core.dispatch({ type: "rowGroupSet", colIds: ["region"] });
+    core.dispatch({ type: "aggregateModelSet", aggregateModels: [{ key: "revenue", type: AggregateType.AVG }] });
+    core.dispatch({ type: "pivotColumnsSet", colIds: ["quarter"] });
+    const avgQ1 = () => core.getColumnModel().getLeaves().find(c => c.colId === "pv:Q1|revenue|avg")!;
+    const before = avgQ1().instanceID;
+    expect(avgQ1().formatValue(12.5, {} as IRowNode)).toBe("12.5");
+
+    core.setColumnDefsFromProps(COLUMN_DEFS.map(d =>
+      d.colId === "revenue" ? { ...d, formatterOptions: { maximumFractionDigits: 0 } } : { ...d }));
+
+    expect(avgQ1().formatValue(12.5, {} as IRowNode)).toBe("13");
+    expect(avgQ1().instanceID).toBe(before);
+  });
 });
