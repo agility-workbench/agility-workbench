@@ -4,7 +4,9 @@ import { GridViewColumnGroupState } from "./gridView";
 import { ColumnState } from "./iGridCore";
 
 export interface IColumnModel {
-  setColumnDefs(colDefs: any[]): void;
+  setColumnDefs(colDefs: any[], opts?: { keepLiveLayout?: boolean }): void;
+  /** Whether the last `setColumnDefs` changed the declared layout (columns, order, pinned, hidden). */
+  didLastDefsChangeLayout(): boolean;
   updateSelectionCheckboxColumn(): void;
   addColumnDef(colDef: any, section?: ColumnSection, measureCtx?: any, params?: any, rows?: any[]): string;
   getById(id: string): Column | undefined;

@@ -117,7 +117,12 @@ export class ColumnPanelRenderer {
   constructor(private params: ColumnPanelRendererParams) {
     this.buildDOM();
     this.unsubscribe = this.params.core.on("columnsChanged", (event) => {
-      this.captureInitialState(event.reason === "defs");
+      // New definitions move the Reset point only when they changed the declared layout: identical
+      // definitions re-sent (a React parent re-rendering an inline array) keep the user's layout,
+      // and Reset must still return to the declared one, not to that.
+      this.captureInitialState(
+        event.reason === "defs" && this.params.core.getColumnModel().didLastDefsChangeLayout(),
+      );
       this.renderList();
     });
     // Role state (grouping rides columnsChanged already) — the chips and pivot wells track these.

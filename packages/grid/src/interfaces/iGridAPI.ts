@@ -543,6 +543,12 @@ export interface IGridAPI<TData = any> {
    * array during a framework render must not discard a server schema). And only the options door
    * can *release* ownership: `updateGridOptions({ columnDefs: undefined })` hands the schema back,
    * letting the next server response supply the columns again.
+   *
+   * Columns are matched to the current ones by colId and keep the user's layout unless the new
+   * definitions change it: `pinned` and `hidden` apply when a column's declared value differs from
+   * the previous definitions', and the declared order applies when the surviving columns are listed
+   * in a different order than before. Re-sending the same definitions therefore changes nothing the
+   * user did. Widths, sort and filters are kept as before.
    */
   setColumnDefs(defs: ColDef<TData>[]): void;
 
