@@ -52,7 +52,8 @@ createGrid(host, {
 ```
 
 Items are plain objects — `label`, `left` (icon CSS class or element), `right`,
-`onClick`, `subMenu`, `isSeparator`, `isLabel`, `disabled`, `title`. An `onClick` you
+`onClick`, `subMenu`, `isSeparator`, `isLabel`, `disabled`, `title`, and `extra` for data of your
+own that the grid passes through untouched. An `onClick` you
 supply wins over the built-in command an item would otherwise run, and returning `[]`
 opens no menu.
 

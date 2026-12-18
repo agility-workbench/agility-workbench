@@ -1,0 +1,523 @@
+---
+title: Events
+sidebar_position: 3
+description: Every event the Agility Workbench grid emits, when it fires, and what its payload carries.
+---
+
+# Events
+
+Every event the grid emits, grouped by what it reports. Each entry says when the event fires,
+names its callback, and lists its payload.
+
+## Subscribing
+
+There are four ways to listen to an event, and they can be combined:
+
+| Where | How | Example |
+| --- | --- | --- |
+| Core API | `api.on(eventName, handler)`, which returns an unsubscribe function | `api.on("rowGroupOpened", (ev) => …)` |
+| Grid options | `on` + the capitalised event name | `onRowGroupOpened: (ev) => …` |
+| React | A `<Grid>` prop with the option's name | `<Grid onRowGroupOpened={…} />` |
+| Angular | An `<awb-grid>` output named like the event | `(rowGroupOpened)="…"` |
+
+The one exception to the naming is `error`: its Angular output is `(gridError)`, because an
+`(error)` binding would also catch native DOM `error` events on the host element.
+
+Option callbacks are read when the grid is created. The React and Angular bindings bridge them,
+so a changed prop or a re-bound output takes effect straight away. In the core, subscribe with
+`api.on` to listen after creation.
+
+```ts
+const api = createGrid(el, {
+  columnDefs,
+  onFilterChanged: (ev) => console.log("filter changed by", ev.source),
+});
+
+const unsubscribe = api.on("rowDataUpdated", (ev) => {
+  console.log(`${ev.rowCount} rows after ${ev.reason}`);
+});
+// later
+unsubscribe();
+```
+
+The `colId` in every payload is the column's public `ColDef.colId`; the `colInstanceId` beside it
+matters only for duplicated split columns. See
+[Column identity](./grid-api.mdx#column-identity-in-payloads-and-inputs).
+
+### Telling user changes from your own
+
+`columnsChanged`, `columnWidthsChanged`, `columnGroupOpened` and `rowGroupOpened` carry
+`source`:
+
+- `"user"` — a gesture made through the grid's UI: a header click, drag, resize handle,
+  double-click autosize or header keyboard shortcut; a column-menu item; the column panel;
+  the toolbar's grouping, pivot and sort controls.
+- `"api"` — everything else: `IGridAPI` calls, saved-view and `applyColumnState` restores,
+  `columnDefs` updates, server-sent schemas, and the grid's own follow-up adjustments. A
+  custom menu item's `onClick` that calls the API reports `"api"` too: the source is the
+  path the change took, not what prompted it.
+
+Persist column state on `"user"` changes only, and restoring it never writes back:
+
+```ts
+const grid = createGrid(el, {
+  columnDefs,
+  onColumnsChanged: (event) => {
+    if (event.source === "user") saveLayout(grid.getColumnState());
+  },
+});
+grid.on("columnWidthsChanged", (event) => {
+  // `final` is false while a resize handle is still being dragged.
+  if (event.source === "user" && event.final) saveLayout(grid.getColumnState());
+});
+```
+
+## Lifecycle
+
+### `firstDataRendered`
+
+Once per grid, after the first paint that shows a loaded row (a data row or a group row). A grid
+created without data fires it later, when rows arrive; a grid that stays empty never does.
+Callback: `onFirstDataRendered`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `rowCount` | `number` | Rows in the view at that moment, across all pages |
+
+### `viewportChanged`
+
+Once, when the grid initialises and measures its body. It does not follow scrolling: use
+[`bodyScroll`](#bodyscroll) for that. Callback: `onViewportChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `scrollTopPx` / `scrollLeftPx` | `number` | Scroll offsets of the body |
+| `viewportWidthPx` / `viewportHeightPx` | `number` | Size of the body viewport |
+| `rowHeightPx` | `number` | The default row height |
+| `overscanRowCount` | `number` | Rows rendered beyond each edge of the viewport |
+| `firstRowIndex` / `lastRowIndex` | `number` | Displayed indexes of the first and last rendered rows (inclusive) |
+
+### `overlayShow`
+
+The loading or no-rows overlay was shown or taken down: by the grid (a server-side load, an empty
+row set) or by `api.showLoadingOverlay()`, `api.showNoRowsOverlay()` and `api.hideOverlay()`.
+Callback: `onOverlayShow`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `overlayType` | `"loading" \| "noRows" \| "none"` | The overlay now showing; `"none"` when it was taken down |
+
+### `error`
+
+A row-model request failed (the data source rejected it, or the grid refused what it returned),
+or a paste from a menu or `api.paste()` could not read the system clipboard. A notification only:
+the grid's handling of the failure is the same with or without a listener (see
+[Failed requests](../examples/server-side-data.mdx#failed-requests)). Callback: `onError`; Angular
+output `(gridError)`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `code` | `string` | `"row_model_error"` or `"clipboard_read_failed"` |
+| `message` | `string` | A readable description |
+| `details` | `unknown` | What failed, when known: the value a data source passed to `error()`, or a `ServerSideDataError` for a server-side tree block whose row ids break the contract (`isServerSideDataError(details)` tells them apart) |
+
+## Data and rows
+
+### `rowDataUpdated`
+
+The row data changed. Fires after the view has been re-derived, so counts read in the handler are
+current. Sorting, filtering, grouping and expansion move rows without changing the data and do not
+fire it; neither does a transaction that changes nothing. Callback: `onRowDataUpdated`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `reason` | `"rowData" \| "transaction" \| "serverSide" \| "rowMove"` | A `setRowData` / `rowData` update; an `applyTransaction` or a flushed `applyTransactionAsync` batch; a server-side block load or purging refresh; a `moveRows` call (or the undo/redo of one) |
+| `rowCount` | `number` | Rows in the view after the change, across all pages |
+
+### `modelUpdated`
+
+The row model re-derived its view. Fires for every re-derivation — data, filter, sort, grouping,
+pivot, column and option changes — so prefer the specific event when there is one
+(`rowDataUpdated`, `filterChanged`, `columnsChanged`). Callback: `onModelUpdated`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `reason` | `"init" \| "rowData" \| "transaction" \| "filter" \| "sort" \| "group" \| "pivot" \| "columns" \| "viewport" \| "options" \| "api"` | What made the model re-derive |
+| `step` | `"filter" \| "sort" \| "group" \| "pivot" \| "all"` | Optional hint from the row model: the stage of its pipeline involved |
+
+### `rowsChanged`
+
+The displayed rows were laid out again: new data, a transaction, grouping, expansion, another
+page, a loaded server-side block, or a column change that re-lays every row. A signal to re-read
+displayed rows, not a data-change event. Callback: `onRowsChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `reason` | `string` | `"rowData"`, `"transaction"`, `"group"`, `"viewport"`, `"add"`, the column change `"state"`, `"pin"`, `"visibility"` or `"order"`, or a row-model reason |
+| `firstRowIndex` / `lastRowIndex` | `number` | Optional: the displayed indexes affected |
+| `rowCount` | `number` | Optional: displayed rows after the change |
+| `changedRowIds` | `string[]` | Optional: ids of the rows affected |
+
+### `cellsChanged`
+
+Cells need repainting: their values changed, or their format, style or renderer did, an edit was
+committed, or a refresh was asked for. Fires for every write, including ones that do not change a
+stored value (use [`cellValueChanged`](#cellvaluechanged) for value changes). Callback:
+`onCellsChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `reason` | `"data" \| "format" \| "style" \| "editCommit" \| "refresh"` | Why the cells changed |
+| `rowIds` | `string[]` | Rows affected |
+| `colIds` / `colInstanceIds` | `string[]` | Columns affected |
+| `force` | `boolean` | Optional: `true` when the cell content is recreated rather than updated (the renderer changed) |
+
+## Editing and history
+
+### `cellValueChanged`
+
+A cell's stored value changed, on any write path: an editor commit, `setCellValue`, a paste, cut
+or clear, a fill, or undo/redo. It fires only when the stored value actually changes (compared by
+SameValueZero, dates by instant), except under `readOnlyEdit`, where nothing is written and every
+accepted value is reported. On a `valueGetter` column `oldValue` can equal `value`; the event
+itself is the signal. Callback: `onCellValueChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `cell` | `CellRef` | `{ rowId, colId, colInstanceId }` of the cell |
+| `oldValue` / `value` | `unknown` | The stored (parsed) value before and after; for undo, `value` is what the cell holds now |
+| `source` | `"edit" \| "paste" \| "cut" \| "clear" \| "fill" \| "undo" \| "redo"` | The write path |
+
+### `editingChanged`
+
+A cell editor started, committed, was cancelled or stopped, or a commit was refused. Tracks the
+editor; for value changes from any path use `cellValueChanged`. Callback: `onEditingChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `state` | `"started" \| "stopped" \| "cancelled" \| "committed" \| "rejected"` | `"rejected"`: `onBeforeCellCommit` or the column's parser refused the value. The cell keeps its old value; a commit from the open editor keeps it open and marked invalid |
+| `cell` | `CellRef` | The cell being edited |
+| `value` | `unknown` | `committed`: the value written. `rejected`: the refused value or text |
+| `oldValue` | `unknown` | `committed` / `rejected`: the value before |
+| `message` | `string` | `rejected`: the message a `reject("message")` carried |
+| `charPress` | `string` | `started` by typing: the character that opened the editor |
+
+### `historyChanged`
+
+The undo/redo stacks moved — enough to drive undo and redo buttons without polling. It follows the
+write's own `cellValueChanged` / `cellsChanged`, so `getHistoryState()` in the handler agrees with
+the values. Writes that never enter history do not fire it: a refused commit, a commit that
+changes nothing, anything under `readOnlyEdit`, `applyTransaction`, a write inside
+`withoutUndoHistory`. A whole `withUndoGroup` scope fires once, on exit. Callback:
+`onHistoryChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `reason` | `"commit" \| "undo" \| "redo" \| "clear"` | A step was recorded, undone or redone, or both stacks were discarded (`clearHistory()`, a `rowData` replacement) |
+| `canUndo` / `canRedo` | `boolean` | Whether a step can be undone / redone |
+| `undoDepth` / `redoDepth` | `number` | Steps that can be undone / redone |
+
+## Columns
+
+### `columnsChanged`
+
+Columns changed: definitions, a state restore, pinning, visibility, order, sort, filter, grouping
+or pivot. Callback: `onColumnsChanged`. The `onSortChanged` option is called for the
+`reason: "sort"` events only, with `{ changedColIds, changedColInstanceIds, source }`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `reason` | `"defs" \| "state" \| "pin" \| "visibility" \| "order" \| "sort" \| "filter" \| "group" \| "pivot" \| "add"` | What changed |
+| `changedColIds` / `changedColInstanceIds` | `string[]` | Optional: the columns affected |
+| `source` | `"user" \| "api"` | See [Telling user changes from your own](#telling-user-changes-from-your-own) |
+
+### `columnWidthsChanged`
+
+Column widths changed. Dragging a resize handle emits one event per pointer move with
+`final: false`, so layout can follow live, then one trailing event with `final: true` naming every
+column the drag resized. A double-click autosize and every width change that is not a drag in
+progress are `final: true` from the start. Persist column state only on the final event.
+Callback: `onColumnWidthsChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `changedColIds` / `changedColInstanceIds` | `string[]` | Columns whose width changed; empty means every visible column |
+| `final` | `boolean` | `false` while a resize drag is still in progress |
+| `source` | `"user" \| "api"` | `"user"` for a resize drag, a header double-click autosize, or the re-fit after a grouping change made in the UI |
+
+### `columnGroupOpened`
+
+Column groups were opened or closed: the header expander, `api.setColumnGroupState` or a
+saved-view restore. Fires after the header is rebuilt, once per direction: a restore that opens two
+groups and closes one fires one `expanded: true` and one `expanded: false` event. A call that
+changes nothing fires nothing. Callback: `onColumnGroupOpened`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `groupIds` | `string[]` | Column groups whose state changed (never empty) |
+| `expanded` | `boolean` | `true` opened, `false` closed |
+| `source` | `"user" \| "api"` | `"user"` for the header expander (click or keyboard) |
+
+## Filtering and finding
+
+### `filterChanged`
+
+The effective row filter changed: a column-filter model edit (API, filter menu, dispatched
+action), a quick-filter change, or a `columnDefs` update that dropped an active filter. This is the
+one event to watch for filter changes; `columnsChanged { reason: "filter" }` and
+`modelUpdated { reason: "filter" }` still fire too. On the client-side row model the handler runs
+after the view is re-derived, so counts and `api.getPaginationInfo()` are post-filter; on the
+server-side row model the rows refetch afterwards and arrive through `rowsChanged` and
+`paginationChanged`. Callback: `onFilterChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `source` | `"filter" \| "quickFilter" \| "columns"` | A column filter, the quick filter (client-side row model only), or a `columnDefs` update |
+| `changedColIds` / `changedColInstanceIds` | `string[]` | Columns whose filter changed; empty for `"quickFilter"` |
+
+### `quickFilterFindChanged`
+
+The quick filter's find state changed (`quickFilter.behavior: "find"`). A filtering quick filter
+never fires it; it reports through `filterChanged`. Callback: `onQuickFilterFindChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `reason` | `"query" \| "navigate" \| "model"` | The search text or case setting changed (or the behavior was switched); the user stepped to another match; the rows or columns under the search moved and the matches were re-counted |
+| `behavior` | `"filter" \| "find"` | The behavior in force: `"filter"` when find is unavailable |
+| `available` | `boolean` | `false` on the server-side row model and while the pivot layout is shown |
+| `text` | `string` | The search text |
+| `matchCount` | `number` | Matching cells (not rows) across the whole client-side view |
+| `activeIndex` | `number` | 1-based index of the active match; `0` before the user steps to one |
+| `activeMatch` | `QuickFilterFindMatch \| null` | The active match's cell |
+
+The payload is the whole [`api.getFindState()`](./grid-api.mdx#view-and-grouping) plus `reason`,
+so an app can render its own "3 of 27" counter.
+
+## Selection and focus
+
+### `selectionChanged`
+
+The selection changed: rows, cells, a range or columns. Callback: `onSelectionChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `snapshot` | `SelectionSnapshot` | The whole selection now: `kind` (`"cell"`, `"range"`, `"row"`, `"column"` or `"none"`), `range`, `anchor`, `active`, `selectedRowIds`, `selectedColIds`, `rangeCells`. Under a server-side select-all, `selectAll: true` and `toggledRowIds` (the exclusions), with `selectedRowIds` listing loaded rows only |
+| `delta` | `{ added: string[]; removed: string[] }` | Row ids that joined or left the selection since the last event (loaded rows only, under a server-side select-all) |
+| `reason` | `"mouse" \| "keyboard" \| "api" \| "model"` | Optional: what changed it; `"model"` when the grid changed it itself (for example: selected rows were removed, became unselectable, or a server-side select-all ended) |
+
+### `focusChanged`
+
+The body cursor (the focused cell) moved or cleared. Callback: `onFocusChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `prev` / `next` | `{ rowId, colId, colInstanceId?, rowPinned? }` | Optional: the cell before and after; `next` absent when the cursor cleared |
+| `viewIdx` / `colIdx` | `number` | Optional: the new cell's row index in its section and column index |
+| `rowPinned` | `"top" \| "bottom"` | Optional: set when the cursor is in a pinned band |
+| `reason` | `"mouse" \| "keyboard" \| "api"` | Optional: what moved it |
+
+### `headerFocusChanged`
+
+The header keyboard cursor moved, entered or left the header. The header cursor and the body
+cursor never coexist. Callback: `onHeaderFocusChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `colIdx` | `number` | Optional: index into the visible leaf columns; absent when the header no longer holds the cursor |
+| `colId` / `colInstanceId` | `string` | Optional: the column holding it |
+| `reason` | `"keyboard" \| "api" \| "mouse"` | Optional. `"mouse"` only ever clears the cursor: a click in the body takes it out of the header |
+
+## Pointer
+
+### `cellClicked` and `cellDoubleClicked`
+
+A body cell was clicked or double-clicked. The row-number and checkbox cells do not fire them.
+`cellDoubleClicked` does not fire when the double-click opened the editor or ran the fill handle;
+otherwise both fire whatever `cellSelection` and `editTrigger` say. Callbacks: `onCellClicked`,
+`onCellDoubleClicked`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `rowId` | `string` | The row |
+| `colId` / `colInstanceId` | `string` | The column |
+| `viewIdx` / `colIdx` | `number` | The row's displayed index and the cell's column index |
+| `data` | `TData` | The row's data object (a placeholder on a client-side group row) |
+| `value` | `unknown` | The cell's raw value; on a group row the column's aggregate, else the group label on the label column |
+| `node` | `IRowNode` | Optional: the row node; absent only when the row is not loaded |
+| `isGroup` | `boolean` | Whether the row is a group row |
+| `event` | `MouseEvent` | The DOM `click` / `dblclick` event |
+
+### `rowClicked` and `rowDoubleClicked`
+
+A body row was clicked or double-clicked, on the same terms as the cell events. Callbacks:
+`onRowClicked`, `onRowDoubleClicked`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `rowId` | `string` | The row |
+| `viewIdx` | `number` | Its displayed index |
+| `data` | `TData` | The row's data object (a placeholder on a client-side group row) |
+| `isGroup` | `boolean` | Whether the row is a group row |
+| `node` | `IRowNode` | Optional: the row node |
+| `event` | `MouseEvent` | The DOM `click` / `dblclick` event |
+
+### `bodyScroll`
+
+Every scroll tick that moved the body, synchronously from the browser's scroll event and before
+the rendered rows are updated (rows read in the handler may still be the previous ones). One
+movement of the header, scrollbar or body is one event. Callback: `onBodyScroll`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `scrollTopPx` | `number` | Vertical offset of the body |
+| `scrollLeftPx` | `number` | Horizontal offset of the centre columns from their inline-start edge: never negative, also under `enableRtl`. Pass it back to `api.scrollTo({ leftPx })` unchanged |
+| `direction` | `"vertical" \| "horizontal" \| "both"` | Which offset moved since the previous event |
+
+## Grouping, aggregates, and pivot
+
+### `rowGroupOpened`
+
+Row groups or tree nodes were expanded or collapsed. One event per gesture or API call, after the
+view is rebuilt (so `api.getDisplayedRowCount()` in the handler is the new count), listing only the
+rows whose state changed; a call that changes nothing fires nothing. Callback: `onRowGroupOpened`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `groupIds` | `string[]` | Group or tree-parent rows whose state changed (never empty) |
+| `expanded` | `boolean` | `true` expanded, `false` collapsed |
+| `source` | `"user" \| "api"` | `"user"` for the group chevron and the tree-data keyboard shortcuts; `"api"` for `setAllGroupsExpanded`, `setGroupExpanded`, view restores and the grid's own reveals (a find match, a row scrolled to by id) |
+
+### `aggregateChanged`
+
+Aggregate values, the aggregate model or the aggregate scope changed. Callback:
+`onAggregateChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `reason` | `"model" \| "scope" \| "rows" \| "columns" \| "dataSource"` | What changed: the aggregate model, the scope, the rows, the columns, or the server aggregation source was replaced |
+| `scope` | `"none" \| "page" \| "all"` | The footer's aggregate scope |
+| `aggregateModel` | `{ key, type }[]` | The aggregates in force, by column key and function |
+| `valuesAvailable` | `boolean` | Whether any aggregate values are computed |
+
+### `pivotChanged`
+
+Pivot mode was turned on or off, or the pivot columns changed. Changes to the generated columns
+(new pivot values found, values gone) report through `columnsChanged { reason: "pivot" }`.
+Callback: `onPivotChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `pivotMode` | `boolean` | Whether pivot mode is on |
+| `pivotColumns` | `string[]` | The pivot columns' colIds, in level order |
+
+### `pivotColumnLimitReached`
+
+The generated pivot columns started or stopped being truncated by `maxPivotColumns`, or the number
+dropped changed. It fires on change, not on every re-derivation, so it can drive a notice
+directly: show it while `limited`, take it down when `limited` turns `false` (leaving pivot mode
+reports that too). Callback: `onPivotColumnLimitReached`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `limited` | `boolean` | Whether the generated columns are truncated now |
+| `truncatedColumnCount` | `number` | Generated leaf columns dropped; `0` when not limited |
+| `maxPivotColumns` | `number` | The limit in force |
+
+### `keyboardNavigationModeChanged`
+
+The tree-data keyboard navigation mode switched. Callback: `onKeyboardNavigationModeChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `mode` / `previousMode` | `"grid" \| "hierarchy"` | The mode now and before |
+| `source` | `"api" \| "shortcut" \| "options"` | What switched it |
+
+## Floating UI
+
+### `tooltipShow` and `tooltipHide`
+
+A body, header or grid-UI tooltip opened or closed. Callbacks: `onTooltipShow`, `onTooltipHide`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `location` | `"body" \| "header" \| "ui"` | Where the tooltip is anchored |
+| `colId` / `colInstanceId` | `string \| null` | The column, for body and header tooltips; `null` for grid-UI tooltips |
+| `rowId` | `string \| null` | The row, for body tooltips |
+| `colIdx` / `viewIdx` | `number \| null` | The cell's column index and the row's displayed index, for body tooltips |
+
+### `actionFrameChanged`
+
+A cell's ActionFrame opened or closed. Callback: `onActionFrameChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `state` | `"opened" \| "closed"` | What happened |
+| `cell` | `CellRef \| null` | The cell the frame is (or was) attached to |
+
+## Pagination
+
+### `paginationChanged`
+
+Page, page size or totals may have changed. It also fires after operations that leave every field
+as it was (a re-sort, a regroup), so compare with the previous payload when only real changes
+matter. The payload is the same object as `api.getPaginationInfo()`. Callback:
+`onPaginationChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `paginationEnabled` | `boolean` | Whether pagination is on |
+| `pageIndex` | `number` | The current page, 0-based |
+| `pageSize` | `number` | Rows per page |
+| `totalRowCount` / `totalPageCount` | `number` | Totals over the filtered view |
+| `totalRowCountKnown` | `boolean` | `false` while a server-side total is still provisional and may grow |
+| `pageSizes` | `number[]` | The page sizes offered |
+
+## Row dragging
+
+See [Row dragging](../examples/row-dragging.mdx). A drop target is
+`{ overRowId, position: "before" | "after" }`.
+
+### `rowDragStart`
+
+The grip of a draggable row was pressed and moved. Callback: `onRowDragStart`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `rowIds` | `string[]` | The rows being dragged, in displayed order (several with `rowDragMultiRow`) |
+| `rowId` | `string` | The row whose grip was pressed |
+
+### `rowDragMove`
+
+The drop target changed (not every pointer move, only when the target does). Callback:
+`onRowDragMove`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `rowIds` | `string[]` | The rows being dragged |
+| `target` | `RowDragTarget \| null` | Where a drop would land now; `null` over nothing to drop on |
+| `allowed` | `boolean` | Whether a drop here would be accepted (a managed grid refuses while grouped or pivoted) |
+
+### `rowDragEnd`
+
+Rows were dropped, or moved with Alt+Arrow Up/Down. With `rowDragManaged` the grid has already
+moved them; without it nothing moved and the application decides. Callback: `onRowDragEnd`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `rowIds` | `string[]` | The rows dropped |
+| `target` | `RowDragTarget` | Where they were dropped |
+| `source` | `"pointer" \| "keyboard"` | A mouse, pen or touch drop, or the keyboard shortcut |
+| `managed` | `boolean` | Whether the grid moved the rows itself |
+| `movedRowIds` | `string[]` | Rows the grid moved, in their new order; empty when unmanaged or nothing changed |
+| `sortCleared` | `boolean` | Whether a managed move cleared the sort |
+| `sortActive` | `boolean` | Whether a sort was active at the drop |
+
+### `rowDragCancel`
+
+A row drag ended without a drop. Changing the row-drag options mid-drag does not end it.
+Callback: `onRowDragCancel`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `rowIds` | `string[]` | The rows that were being dragged |
+| `reason` | `"escape" \| "noTarget" \| "interrupted"` | Escape was pressed; released over nothing droppable or where the drop was refused; the browser took the pointer (a second finger, `pointercancel`) or the grid was destroyed |

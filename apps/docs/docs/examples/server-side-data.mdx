@@ -246,6 +246,10 @@ const serverSideDataSource: IServerSideDataSource = {
 };
 ```
 
+- **Each field** is `{ field, pivotKeys, valueKey, aggregate }`: `field` is the property your
+  group rows carry the value under (any string unique in the response, also the `key` a sort on
+  that column is sent with), `pivotKeys` the pivot values on its path, and `valueKey` /
+  `aggregate` the measure, one of the requested `pivot.values`.
 - **`pivotFields` is the whole set** for the current filters, whatever
   `startRow`/`endRow` asked for, so columns do not appear as rows scroll in.
   `pivotKeys` are raw values, one per `pivotBy` key, with `null` for blanks (the

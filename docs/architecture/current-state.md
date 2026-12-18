@@ -1,5 +1,12 @@
 # Grid — Technical Architecture & Feature Reference
 
+> **Out of date (noted 2026-12-18).** This document describes the grid as of the 2026-07-29
+> refresh (around 1.1.0) and has not been kept up with releases since: the Angular binding, pivot,
+> server-side grouping and tree data, set-filter trees, the fill handle, column virtualization,
+> right-to-left, row heights, flex widths and row dragging are missing or described in an older
+> form. Read it for the overall architecture only. For behavior, the published docs
+> (`apps/docs/docs`) and the code are authoritative; `CHANGELOG.md` lists what changed by release.
+
 > **Doc status:** Refreshed 2026-07-29 against branch `mono-repo`. This is now an
 > **npm-workspaces monorepo** publishing two packages — `@agility-workbench/grid` (core) and
 > `@agility-workbench/react-grid` (React binding). For the repository/packaging/publishing story see

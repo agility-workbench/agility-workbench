@@ -9,6 +9,31 @@ description: Curated reference for the most important Agility Workbench grid opt
 These are the primary options shared by the core, React props, and Angular
 inputs. Optional fields use documented defaults when omitted.
 
+## Changing options after creation
+
+Some options can change on a mounted grid and some are read once, when the grid is created.
+On a mounted grid, an updatable option changes through `api.updateGridOptions`, a changed React prop,
+or a changed Angular input, in place: scroll position, selection, focus and edit history are kept.
+A creation-only option cannot change: `updateGridOptions` rejects it with a warning, and the React
+and Angular bindings warn when its prop or input changes. To change one, create the grid again.
+
+### Updatable
+
+`ariaLabel`, `ariaLabelledBy`, `asyncTransactionWaitMs`, `bodyContextMenu`, `cellSelection`, `columnDefs`, `columnHover`, `columnPanel`, `columnSelection`, `commitOnBlur`, `editTrigger`, `fillHandle`, `floatingFilter`, `getRowClass`, `getRowHeight`, `getRowPresentation`, `getRowStyle`, `grandTotalRow`, `groupChildCount`, `groupDisplayType`, `groupRowsSelectable`, `groupRowsSticky`, `groupSelectsChildren`, `groupSortMode`, `groupTotalRow`, `groupTotalRowLabel`, `headerHeight`, `headerKeyboardNavigation`, `highlightActiveCell`, `icons`, `isRowDraggable`, `isRowPinned`, `isRowSelectable`, `leafHeaderHeight`, `loadingMessage`, `moveAfterEdit`, `noRowsMessage`, `pageSize`, `pageSizes`, `pagination`, `paginationAutoPageSize`, `paginationControls`, `parentHeaderHeight`, `pinnedBottomRowData`, `pinnedRowsEditable`, `pinnedTopRowData`, `pivotColumnMoveMode`, `quickFilter`, `rangeSelection`, `readOnlyEdit`, `rowDragManaged`, `rowDragMultiRow`, `rowHover`, `rowInsertionMenu`, `rowPinningMenu`, `rowSelection`, `savedViews`, `serverSideAggregationSource`, `serverSideDataSource`, `sheets`, `showColumnButtonsOnHover`, `suppressKeyboardEdit`, `suppressTypeToEdit`, `theme`, `toolbar`, `tooltip`, `zebraRows`.
+
+`pivotMode` and `pivotColumns` are grid state rather than settings: change them with
+`api.setPivotMode` and `api.setPivotColumns`. The React props and Angular inputs of the same
+names are live.
+
+### Creation-only
+
+`aggFuncs`, `allowExportAsCSV`, `allowExportAsExcel`, `autosizeColumnsOnDataChange`, `cellFadeDuration`, `cellFlashDuration`, `clearSelectionOnBodyClick`, `clipboard`, `columnVirtualization`, `defaultColDef`, `enableRtl`, `fillOperation`, `filterDebounceMs`, `fullWidthCellRenderer`, `getGroupChildCount`, `getLocaleText`, `getRowId`, `groupColumnDef`, `groupDefaultExpanded`, `initialSort`, `isFullWidthRow`, `localeText`, `maxColumnWidth`, `maxPivotColumns`, `minResizeWidth`, `multiColumnMenu`, `overscanColumnCount`, `overscanRowCount`, `paginationUnknownTotalTooltip`, `pivotEmptyMessage`, `pivotNoValuesMessage`, `pivotResultColumnDef`, `reevaluateOnEdit`, `resetPageOn`, `rowDataMode`, `rowHeight`, `rowIdKey`, `rowModelType`, `rowNumbers`, `selectAllRowsOnHeaderClick`, `selectAllScope`, `selectionPersistence`, `serverSideBlockSize`, `serverSideMaxBlocks`, `showSortPriority`, `styleNonce`, `suppressStyleInjection`, `treeData`, `undoLimit`.
+
+Every `on*` callback is read at creation too, as are `onBeforeCellCommit`, `fillOperation` and
+`multiColumnMenu`. The React and Angular bindings bridge these, so passing a new function there
+takes effect without recreating the grid. In the core, subscribe with `api.on` to listen after
+creation.
+
 ## Data and identity
 
 | Option | Type | Purpose |
@@ -43,6 +68,7 @@ React and Angular expose `rowData` through their bindings; core integrations use
 | `defaultColDef` | `DefaultColDef` | `{}` |
 | `minResizeWidth` | `number` | `75`. Smallest width a resize drag reaches; also the floor for content autosize |
 | `maxColumnWidth` | `number` | `420`. Cap for content autosize (a declared `width`, a column's own `maxWidth`, or a user resize may exceed it) |
+| `autosizeColumnsOnDataChange` | `boolean` | `true` on the server-side row model, `false` on the client-side one. `true` re-measures content-sized columns after every data refresh after the first; `false` sizes them on the first load only. Creation-only; `api.autoSizeColumns(colIds)` re-measures on demand |
 | `columnPanel` | `boolean \| ColumnPanelOptions` | `false` |
 | `enableRtl` | `boolean` | Not set (follows the `dir` the grid root inherits from the page). `true` lays the grid out right-to-left, `false` forces left-to-right; `pinned: "left"` then means the inline start. Creation-only; see [Right-to-left](../examples/rtl.mdx) |
 
@@ -58,6 +84,7 @@ React and Angular expose `rowData` through their bindings; core integrations use
 | `columnSelection` | `boolean` | `true` |
 | `headerKeyboardNavigation` | `boolean` | `true` (`false` makes header sort/menu/selection mouse-only) |
 | `rowSelection` | `boolean \| RowSelectionOptions` | `false` (object form configures mode and the checkbox column) |
+| `isRowSelectable` | `(node) => boolean` | Not set (every row). `false` makes the row unselectable by every route — checkbox, Enter/Space, Shift ranges (skipped inside them), row numbers, select-all, `api.selectRowsById` — and paints its checkbox disabled. Selection only: the row stays navigable, editable and copyable. Rows already selected when it starts returning `false` are deselected; unloaded server-side rows count as selectable. Updatable at runtime |
 | `rowDragManaged` | `boolean` | `false` (a drop only fires `rowDragEnd`); `true` moves the rows with the `api.moveRows` rules — filters respected, an active sort cleared with the screen kept. Flat client-side data only. See [Row dragging](../examples/row-dragging.mdx) |
 | `rowDragMultiRow` | `boolean` | `false`; `true` drags every displayed selected row when a selected row is dragged |
 | `isRowDraggable` | `(node) => boolean` | Not set (every data row); `false` hides the row's grip and refuses the drag and the keyboard move |
@@ -67,6 +94,7 @@ React and Angular expose `rowData` through their bindings; core integrations use
 | `clearSelectionOnBodyClick` | `boolean` | `true` |
 | `highlightActiveCell` | `boolean` | `false` |
 | `bodyContextMenu` | `boolean \| getter` | `true` |
+| `showColumnButtonsOnHover` | `boolean` | `false` (header menu and filter buttons always shown). `true` hides them until the header cell is hovered or keyboard-focused; an active filter's button stays visible. Updatable at runtime |
 | `multiColumnMenu` | `false \| ({ ctx, columns, items }) => MenuItem[]` | Not set (built-in items for a multi-column selection); a getter customizes them, `false` disables the menu. Also a React prop and an Angular input |
 | `rowInsertionMenu` | `RowInsertionMenuOptions` | Not set; opt-in Insert submenu on client-side row numbers |
 
@@ -90,6 +118,8 @@ changing them does not remount the grid or replace its API instance.
 | `commitOnBlur` | `boolean` | `true` |
 | `reevaluateOnEdit` | `boolean` | `true` |
 | `undoLimit` | `number` | `100` |
+| `onBeforeCellCommit` | `(params: BeforeCellCommitParams) => unknown` | Not set. Runs before every user write (editor commit, `setCellValue`, paste/cut/clear per cell), after the column's parser, with the proposed stored value. Return `REJECT` / `reject("message")` to refuse (an editor stays open, marked invalid; a batch skips the cell), another value to store instead, or `undefined` to accept; return `null` to store an empty value. Undo/redo do not run it. See [Validating commits](../examples/editing.mdx#validating-commits-onbeforecellcommit) |
+| `readOnlyEdit` | `boolean` | `false`. `true` never writes accepted edits into your row objects: every write path still parses, runs `onBeforeCellCommit` and fires `editingChanged` / `cellValueChanged`, but the row data is untouched and nothing enters undo history — apply the value in your own store from `onCellValueChanged`. Updatable at runtime. See [`readOnlyEdit`](../examples/editing.mdx#readonlyedit-the-application-owns-the-write) |
 
 ## Sort, filter, and pagination
 
@@ -106,6 +136,7 @@ changing them does not remount the grid or replace its API instance.
 | `pageSizes` | `number[]` | User-selectable page sizes (default `[25, 50, 100]`; updatable at runtime) |
 | `paginationAutoPageSize` | `boolean` | Size each page to the rows that fit the body, recomputed as the body resizes; hides the rows-per-page selector and overrides `pageSize` (default `false`; updatable at runtime). See [Auto page size](../examples/pagination.mdx#auto-page-size) |
 | `resetPageOn` | `("filter" \| "sort" \| "quickFilter")[]` | Model changes that jump back to page 1 (default `[]`) |
+| `paginationUnknownTotalTooltip` | `string` | Tooltip on the page selector while a server-side total is still provisional (the count reads "3 of 12+"). Default "More rows may exist on the server; the total updates as they load" |
 
 `pageSizes` is normalized (sorted ascending, non-positive entries
 dropped), at creation and on every update. If `pageSize` is not in the list it is added automatically so the
@@ -218,11 +249,14 @@ hosted in the [toolbar](#narrow-bars) is laid out by the bar instead.
 | Option | Type | Purpose |
 | --- | --- | --- |
 | `groupDisplayType` | `singleColumn \| multipleColumns \| groupRows` | Label layout |
+| `groupColumnDef` | `Partial<ColDef>` | Overrides for the generated group column in `singleColumn` display: label, width, pinning, sorting and the other ordinary column fields. It defaults to an unpinned, movable, sortable column labelled "Group"; sorting it orders the groups at every level. `colId`, `key`, `children`, `groupable`, `aggregatable` and `filter` stay grid-owned |
 | `groupDefaultExpanded` | `number` | Initial expanded depth; `-1` means all |
 | `groupSortMode` | `local \| hierarchy \| global` | Client-side group ordering |
 | `groupRowsSelectable` | `boolean` | Include generated groups in selection |
+| `groupSelectsChildren` | `boolean` | `false`. `true`: selecting a group row selects its leaf descendants, and the group's checkbox shows its subtree as checked, unchecked or mixed. Row groups and tree data; group rows themselves are never stored in the selection. Ignored by `mode: "single"` and pivot mode; server-side, only loaded descendants. Updatable at runtime |
 | `groupRowsSticky` | `boolean` | Dock the active ancestor chain |
 | `groupChildCount` | `boolean \| GroupChildCountGetter` | The count after a group label: `true` (default) the row count, `false` none, or a function returning a number, a string, or `null` per group — given the node, the default count, the group's aggregates by colId, and (server-side) the raw group row. One resolver feeds cells, sticky rows, the clipboard, and both exports. Live in both wrappers |
+| `getGroupChildCount` | `(row) => number \| null \| undefined` | Server-side grouping: reads a group row's leaf count off the row the data source returned (typically a `COUNT(*)` column); `null`/`undefined` shows no count. The client-side model counts by itself. See [Group counts](../examples/grouping.mdx#group-counts) |
 | `groupTotalRow` | `"top" \| "bottom"` | A footer (subtotal) row per expanded group, under its header or after its last row, repeating the group's aggregates beside a "Total `<group>`" label. Client-side row grouping only. Live in both wrappers. See [group footers](../examples/grouping.mdx#group-footers) |
 | `grandTotalRow` | `"top" \| "bottom"` | One grand-total row over every filtered row, first or last in the grouped list. Client-side row grouping only. Live in both wrappers |
 | `groupTotalRowLabel` | `(params: GroupTotalRowLabelParams) => string` | Replaces the footer label ("Total `<group>`", "Grand Total"); given the footer `node`, `groupNode`, `grandTotal`, `groupLabel`, `defaultLabel` and `aggregates` by colId. Live in both wrappers |
@@ -234,10 +268,21 @@ hosted in the [toolbar](#narrow-bars) is laid out by the bar instead.
 | `maxPivotColumns` | `number` | Cap on generated pivot columns (default 200; truncates + fires `pivotColumnLimitReached`). A target, not an exact ceiling — truncation is per pivot value, so the count can land under or over it |
 | `pivotColumnMoveMode` | `"measures" \| "free"` | What dragging a generated pivot column does: reorder the measures everywhere (default) or arrange leaves freely, splitting groups (updatable at runtime) |
 
+## Pinned and full-width rows
+
+| Option | Type | Purpose |
+| --- | --- | --- |
+| `pinnedTopRowData` / `pinnedBottomRowData` | `TData[]` | Application-owned rows in a frozen band under the header / under the body. They sit outside sorting, filtering, grouping, pagination, row selection and the row count. Updatable at runtime. See [Application-owned rows](../examples/pinned-rows.mdx#application-owned-top-and-bottom-rows) |
+| `isRowPinned` | `(params: { node, data, rowId, rowIndex, isGroup }) => "top" \| "bottom" \| null` | Pins rows of the row model, generated group rows included, into the top or bottom band; the node keeps its expansion and aggregates and returns to its place when unpinned. Updatable at runtime. See [Pin generated rows](../examples/pinned-rows.mdx#pin-generated-rows) |
+| `pinnedRowsEditable` | `boolean` | `false`. `true` lets users edit cells of pinned rows (application rows and pinned tree parents; generated group rows never). Edits to application rows write into the objects you supplied. Updatable at runtime |
+| `rowPinningMenu` | `boolean` | `false`. `true` adds Pin row (top / bottom) and Unpin row to the body menu, for the rows the selection covers (or the right-clicked row outside it). A menu unpin overrides `isRowPinned`; application band rows are never offered. Updatable at runtime |
+| `isFullWidthRow` | `(node) => boolean` | Marks rows whose content spans the whole body width instead of per-column cells. Group rows in `groupDisplayType: "groupRows"` are full-width without it. Client-side row model only |
+| `fullWidthCellRenderer` | `CellRenderer` | Renders a full-width row: the usual cell-renderer params plus `node` and `isGroup`. Without it a full-width group row shows the chevron and label, and any other full-width row is empty |
+
 ## Event callbacks
 
 Each `on*` option is a convenience over one core event — passing it is the same as
-`api.on(eventName, handler)` after creation, and neither replaces the other.
+`api.on(eventName, handler)` after creation, and neither replaces the other. The [Events](./events.mdx) page lists every payload.
 
 | Option | Event | Fires when |
 | --- | --- | --- |
@@ -282,43 +327,8 @@ and an `<awb-grid>` output named like the event (`(rowGroupOpened)`, `(bodyScrol
 one exception is `error`, whose output is `(gridError)`. Like the other callbacks they are read
 at creation; the framework bindings bridge them, so a changed prop or a re-bound output is live.
 
-`rowGroupOpened` reports `source: "user"` for the group chevron and the tree-data keyboard
-shortcuts and `"api"` for `setAllGroupsExpanded` / `setGroupExpanded`, view restores and the
-grid's own reveals (a find match, a row scrolled to by id). Only the rows whose state changed
-are listed, and a call that changes nothing fires nothing. `rowDataUpdated` does not fire for
-sorting, filtering, grouping or expansion — those move rows without changing the data.
-
-`onPaginationChanged` also fires after operations that leave every field as it was (a
-re-sort, a regroup), so compare with the previous payload when only real changes matter.
-`onError` is a notification only: the grid's handling of the failure is unchanged (see
-[Failed requests](../examples/server-side-data.mdx#failed-requests)).
-
-### Telling user changes from your own
-
-`columnsChanged`, `columnWidthsChanged` and `onSortChanged` carry `source`:
-
-- `"user"` — a gesture made through the grid's UI: a header click, drag, resize handle,
-  double-click autosize or header keyboard shortcut; a column-menu item; the column panel;
-  the toolbar's grouping, pivot and sort controls.
-- `"api"` — everything else: `IGridAPI` calls, saved-view and `applyColumnState` restores,
-  `columnDefs` updates, server-sent schemas, and the grid's own follow-up adjustments. A
-  custom menu item's `onClick` that calls the API reports `"api"` too: the source is the
-  path the change took, not what prompted it.
-
-Persist column state on `"user"` changes only, and restoring it never writes back:
-
-```ts
-const grid = createGrid(el, {
-  columnDefs,
-  onColumnsChanged: (event) => {
-    if (event.source === "user") saveLayout(grid.getColumnState());
-  },
-});
-grid.on("columnWidthsChanged", (event) => {
-  // `final` is false while a resize handle is still being dragged.
-  if (event.source === "user" && event.final) saveLayout(grid.getColumnState());
-});
-```
+To persist column state without echoing your own restores back, see
+[Telling user changes from your own](./events.mdx#telling-user-changes-from-your-own).
 
 ## Presentation and integration
 
@@ -328,6 +338,13 @@ grid.on("columnWidthsChanged", (event) => {
 | `icons` | `GridIconMap` | Named icon overrides |
 | `tooltip` | `boolean \| TooltipOptions` | Global tooltip behavior |
 | `getRowPresentation` | `(params) => RowPresentation` | Row/cell styling defaults, tooltip defaults, editability, ARIA description/busy state, and metadata |
+| `rowHover` | `boolean` | `true`: the row under the pointer is highlighted (`--pte-hover-bg-color`). Updatable at runtime |
+| `columnHover` | `boolean` | `false`. `true` highlights the whole column under the pointer (`--pte-column-hover-bg-color`). Updatable at runtime |
+| `zebraRows` | `boolean` | `false`. `true` gives odd data rows `--pte-row-alt-bg-color`. Updatable at runtime |
+| `cellFlashDuration` / `cellFadeDuration` | `number` | `500` / `1000` ms: how long the change-flash renderer holds a changed cell's highlight and how long it fades. A column's `cellRendererParams` of the same names wins |
+| `ariaLabel` | `string` | Accessible name of the grid (`aria-label` on the `role="grid"` element, which the grid creates inside your container — labelling the container does not name it). Updatable at runtime. See [Naming the grid](../accessibility.mdx#naming-the-grid) |
+| `ariaLabelledBy` | `string` | Space-separated ids of elements whose text names the grid (`aria-labelledby`), typically a visible heading; wins over `ariaLabel`. Updatable at runtime |
+| `allowExportAsCSV` / `allowExportAsExcel` | `boolean` | `true`. `false` removes that format from the toolbar's Export menu and the body and column menus (the toolbar button is disabled when both are off). The `api.exportDataAs*` methods are unaffected |
 | `toolbar` | `GridToolbarOptions` | Opt-in toolbar sections, plus `responsive` (see [Narrow bars](#narrow-bars)) |
 | `savedViews` | `SavedViewsOptions` | Application-owned view persistence |
 | `sheets` | `SheetsOptions` | Spreadsheet-style footer tabs (Data + pivot sheets over one row model); application-owned list |
@@ -422,7 +439,9 @@ getRowPresentation: ({ rowId }) => {
 older `getRowClass`/`getRowStyle` hooks. `cellClass` is combined with each
 column's `cellClass`; `cellStyle` is the default object and the column wins only
 conflicting properties. The resolved presentation is also available to cell
-renderers, cell-style callbacks, and tooltip components as `rowPresentation`.
+renderers, cell-style callbacks, and tooltip components as `rowPresentation`, which is where
+`metadata` is for: the grid never reads it, so it carries whatever those need. A row tooltip's
+`componentParams` are merged into its tooltip component's params.
 
 `editable: false` prevents user editing throughout the row. It is a veto: the
 row cannot make a column editable unless that column is already `editable`, and

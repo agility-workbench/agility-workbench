@@ -121,6 +121,9 @@ jobs:
       - name: Packed artifact contents vs allowlists (Angular must be dist/)
         run: npm run check:pack
 
+      - name: API reference pages name every public option, field, method and event
+        run: npm run check:docs
+
       - name: Pack tarballs
         run: |
           mkdir -p artifacts/npm

@@ -3,6 +3,53 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## Unreleased
+
+### Documentation
+
+- **Events reference.** A new API → Events page lists every grid event: when it fires, its
+  callback, and each field of its payload. It replaces the per-event notes that were scattered
+  across the Grid API and Grid options pages.
+- **Complete option, column and API references.** The Grid options page now covers every option.
+  The 25 that were missing include `pinnedTopRowData` / `pinnedBottomRowData`, `isRowPinned`,
+  `isRowSelectable`, `groupColumnDef`, `groupSelectsChildren`, `onBeforeCellCommit`,
+  `readOnlyEdit`, `rowHover` / `columnHover` / `zebraRows`, `ariaLabel` / `ariaLabelledBy`,
+  `isFullWidthRow` / `fullWidthCellRenderer` and `autosizeColumnsOnDataChange`. The Column
+  definitions page gains the tooltip, ActionFrame and menu fields and `cellRendererParams` /
+  `cellEditorParams`. The Grid API page gains `getSetFilterTree`, `checkSetFilterPath` /
+  `uncheckSetFilterPath`, `dispatch` and `getCore`, the last marked internal.
+- **Which options can change after creation.** Grid options → Changing options after creation
+  lists every option as updatable or creation-only, checked against the grid's own lists.
+- **React and Angular differences.** A new Getting started page covers where the two bindings
+  differ on purpose: what slot components can reach (React context does not reach them; Angular
+  root and route providers do), how they refresh, the props and inputs only one binding has, and
+  how to pass `columnDefs` so a re-render does not reset the user's column layout.
+- **Changing column definitions.** Column definitions → Changing the definitions says what new
+  definitions keep (user-set widths, sort, filters) and what they reapply (order, pinning,
+  visibility).
+- **Component contracts.** A new API page lists what cell renderers, cell editors, header,
+  tooltip, ActionFrame and set-filter components receive and the methods the grid calls on them.
+- **Package exports.** A new API page lists every runtime export of the three packages, and
+  which are internal and outside semver.
+- **Every theme parameter and icon.** Theming lists all 60 theme parameters with the CSS
+  variables each sets, the grid's icon names by where they appear, and how to add icons of your
+  own for menu items.
+- **Row nodes, filter params, view state, menus and export.** New reference tables cover
+  `IRowNode`, every `filterParams` field, `GridViewState`, what menu getters and adapters receive,
+  `getSelection()`, the parameters shared by the export methods, and `processCellForExcel`.
+- **Fixed:** the column-menu example used `getColumnMenuItems` as a grid option, which only the
+  React and Angular bindings accept; it now uses `defaultColDef.columnMenu`.
+- **Limitations.** The limitations page lists the gaps it was missing, among them row spanning,
+  auto-height and print layouts, overlay components, popup and full-row editors, customizing Tab,
+  external filters, several ranges at once and server-side edit write-back. It no longer says
+  every row has one fixed height or that the quick filter needs the client-side model.
+
+### Deprecations
+
+- `ColDef.sparklineType` and `ColDef.depth` are deprecated. Neither had any effect: a sparkline
+  column reads its type from `cellRendererParams.type`, and the grid computes a column's nesting
+  level itself. Both are still accepted.
+
 ## 1.19.1 — 2026-12-18
 
 ### Fixes

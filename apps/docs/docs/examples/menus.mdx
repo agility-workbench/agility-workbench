@@ -38,21 +38,25 @@ the button. Filterable columns add their filter panel to the menu.
 
 ```ts
 const options = {
-  getColumnMenuItems: ({ ctx, items }) => [
-    ...items,
-    { isSeparator: true },
-    {
-      id: "inspect-column",
-      label: `Inspect ${ctx.targetColId}`,
-      onClick: () => inspectColumn(ctx.targetColId),
-    },
-  ],
+  defaultColDef: {
+    columnMenu: ({ ctx, items }) => [
+      ...items,
+      { isSeparator: true },
+      {
+        id: "inspect-column",
+        label: `Inspect ${ctx.targetColId}`,
+        onClick: () => inspectColumn(ctx.targetColId),
+      },
+    ],
+  },
 } satisfies GridOptions;
 ```
 
-The callback receives the items the grid built and returns the items to show.
-In React and Angular, menu items may also carry framework content in their
-`left`/`right` slots.
+The function receives the items the grid built and returns the items to show. Set it on
+`defaultColDef` for every column, or on one column's definition for that column only. The React
+`<Grid>` and Angular `<awb-grid>` also take a `getColumnMenuItems` prop or input of the same
+shape, which runs after the column's own `columnMenu`. In React and Angular, menu items may also
+carry framework content in their `left`/`right` slots.
 
 ## Multi-column menu
 
@@ -100,6 +104,32 @@ Use `bodyContextMenu: false` for the browser's native menu, or return `[]` to
 suppress both the grid items and the native menu. Copy, cut, paste, and export
 commands appear automatically when applicable.
 
+### What a menu getter receives
+
+The column menu's getters (`ColDef.columnMenu`, `multiColumnMenu`, and the bindings'
+`getColumnMenuItems`) get a `ctx`:
+
+| Field | Meaning |
+| --- | --- |
+| `trigger` | `"columnMenuButton"` (the ⋮ button) or `"headerContextMenu"` (a right-click) |
+| `targetColId` | The column the menu opened on |
+| `colIds` | Every column the menu acts on: the target, then the rest of the selection |
+| `anchorEl` | The element the menu is anchored to, when there is one |
+| `clientX` / `clientY` | The pointer position, for a menu opened by right-click |
+
+`bodyContextMenu` gets a `ctx` describing the cell:
+
+| Field | Meaning |
+| --- | --- |
+| `trigger` | `"bodyContextMenu"` |
+| `rowId` / `node` | The row and its node (for a pinned band row, the pinned node) |
+| `colId` | The column; on a full-width row, the column that row's single cell stands in for |
+| `viewIdx` | The row's displayed index (within its band, for a pinned row) |
+| `rowPinned` | `"top"` or `"bottom"` for a row in a pinned band |
+| `isGroup` / `isFullWidth` / `groupDisplayType` | Whether the row is a group row, whether it renders as one full-width cell, and the grid's group layout |
+| `selection` | The selection when the menu opened |
+| `anchorEl` / `clientX` / `clientY` | As for the column menu |
+
 ## Row pinning menu
 
 ```ts
@@ -135,3 +165,8 @@ This opt-in adds **Insert → 1 row above / 1 row below** only to row-number
 context menus on client-side rows. The factory owns required fields and stable
 IDs. Insertion uses underlying source order, so an active sort or filter may
 display the new row somewhere else.
+
+`createRow` and `canInsert` receive
+`{ position, rowId, data, node, viewIndex, sourceIndex, addIndex }`: whether the row goes `"above"` or `"below"`; the right-clicked row's id, data and
+node; its index among the displayed rows (`viewIndex`) and in the source order (`sourceIndex`);
+and the source-order index the new row will be inserted at (`addIndex`).

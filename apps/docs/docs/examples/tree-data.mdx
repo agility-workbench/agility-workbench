@@ -162,6 +162,9 @@ const childrenOptions = {
 } satisfies GridOptions;
 ```
 
+Every mode takes `getLabel(row)`, the label shown in the tree column. Path mode defaults to the
+last path segment; the other modes to `row.name`, then `row.label`, then the row id.
+
 ## Server-side tree data
 
 `mode: "server"` moves the hierarchy to the data source: each row declares

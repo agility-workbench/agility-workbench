@@ -264,6 +264,7 @@ one, bump its toolchain, verify locally), add the major to the `consumer-angular
 | `npm test` | Runs the root Vitest suite (grid + react-grid, including the package-resolution regression guard), then `test:angular`. |
 | `npm run test:angular` | Runs the Angular binding's suite via its own vitest config (`packages/angular-grid/vitest.config.mts`) — Angular components in tests are compiled by `@analogjs/vite-plugin-angular`, so they can't join the root suite's include list. |
 | `npm run check:exports` | Release gate: asserts every value export in the built `.d.ts`/`.d.cts` exists in the ESM/CJS runtime (and vice versa) for core and React. Requires a prior `npm run build`. |
+| `npm run check:docs` | Release gate (needs no build): reads the public types with the TypeScript compiler and fails when the docs leave something out. Every `GridOptions`, `ColDef`, `IGridAPI` and `IRowNode` key, component-contract field, theme param, icon name, `filterParams`, view-state, menu-context and export-param field must be named on its page; the grid-options "Updatable" / "Creation-only" lists must match `UPDATABLE_OPTION_KEYS`; every event needs a section in `api/events.mdx` naming each payload field; every runtime export of the three packages must be on `api/exports.mdx`; and every field of any other exported object type must be named somewhere on the site. The page map and exclusions are at the top of `scripts/check-docs-reference.mjs`. |
 | `npm run pack:packages` | `build` → `check:exports` → `npm pack` all three into `artifacts/npm`, with Angular correctly targeting `packages/angular-grid/dist`. |
 | `npm run docs:build` | Builds grid + react, then the Docusaurus site in `apps/docs`. The site's `prebuild`/`prestart` hooks first regenerate `apps/docs/docs/changelog.md` (gitignored) from the root `CHANGELOG.md` via `scripts/changelog.mjs sync-docs`, so the site's Changelog page is never edited by hand. |
 | `npm run dev` | Starts the React demo at `http://localhost:5176`. |
@@ -462,6 +463,7 @@ npm run build                                   # all three, in order — REQUIR
 npm test                                        # root suite (grid + react) then test:angular — all must pass
 npm run check:exports                           # declaration/runtime parity gate
 npm run check:pack                              # packed-content allowlist gate
+npm run check:docs                              # API reference covers every public key
 
 cd packages/grid          && npm publish        # prepublishOnly re-builds
 cd ../react-grid          && npm publish        # prepublishOnly re-builds
@@ -489,7 +491,7 @@ CI run means no tarballs to release from.
 
 - [ ] `npm run build && npm test` clean. For a manual publish the build is not optional — the
       Angular tarball is whatever `dist/` holds (see above).
-- [ ] `npm run check:exports` and `npm run check:pack` pass.
+- [ ] `npm run check:exports`, `npm run check:pack` and `npm run check:docs` pass.
 - [ ] `npm pack --dry-run ./packages/grid ./packages/react-grid ./packages/angular-grid/dist` shows
       only `dist/` + LICENSE + README + package.json per package (8, 7, and 5 files respectively).
       Note the explicit `angular-grid/dist` path — do **not** use `--workspace` for Angular.

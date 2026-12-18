@@ -73,10 +73,108 @@ const theme = themeDark.withParams({
 });
 ```
 
+### Every parameter
+
+`themeLight` and `themeDark` are the presets; `createTheme(params)` builds a theme from
+parameters alone. `withParams(overrides)` returns a new theme with the overrides merged on top,
+and a theme's `params` holds what it was built from, `toCssVars()` the `--pte-*` variables it
+resolves to, and `getIcons()` its icon overrides. Where a size takes a number, the number is
+pixels.
+
+| Param | Type | What it sets |
+| --- | --- | --- |
+| `accentColor` | `string` | Primary accent. Fans out to selection border, checkbox accent, select border, loading-spinner head, filter-active indicator, and selected resize handle. Sets `--pte-selected-border-color`, `--pte-checkbox-accent-color`, `--pte-select-border-color`, `--pte-loading-spinner-head-color`, `--pte-hcell-filter-active-color`, `--pte-selected-resize-handle-color`. |
+| `backgroundColor` | `string` | Grid surface background. Fans out to root, surface, and input backgrounds. Sets `--pte-root-bg-color`, `--pte-surface-bg-color`, `--pte-input-bg-color`. |
+| `headerBackgroundColor` | `string` | Column-header background. Sets `--pte-header-background-color`. |
+| `textColor` | `string` | Primary text color. Sets `--pte-text-color`. |
+| `mutedTextColor` | `string` | Secondary / muted text color. Sets `--pte-muted-text-color`. |
+| `borderColor` | `string` | Border color. Fans out to the cell/row border and the outer frame border. Sets `--pte-border-color`, `--pte-frame-border-color`. |
+| `rowHoverColor` | `string` | Row hover background. Sets `--pte-hover-bg-color`. |
+| `columnHoverColor` | `string` | Column hover background (highlights a column when `columnHover` is enabled). Sets `--pte-column-hover-bg-color`. |
+| `rowAltBackgroundColor` | `string` | Alternating (odd) row background for zebra striping (when `zebraRows` is enabled). Sets `--pte-row-alt-bg-color`. |
+| `activeCellBorderColor` | `string` | Active (focused) cell outline color (when `highlightActiveCell` is enabled). Sets `--pte-active-cell-border-color`. |
+| `findMatchColor` | `string` | Quick-filter find highlight. One color drives all three of its variables: the tint on every matching cell (35% alpha), the stronger tint on the active match (65%), and that match's outline (the color as given). An alpha in the input is multiplied through, so a translucent color stays translucent. |
+| `focusRingColor` | `string` | Keyboard focus ring for the grid's own controls (toolbar, paginator, quick filter, column panel). Needs to clear 3:1 against the surface behind it to satisfy WCAG 2.4.11, so it is a stronger blue than the selection colours rather than sharing `accentColor`. Sets `--pte-focus-ring-color`. |
+| `selectedBackgroundColor` | `string` | Selected row/cell background. Fans out to the base and hover selected backgrounds. Sets `--pte-selected-bg-color`, `--pte-selected-hover-bg-color`. |
+| `fontFamily` | `string` | Base font family. Sets `--pte-font-family`. |
+| `fontSize` | `string \| number` | Base font size. A number is treated as pixels. Sets `--pte-font-size`. |
+| `headerFontWeight` | `string \| number` | Header font weight (e.g. 500 or "600"). Sets `--pte-header-font-weight`. |
+| `rowHeight` | `string \| number` | Data row height, in pixels (a number, or a `"42px"` string). Read when the grid is created and applied like the `rowHeight` grid option; an explicit `rowHeight` grid option wins. Swapping the theme on a mounted grid does not resize its rows — row height is fixed at creation. Sets `--pte-row-height`. |
+| `cellHorizontalPadding` | `string \| number` | Left/right cell padding. A number is treated as pixels. Sets `--pte-cell-padding-left`, `--pte-cell-padding-right`. |
+| `cellVerticalPadding` | `string \| number` | Top/bottom cell padding. A number is treated as pixels. Sets `--pte-cell-padding-top`, `--pte-cell-padding-bottom`. |
+| `spacing` | `string \| number` | Convenience: sets both horizontal and vertical cell padding at once (pixels when a number). Explicit `cellHorizontalPadding`/`cellVerticalPadding` win. |
+| `iconColor` | `string` | Default (monochrome) icon color. Sets `--pte-icon-color`. |
+| `scrollbarThumbColor` | `string` | Scrollbar thumb color (webkit + firefox). Sets `--pte-scrollbar-thumb-color`. |
+| `aggregateBackgroundColor` | `string` | Aggregate footer background. Fans out to the aggregate row and cell backgrounds. Sets `--pte-aggregate-row-bg-color`, `--pte-aggregate-cell-bg-color`. |
+| `sparklineStrokeColor` | `string` | Sparkline line color. Sets `--pte-sparkline-stroke-color`. |
+| `sparklineBarColor` | `string` | Sparkline bar/fill color. Sets `--pte-sparkline-bar-color`. |
+| `progressTrackColor` | `string` | Progress renderer (`cellRenderer: "progress"`) track color. Sets `--pte-progress-track-color`. |
+| `progressBarColor` | `string` | Progress renderer bar color. Sets `--pte-progress-bar-color`. |
+| `ratingColor` | `string` | Rating renderer (`cellRenderer: "rating"`) filled-star color. Sets `--pte-rating-color`. |
+| `ratingEmptyColor` | `string` | Rating renderer empty-star color. Sets `--pte-rating-empty-color`. |
+| `linkColor` | `string` | Link renderer (`cellRenderer: "link"`) text color. Sets `--pte-link-color`. |
+| `actionFrameBorderColor` | `string` | ActionFrame border color (frame around a cell with an open popover). Sets `--pte-action-frame-border-color`. |
+| `actionFrameGlowColor` | `string` | ActionFrame border glow color. Sets `--pte-action-frame-glow`. |
+| `actionFramePopoverBackgroundColor` | `string` | ActionFrame popover background. Sets `--pte-action-frame-popover-bg`. |
+| `actionFramePopoverTextColor` | `string` | ActionFrame popover text color. Sets `--pte-action-frame-popover-text-color`. |
+| `actionFramePopoverBorderColor` | `string` | ActionFrame popover border color. Sets `--pte-action-frame-popover-border-color`. |
+| `actionFramePopoverShadow` | `string` | ActionFrame popover shadow. Sets `--pte-action-frame-popover-shadow`. |
+| `actionFramePopoverRadius` | `string \| number` | ActionFrame popover border radius. Sets `--pte-action-frame-popover-radius`. |
+| `actionFramePopoverWidth` | `string \| number` | ActionFrame popover width. Sets `--pte-action-frame-popover-width`. |
+| `tooltipBackgroundColor` | `string` | Tooltip background color. Applies to tooltips portaled under `tooltipOptions.escapeRootClip` too — see . Sets `--pte-tooltip-bg`. |
+| `tooltipTextColor` | `string` | Tooltip text color. Sets `--pte-tooltip-text-color`. |
+| `tooltipBorderColor` | `string` | Tooltip border color. Sets `--pte-tooltip-border-color`. |
+| `tooltipRadius` | `string \| number` | Tooltip border radius. Sets `--pte-tooltip-radius`. |
+| `tooltipShadow` | `string` | Tooltip shadow. Sets `--pte-tooltip-shadow`. |
+| `tooltipMaxWidth` | `string \| number` | Tooltip max width. Sets `--pte-tooltip-max-width`. |
+| `scrollbarRadius` | `string \| number` | Scrollbar thumb border radius. Sets `--pte-scrollbar-radius`. |
+| `scrollbarSize` | `string \| number` | Scrollbar thumb size / thickness. Sets `--pte-scrollbar-size`. |
+| `scrollbarGutter` | `string \| number` | Scrollbar lane width (gutter) when visible. Sets `--pte-scrollbar-gutter`. |
+| `scrollbarGutterActive` | `string \| number` | Scrollbar lane width (gutter) in active state. Sets `--pte-scrollbar-gutter-active`. |
+| `scrollbarLaneMin` | `string \| number` | Minimum scrollbar lane width. Sets `--pte-scrollbar-lane-min`. |
+| `rowBorderSize` | `string \| number` | Thickness of borders between data rows. Sets `--pte-row-border-size`. |
+| `paginationFooterHeight` | `string \| number` | Height of the pagination/footer area. Sets `--pte-pagination-footer-height`. |
+| `columnPanelWidth` | `string \| number` | Width of the column panel when open. Sets `--pte-column-panel-width`. |
+| `columnPanelGutterWidth` | `string \| number` | Width of the collapsed column panel trigger area. Sets `--pte-column-panel-gutter-width`. |
+| `headerHeight` | `string \| number` | Height of each header level, in pixels (a number, `"48"` or `"48px"`). Read once when the grid is created, like `rowHeight`: it seeds the `headerHeight` grid option, which wins when both are set, and swapping the theme on a mounted grid does not resize the header. Sets `--pte-header-height`. |
+| `cellFlashFadeDuration` | `string` | Duration of cell flash highlight fade animation. Sets `--pte-cell-flash-fade-duration`. |
+| `rootBorderRadius` | `string \| number` | Grid root element border radius. A number is treated as pixels. Sets `--pte-root-border-radius`. |
+| `rootBorderWidth` | `string \| number` | Grid root element border width. A number is treated as pixels. Sets `--pte-root-border-width`. |
+| `borderLessGrid` | `boolean` | Hide the grid's outer border by making it transparent. |
+| `vars` | `Partial<Record<PteVarName, string \| number>>` | Sets any `--pte-*` variable directly, winning over the parameters above. Numbers are written as given, so add the unit |
+| `icons` | `GridIconMap` | Icon overrides carried by the theme; the grid's `icons` option wins for the same name. See [Icons](#icons) |
+
 ## Icons
 
 Icons accept a URL, data URI, CSS image value, or inline SVG. Theme icons form
 the base; the grid-level `icons` map wins for matching names.
+
+The grid's own icons, by name:
+
+| Where | Names |
+| --- | --- |
+| Pagination | `first-page`, `previous-page`, `next-page`, `last-page` |
+| Sorting | `sort-asc`, `sort-desc`, `sort-clear` |
+| Expand and collapse | `group-collapsed`, `group-expanded`; `group-mixed` marks a partly checked group in the set filter's tree |
+| Aggregates | `count`, `sum`, `avg`, `min-string`, `min-number`, `max-string`, `max-number`, `median`, `first`, `last`, `agg-custom` |
+| Menus and the column panel | `filter`, `menu`, `submenu`, `check` (a checked item), `pin`, `export`, `copy`, `cut`, `paste`, `group`, `pivot`, `column-hide` |
+| Dragging | `drag` (the column drag ghost), `grip` (row-drag and column-panel handles), `not-allowed` (a refused drop) |
+| Quick-filter find | `move-up`, `move-down` (previous and next match) |
+| Also available | `plus-frame`, `minus-frame` |
+
+Any other name adds an icon of your own: the grid renders it as the CSS class
+`getIconClassName(name)` (`icon-<name>`), tinted with the icon color, so a custom menu item
+can show it:
+
+```ts
+const options = {
+  icons: { star: "/icons/star.svg" },
+  bodyContextMenu: ({ items }) => [
+    ...items,
+    { label: "Add to favourites", left: getIconClassName("star"), onClick: addFavourite },
+  ],
+} satisfies GridOptions;
+```
 
 ```ts
 const options = {
@@ -91,7 +189,8 @@ const options = {
 
 The base stylesheet is injected automatically — the first attached grid injects
 it once per document or shadow root. Under a strict Content Security Policy,
-supply the page's nonce:
+supply the page's nonce, through the `styleNonce` option or
+`injectGridStyles(target, { nonce })`:
 
 ```ts
 const options = { styleNonce: cspNonce } satisfies GridOptions;

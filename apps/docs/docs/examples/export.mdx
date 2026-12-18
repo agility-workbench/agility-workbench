@@ -60,6 +60,51 @@ api.exportDataAsCsv({ fileName: "orders.csv" });
 api.exportDataAsExcel({ fileName: "orders.xlsx" });
 ```
 
+Both methods, and the `getDataAs*` methods that return the content instead, take the same
+parameters:
+
+| Parameter | Default | Effect |
+| --- | --- | --- |
+| `fileName` | by scope: `grid-all`, `grid-selection` or `grid-columns`; a single column's label; `grid-pivot` in pivot mode | The download's name, with `.csv` or `.xlsx` |
+| `scope` | `"all"` | `"all"` the whole view, `"selection"` the selected cell range, `"selectedColumns"` the selected columns (see below) |
+| `columnIds` | every exportable visible column | Restrict the export to these columns, by colId or key |
+| `includeHeaders` | `true` | Write the header rows (all levels of a grouped header) |
+| `groupMode` | `"tree"` | For a row-grouped grid: `"tree"` writes group header rows with subtotals, `"leaves"` the data rows only. CSV always writes leaves |
+| `processCellForExcel` | | Excel only; see below |
+
+The CSV-only parameters follow in [CSV options](#csv-options).
+
+## Excel cell values and styles
+
+`processCellForExcel` changes what one data cell writes to the workbook without changing the
+grid's data. It is called for every cell of the body and the pinned rows; generated group
+headers and subtotals keep the grid's values, and CSV ignores it.
+
+```ts
+api.exportDataAsExcel({
+  processCellForExcel: ({ value, column, rowType }) => {
+    if (column.colId === "margin" && rowType === "body") {
+      return { value: Number(value) / 100, style: { numFmt: "0.0%", bold: Number(value) < 0 } };
+    }
+    return undefined; // keep the grid's value and style
+  },
+});
+```
+
+It receives `{ value, formattedValue, data, rowIndex, rowType, column }`: the raw value, its
+formatted text, the row data, the row's index within its segment, the segment (`"body"`,
+`"pinnedTop"` or `"pinnedBottom"`) and the column. It returns `undefined` to keep the cell as the
+grid writes it, or an object:
+
+| Field | Effect |
+| --- | --- |
+| `value` | The value to write. Omit it to keep the grid's; `null` empties the cell |
+| `style.numFmt` | An Excel number format code, such as `"0.00%"` or `"yyyy-mm-dd"` |
+| `style.bold` | Bold text |
+| `style.alignment` | `{ horizontal, vertical, wrapText }`: `"left"`, `"center"` or `"right"`; `"top"`, `"middle"` or `"bottom"` |
+
+The style merges over the column's own number format.
+
 ## CSV options
 
 These options shape the CSV text only; the Excel export ignores them. They

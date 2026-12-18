@@ -1,0 +1,88 @@
+---
+title: Package exports
+sidebar_position: 6
+description: Every runtime export of the Agility Workbench grid packages, what it is for, and which are internal.
+---
+
+# Package exports
+
+`@agility-workbench/grid` exports the values below, plus its TypeScript types. The React and
+Angular packages re-export all of it and add their component, so an application imports
+everything from the one package it uses:
+
+| Package | Adds |
+| --- | --- |
+| `@agility-workbench/react-grid` | `Grid`, the React component ([React quick start](../getting-started/react.mdx)) |
+| `@agility-workbench/angular-grid` | `AwbGrid`, the `<awb-grid>` standalone component ([Angular quick start](../getting-started/angular.mdx)) |
+
+## Creating and styling a grid
+
+| Export | What it is |
+| --- | --- |
+| `createGrid(element, options)` | Create a grid in an element and return its API ([Core quick start](../getting-started/core.mdx)) |
+| `themeLight`, `themeDark` | The theme presets; refine one with `withParams` ([Theming](../examples/theming.mdx)) |
+| `createTheme(params)` | Build a theme from parameters alone |
+| `injectGridStyles(options?)`, `areGridStylesInjected(target?)` | Deliver the grid's stylesheet yourself, and check whether it has been ([Stylesheet delivery](../examples/theming.mdx#stylesheet-delivery-and-csp)) |
+| `getIconClassName(name)` | The CSS class that shows an icon by name, for your own menu items ([Icons](../examples/theming.mdx#icons)) |
+
+## Columns, filters and aggregates
+
+| Export | What it is |
+| --- | --- |
+| `ColumnType` | The column types for `ColDef.type`: string, number, date, boolean, currency |
+| `FilterType` | Filter operators, for `filterParams.filterOptions` and filter models |
+| `AggregateType` | Built-in aggregate functions, for `ColDef.aggFunc` and `api.setAggregates` |
+| `NON_DEFAULTABLE_COLDEF_KEYS` | The `ColDef` fields `defaultColDef` cannot set, because they identify one column (`colId`, `key`, `children`, …) |
+
+## Editing and values
+
+| Export | What it is |
+| --- | --- |
+| `REJECT`, `reject(message?)` | Return from a `valueParser` or `onBeforeCellCommit` to refuse a value, with an optional message ([Invalid edits](../examples/editing.mdx#invalid-edits-keep-the-editor-open)) |
+| `valuesAreSame(a, b)` | The grid's rule for "did this value change": SameValueZero, with dates compared by instant. Use it in `onCellValueChanged` to match the grid |
+
+## Built-in cell renderers
+
+The classes behind the built-in renderers. A column normally names one by its alias
+(`cellRenderer: "progress"`); the class works too, and is what to extend for a variation.
+See [Built-in renderers](../examples/rendering.mdx#built-in-renderers).
+
+| Export | Alias or use |
+| --- | --- |
+| `BooleanCellRenderer` | The checkbox a boolean column shows by default |
+| `LinkCellRenderer` | `"link"` |
+| `ImageCellRenderer` | `"image"` |
+| `ProgressCellRenderer` | `"progress"` |
+| `RatingCellRenderer` | `"rating"` |
+| `ChangeFlashCellRenderer` | Flashes a cell when its value changes (`cellFlashDuration`, `cellFadeDuration`) |
+| `SparklineRenderer` | Sparkline columns ([Sparklines](../examples/sparklines.mdx)) |
+
+## Options, server-side data, localization and keyboard
+
+| Export | What it is |
+| --- | --- |
+| `UPDATABLE_OPTION_KEYS`, `CREATION_ONLY_OPTION_KEYS`, `MODEL_STATE_OPTION_KEYS`, `isCreationOnlyGridOption(key)` | Which options can change after creation ([Changing options after creation](./grid-options.mdx#changing-options-after-creation)) |
+| `ServerSideDataError`, `isServerSideDataError(value)` | The error a server-side tree block with invalid row ids raises, and a check for it in `error` events ([Server-side data](../examples/server-side-data.mdx)) |
+| `DEFAULT_LOCALE_TEXT` | Every grid string in English, by key: the complete list of keys `localeText` can translate ([Localization](../examples/localization.mdx)) |
+| `formatChord(chord)` | A keyboard chord as the user should read it: `"mod+shift+k"` is `⇧⌘K` on macOS and `Ctrl+Shift+K` elsewhere |
+| `isMacPlatform()` | Whether the page runs on macOS or iOS, where `mod` means Cmd |
+
+## Component helpers
+
+| Export | What it is |
+| --- | --- |
+| `isClassRenderer`, `isClassHeaderComponent`, `isClassTooltipComponent`, `isClassActionFrameComponent`, `isClassSetFilterComponent` | Tell the class form of a component slot from the function form ([Component contracts](./components.mdx)). The framework bindings use them; an application rarely needs to |
+
+## Internal
+
+These are exported for the framework bindings and the grid's own tests. They are outside the
+semver contract and can change in any release; use `createGrid` and the
+[Grid API](./grid-api.mdx) instead.
+
+`GridCore`, `GridRenderer`, `CanvasMeasurer`, `initDomRenderer`, `ServerSideRowModel`,
+`createSetFilterComponentRuntime`, `isTrue`, `isFalse`.
+
+The same goes for the types that describe those pieces: `IGridCore`, `IRowModel`,
+`IColumnModel`, `GridAction`, `RuntimeGridOptions`, the `Resolved*` option shapes, and the pivot
+engine's `PivotDiscovery`, `PivotPathNode`, `PivotResolution` and `PivotValueEntry`. The type
+of every public option, method, event and component is documented with it.

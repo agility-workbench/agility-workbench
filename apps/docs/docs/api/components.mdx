@@ -1,0 +1,146 @@
+---
+title: Component contracts
+sidebar_position: 5
+description: What the Agility Workbench grid passes to cell renderers, editors, header, tooltip, ActionFrame and set-filter components, and the methods it calls on them.
+---
+
+# Component contracts
+
+The grid takes components in several places: cell renderers, cell editors, header components,
+tooltips, ActionFrames, and the set filter's value, group and special-value slots. This page lists
+what each receives and, for the class form, the methods the grid calls.
+
+Every slot accepts a class with the methods below. Most also accept a function that receives the
+params and returns the content. In React and Angular, the binding's own components work in the
+same slots and receive the same params as props or inputs; see the
+[React](../getting-started/react.mdx#react-components-in-grid-slots) and
+[Angular](../getting-started/angular.mdx#angular-components-in-grid-slots) quick starts.
+
+The class methods follow one pattern:
+
+| Method | Called |
+| --- | --- |
+| `init(params)` | Once, when the grid creates the component |
+| `getGui()` | After `init`: return the root element the grid mounts |
+| `refresh(params)` | When the params change. Return `true` if the component updated itself, `false` to have the grid destroy it and create a new one |
+| `destroy()` | When the grid discards it: remove listeners and release resources here |
+
+## Cell renderers
+
+`ColDef.cellRenderer`, and `fullWidthCellRenderer` for full-width rows.
+
+| Param | Type | Meaning |
+| --- | --- | --- |
+| `value` | `any` | The cell value. On a group row: the column's aggregate, or its `groupValueGetter` result |
+| `valueFormatted` | `any` | The value after the column's formatter |
+| `data` | `any` | On a column cell, the row **node** (the same object as `node`); on a full-width row, the row's data. Read typed row data from `node.data` |
+| `node` | `IRowNode` | The row node, on every path (leaf, group and full-width rows). See [Row nodes](./grid-api.mdx#row-nodes) |
+| `isGroup` | `boolean` | Whether the row is a group row |
+| `rowId` | `string` | The row's id |
+| `rowIndex` | `number` | The row's displayed index |
+| `colDef` | `Column` | The runtime column (its `colId`, `key`, `label` and definition fields) |
+| `api` | `IGridAPI` | The grid API |
+| `eCell` | `HTMLElement` | The cell element the renderer is mounted in |
+| `registerTooltipTarget` | `(target, getContent, anchor?) => () => void` | Make an element inside the renderer a tooltip target: the grid shows `getContent()` on hover with its own timing and positioning, anchored to `anchor` when given. Call the returned function before discarding the element |
+| `refreshReason` | `"data" \| "resize"` | Why the renderer is being called: new data (the default), or a column width change, for renderers that draw to the cell's size |
+| `rowPresentation` | `RowPresentation` | The row's resolved `getRowPresentation` result, when that option is set |
+
+A renderer is pooled: when rows scroll, the same instance is refreshed with another row's
+params, so keep no per-row state outside what `refresh` receives.
+
+## Cell editors
+
+`ColDef.cellEditor`. See [Custom editors](../examples/editing.mdx#custom-editors).
+
+| Param | Type | Meaning |
+| --- | --- | --- |
+| `value` | `any` | The cell's stored value before the edit |
+| `row` | `IRowNode` | The edited row's node; its data is `row.data` |
+| `col` | `Column` | The runtime column |
+| `editorParams` | `any` | The column's `cellEditorParams` |
+| `eCell` | `HTMLElement` | The cell element the editor is mounted over |
+| `api` | `IGridAPI` | The grid API |
+| `getDistinctColumnValues` | `() => any[]` | The column's distinct non-empty values across the loaded rows, in first-seen order (what the select editor offers by default). Computed when called |
+| `cellStartedEdit` | `boolean` | `true` when the edit starts on this cell |
+| `charPress` | `string \| null` | The printable character that opened the editor by typing, to seed a text editor with; `null` when opened by double-click, F2 or Enter |
+
+An editor's methods:
+
+| Method | Required | Meaning |
+| --- | --- | --- |
+| `init(params)`, `getGui()` | yes | As above |
+| `getValue()` | yes | The value to commit |
+| `isParsed()` | no | `true` when `getValue()` is already the typed value, so the column's parser is skipped (the built-in number, date, boolean and select editors). Default `false`: the result goes through the parser |
+| `focus()` | no | Focus (and usually select) the editor after it is mounted |
+| `isCancelBeforeStart()` | no | Return `true` to not open the editor at all |
+| `isCancelAfterEnd()` | no | Asked when a commit is about to happen (Enter, Tab, blur, `api.stopEditing()`): `true` treats it as a cancel, like Escape |
+| `getValidationMessage()` | no | Asked on each commit attempt: a non-empty message refuses the commit before it reaches the parser, and the editor stays open with the cell marked invalid and the message shown and announced |
+| `destroy()` | no | As above |
+
+## Header components
+
+`ColDef.headerComponent` (the content between the header's controls) and
+`ColDef.headerCellComponent` (the whole cell except the resize handle).
+
+| Param | Type | Meaning |
+| --- | --- | --- |
+| `column` | `Column` | The runtime column |
+| `displayName` | `string` | The column's label (its `key` when it has none) |
+| `level` | `1 \| 2` | Which slot it is mounted in: `1` the content, `2` the whole cell |
+| `api` | `IGridAPI` | The grid API |
+| `eGridHeader` | `HTMLElement` | The header cell element |
+| `sort` | `{ direction, index, count }` | This column's sort: `direction` `null` when unsorted, `index` its 0-based place in a multi-column sort (`-1` unsorted), `count` the number of sorted columns |
+| `filterActive` | `boolean` | Whether a filter is active on the column |
+| `progressSort(additive?)` | function | Move the column to its next sort state; `additive` adds it to a multi-column sort |
+| `showColumnMenu(anchorEl)` | function | Open the column menu at an element |
+| `showFilterMenu(anchorEl)` | function | Open the column's filter at an element |
+| `selectColumn(mode?)` | function | Select the column (`"replace"`) or toggle it in the selection (`"toggle"`) |
+
+`refresh` is called when the column's sort or filter state changes.
+
+## Tooltip components
+
+`ColDef.tooltipComponent`, a string-or-component `ColDef.headerTooltip`, and row tooltips from
+`getRowPresentation`. See [Tooltips](../examples/tooltips.mdx).
+
+| Param | Type | Meaning |
+| --- | --- | --- |
+| `location` | `"body" \| "header"` | Where the tooltip is anchored |
+| `colDef` | `Column` | The runtime column |
+| `value` / `valueFormatted` | `any` | The cell's value and formatted value (body tooltips) |
+| `data` | `TData` | The row's data (body tooltips) |
+| `rowId` / `rowIndex` | `string` / `number` | The row (body tooltips) |
+| `content` | `string \| number` | The text the column, row or defaults resolved, which the component may show or ignore |
+| `contentSource` | `"column" \| "row" \| "default" \| "truncation"` | Which of those supplied `content`; `"truncation"` is the clipped-cell text |
+| `rowPresentation` | `RowPresentation` | The row's resolved presentation, when configured |
+| `api` | `IGridAPI` | The grid API |
+| `hide()` | function | Close the tooltip, for an interactive tooltip's own close control |
+
+## ActionFrame components
+
+`ColDef.actionFrameComponent`. See [ActionFrames](../examples/action-frames.mdx).
+
+| Param | Type | Meaning |
+| --- | --- | --- |
+| `value` / `valueFormatted` | `any` | The cell's value and formatted value. On a group row, the column's aggregate, else the group label on its label column |
+| `data` | `TData` | The row's data; a client-side group row has none of its own, so read `node` there |
+| `node` | `IRowNode` | The row node |
+| `isGroup` | `boolean` | Whether the frame is on a group row |
+| `rowId` / `rowIndex` | `string` / `number` | The row |
+| `colDef` | `Column` | The runtime column |
+| `api` | `IGridAPI` | The grid API |
+| `close()` | function | Close the frame, for example from a form's Save or Cancel button |
+
+`init` runs when the frame opens.
+
+## Set-filter components
+
+`filterParams.valueComponent`, `groupComponent` (tree layout) and the components for the Select
+All and Blanks options; see [Filtering](../examples/filtering.mdx). Each is mounted inside the
+grid's own label, beside the grid's checkbox, so it draws the label only.
+
+| Component | Params |
+| --- | --- |
+| Value | `value` (the raw value), `valueFormatted` (the text the built-in label, the mini filter and the checkbox's accessible name use), `count` (with `showValueCounts`), `colDef`, `api` |
+| Group | `label`, `count` (the sum of its leaves, with `showValueCounts`), `level` (0 at the root), `path` (the segments down to this group), `segment` (its own, the last of `path`), `expanded` (refreshed when it changes), `colDef`, `api` |
+| Select All and Blanks | `label`, `count` (for Blanks, the blank rows, with `showValueCounts`), `colDef`, `api` |

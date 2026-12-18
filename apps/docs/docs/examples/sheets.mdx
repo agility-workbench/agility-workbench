@@ -122,6 +122,9 @@ sheets: {
 }
 ```
 
+`sheets` is the tab list and `activeSheetId` the selected tab; the grid reports changes through
+`onChange` and `onActiveSheetChange`, and you pass the new values back.
+
 Two contract edges worth knowing:
 
 - Re-supplying the option (`updateGridOptions({ sheets })`) is **sync-only** —

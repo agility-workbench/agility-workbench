@@ -62,6 +62,10 @@ const column = {
 } satisfies ColDef;
 ```
 
+`SparklineParams` takes `type` (`"line"`, the default, `"area"` or `"bar"`), `showPoints`
+(a marker at each point of a line or area; default `false`, ignored for bars) and
+`tooltipValueFormatter`.
+
 `tooltipValueFormatter` receives the point (`xValue`, `yValue`, `index`) plus
 the full row context (`data`, `rowNode`, `rowId`, `rowIndex`, `colDef`, `api`),
 so a point's tooltip can name the record it belongs to.

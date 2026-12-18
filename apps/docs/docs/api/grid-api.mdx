@@ -16,6 +16,8 @@ output or template reference, and `createGrid()` in a core integration.
 | `getGridOption(key)` | Read one option: the value last supplied (to `updateGridOptions` or a wrapper prop, else at creation), as given; `undefined` for an option never set — no defaults are filled in. `pivotMode` and `pivotColumns` read the live pivot state |
 | `registerMenuAdapter(adapter)` | Install (or remove, with `null`) the column-menu adapter on a mounted grid |
 | `registerBodyMenuAdapter(adapter)` | The same for the body context menu |
+| `dispatch(action)` | The low-level door the typed methods go through. Every action an application needs has a typed method (`setColumnWidth`, `moveColumns`, `setGroupExpanded`, `applyTransaction`, …); prefer those. The remaining actions are the renderer's own |
+| `getCore()` | The underlying grid core. Internal: not part of the supported API, and it changes between versions without notice — if you need something only the core offers, ask for an API method |
 
 Only the properties present in `options` change; a property present with the
 value `undefined` resets to the grid's default, which is how a callback such as
@@ -40,7 +42,8 @@ Options that seed structure are fixed at creation and are rejected with a
 warning: `rowHeight` (virtualization geometry),
 `rowNumbers` and `rowModelType` (which columns and row model exist), and
 `getRowId` / `rowIdKey` (row identity). Changing one of those means creating a
-new grid.
+new grid. Every option is listed as updatable or creation-only under
+[Changing options after creation](./grid-options.mdx#changing-options-after-creation).
 
 The menu adapters are not options — they are assembly ingredients, like
 `columnDefs`, so they have their own registration methods rather than a key in
@@ -54,7 +57,9 @@ api.registerBodyMenuAdapter(null);     // remove; back to the built-in body menu
 Both are the deferred form of `createGrid`'s `menuAdapter` / `bodyMenuAdapter`
 options, for a host that does not know its adapter when the grid is created.
 Registration needs no rebuild, and a menu that is already open keeps the items
-and `cleanup` it was given. Reach for an adapter only when menu items are
+and `cleanup` it was given. An adapter is an object with `resolveMenuItems(ctx, defaults)`, which
+returns `{ items, cleanup }`: the items to show, and a function the grid calls when the menu
+closes. Reach for an adapter only when menu items are
 rendered by a framework and must be unmounted again — application-owned items
 belong in `ColDef.columnMenu`, `multiColumnMenu`, or `bodyContextMenu`, all of
 which run before the adapter.
@@ -133,6 +138,8 @@ server, release ownership with `updateGridOptions({ columnDefs: undefined })`.
 | `getSetFilterState(colId)` | Intent-level `{ mode, checked, unchecked }`, or null when unfiltered |
 | `checkSetFilterValue(colId, value)` / `uncheckSetFilterValue(colId, value)` | Toggle one value by intent |
 | `setSetFilterValues(colId, values, { mode }?)` | Replace the set filter; `mode` pins include/exclude semantics |
+| `getSetFilterTree(colId)` | Tree layout (`filter: "tree"`): the value tree as the menu shows it — groups with `children`, leaves with their `value`, each with label, count (with `showValueCounts`) and checked state (`"mixed"` for a partly checked group); `null` for a column without the tree layout. Blanks are a root leaf with `value: null` |
+| `checkSetFilterPath(colId, path)` / `uncheckSetFilterPath(colId, path)` | Tree layout: check or uncheck every leaf under the group a path names, or the leaf it names. Segments are compared as the tree built them — the built-in date tree uses numbers, `[2024, 1]` for January 2024; an unknown path warns |
 | `setAllGroupsExpanded(expanded)` | Expand/collapse all groups in one pass |
 | `setGroupExpanded(groupIds, expanded)` | Expand/collapse the named group / tree nodes in one rebuild; unknown ids are ignored, nothing happens when they are already in that state |
 | `getGroupNodes()` | Every group / tree node in the model (empty when not grouped); `forEachNodeAfterFilter*` walk data rows only |
@@ -144,7 +151,7 @@ server, release ownership with `updateGridOptions({ columnDefs: undefined })`.
 | `setPivotMode(on)` / `getPivotMode()` | Toggle pivot mode (either row model; exclusive with tree data; off restores the pre-pivot state exactly, on reinstates the last pivot) |
 | `isPivotUnconfigured()` | Pivot mode is on with no row group, pivot column or value — the blank canvas (no columns, no rows) |
 | `setPivotColumns(colIds)` / `getPivotColumns()` | Replace/read the pivot columns (level order; stored even while mode is off) |
-| `getPivotResultColumns()` | Descriptors of the generated pivot value columns, in header order |
+| `getPivotResultColumns()` | Descriptors of the generated pivot value columns, in header order: `{ colId, label, groupPath, valueColId, aggregateType }`, where `groupPath` is the labels of the generated groups above the column, outermost first, and `valueColId` / `aggregateType` the measure it shows |
 | `setPivotColumnOrder(order)` / `getPivotColumnOrder()` | Replace/read the manual arrangement of the generated pivot columns (leaf order by generated colId; null = canonical). Role edits reset it |
 | `captureViewState()` | Capture columns, column-group expanders, groups, sort, filters, search (text and match settings), aggregate scope, runtime row pins, expansion, page, and the inactive pivot state layer |
 | `applyViewState(state, options?)` | Restore a captured view |
@@ -239,6 +246,30 @@ api.flashCells({ rowIds: pushedRowIds, flashDuration: 300 });
 `--pte-cell-flash-fade-duration`); durations default to the `cellFlashDuration`
 and `cellFadeDuration` options.
 
+## Row nodes
+
+`getRowNode`, `forEachNode*`, `getGroupNodes`, events and callbacks hand out row nodes
+(`IRowNode`). A node is the grid's view of one row; your object is its `data`. Treat nodes as
+read-only and change rows through the API.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The row's id (from `getRowId` / `rowIdKey`, or the grid's own for a group) |
+| `data` | Your row object. On a client-side group row, a placeholder |
+| `type` / `isGroup` | `"leaf"` or `"group"`; `isGroup` is `true` for groups, tree parents shown as groups, pivot rows and footers |
+| `level` | Depth in the grouping or tree, 0 at the top |
+| `viewIndex` | Its index among the displayed rows |
+| `selected` | Whether the row is selected |
+| `isExpanded` | Whether a group or tree parent is open |
+| `expandable` | Set when the shape alone cannot say: `false` never opens (pivot's deepest level), `true` opens before its children have loaded (a server-side group) |
+| `children` / `childCount` | A group's child nodes (client-side), and the number of leaf rows under it (server-side, what `getGroupChildCount` reads) |
+| `groupKey` / `groupValue` | A group's key and the value it groups on |
+| `parentId` | The id of the group the row sits in, while grouped |
+| `aggregateValues` | A group's aggregates, by column key |
+| `isTreeData` / `treeKey` | Whether the node is part of a tree-data hierarchy, and its label in the tree column |
+| `rowPinned` | `"top"` or `"bottom"` on a row shown in a pinned band |
+| `footer` / `grandTotal` / `groupNode` | On the rows `groupTotalRow` and `grandTotalRow` add: `footer` is `true`, `grandTotal` marks the grand-total row, and `groupNode` is the group a footer totals |
+
 ## Selection and navigation
 
 `setFocusedCell`, `selectRange`, `extendRangeTo`, `selectRow`, `selectColumn`,
@@ -253,6 +284,15 @@ selection programmatically by stable row id (`"set"` | `"add"` | `"remove"`).
 whole filtered set by default (`selectAllScope` option), and
 `getKeyboardNavigationMode()` reports the live tree-data navigation mode
 (non-tree grids always report `"grid"`).
+
+`getSelection()` returns the snapshot `selectionChanged` carries: `kind`, `anchor` and `active`
+cells, `selectedRowIds`, the selected columns as `selectedColIds` (public colIds) and
+`selectedColumnIds` (internal instance ids), `rangeCells` (the range as a list of `{ rowId, colId }`
+cells), and `range`. A `range` is a rectangle in indexes: `rowStart` / `rowEnd` are displayed row
+indexes in the body (`rowEnd` below `rowStart` when the range has no body rows), `colStart` /
+`colEnd` column indexes, `pinnedTop` / `pinnedBottom` the `{ start, end }` parts in the pinned
+bands, and `pageStartIdx` the page it was made on. Prefer `rangeCells` and the ids when you need
+to know which rows and columns, since indexes change when rows move.
 
 | Method | Purpose |
 | --- | --- |
@@ -275,6 +315,11 @@ const off = api.registerShortcut({
   run: () => approveRows(api.getSelection()),
 });
 ```
+
+A shortcut takes `id` (unique among your shortcuts), `chord`, `run(e)` (return `false` to decline,
+so the key goes on as if unmatched), and optionally `label` (shown by shortcut references), `when(e)`
+(skip the shortcut while it returns `false`), `override` (see below) and `preventDefault` (whether a
+handled key's default action is prevented; default `true`).
 
 Application shortcuts resolve after every built-in (`override: true` registers
 ahead of the non-blocking built-in scopes instead), and reserved chords are
@@ -419,56 +464,7 @@ progress, so a cell renderer's `destroy` can tell the grid is going away. Calls 
 destroyed grid do not throw, but they reach a detached renderer; check `isDestroyed()`
 rather than relying on what they do.
 
-`filterChanged` is the canonical "effective filter changed" signal: it fires
-once for every column-filter model change (API, filter menu, dispatch), every
-quick-filter change (`source: "quickFilter"`, client-side row model only), and
-any columnDefs update that drops an active filter (`source: "columns"`) — no
-need to subscribe to both `columnsChanged {reason:"filter"}` and
-`modelUpdated {reason:"filter"}` (both still fire for back-compat). On the
-client-side row model the handler runs after the view is re-derived, so row
-counts and [`api.getPaginationInfo()`](#view-and-grouping) read post-filter state. The declarative
-`onFilterChanged` option callback wraps it.
-
-`quickFilterFindChanged` is the find behavior's counterpart to `filterChanged`:
-it fires when the search text or case setting changes (`reason: "query"`, which
-also covers switching behavior), when the user steps to another match
-(`"navigate"`), and when the rows or columns under the search move and the
-matches are re-counted (`"model"`). Its payload is the whole
-[`getFindState()`](#view-and-grouping) plus that reason, so an app can render
-its own "3 of 27" counter. A *filtering* quick filter never fires it — it
-reports through `filterChanged` (`source: "quickFilter"`) as before. The
-declarative option callback is `onQuickFilterFindChanged`.
-
-`historyChanged` fires whenever the undo/redo stacks move, with
-`{ reason, canUndo, canRedo, undoDepth, redoDepth }` — enough to drive toolbar
-button state without polling. It follows the write's own `cellValueChanged` /
-`cellsChanged` events, so a handler reading `getHistoryState()` sees the value
-and the history agree. Writes that never enter history — a vetoed commit, a
-commit that doesn't change the stored value, anything under `readOnlyEdit`,
-`applyTransaction`, or a write inside `withoutUndoHistory` — do not fire it,
-and a whole `withUndoGroup` scope fires once on exit. The declarative option
-callback is `onHistoryChanged`.
-
-`rowDoubleClicked` and `cellDoubleClicked` are the double-click counterparts of
-`rowClicked` and `cellClicked`, with the same payloads (`node`, `isGroup`, and a
-group cell's aggregate or label as `value`). Neither fires when the double-click
-opened the editor or ran the fill handle; otherwise both fire regardless of
-`cellSelection` / `editTrigger`. Like `cellClicked`, `cellDoubleClicked` skips
-the row-number and checkbox cells. The declarative option callbacks are
-`onRowDoubleClicked` and `onCellDoubleClicked`.
-
-`columnWidthsChanged` carries `changedColIds` (empty means every visible column)
-and a `final` flag. Dragging a resize handle emits one event per pointer move with
-`final: false`, so layout can follow live, then one trailing event with
-`final: true` naming every column the drag resized. A double-click autosize and
-every width change that is not a drag in progress are `final: true` from the
-start. Persist column state only on the final event:
-
-```ts
-api.on("columnWidthsChanged", (ev) => {
-  if (ev.final) saveColumnState(api.getColumnState());
-});
-```
+Every event, when it fires, and its payload are listed on the [Events](./events.mdx) page.
 
 ### Column identity in payloads and inputs
 

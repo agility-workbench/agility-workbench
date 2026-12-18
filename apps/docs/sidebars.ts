@@ -6,7 +6,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Getting started",
-      items: ["getting-started/installation", "getting-started/react", "getting-started/angular", "getting-started/core"],
+      items: ["getting-started/installation", "getting-started/react", "getting-started/angular", "getting-started/core", "getting-started/framework-differences"],
     },
     {
       type: "category",
@@ -55,7 +55,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "API reference",
-      items: ["api/grid-options", "api/grid-api", "api/column-definitions"],
+      items: ["api/grid-options", "api/grid-api", "api/events", "api/column-definitions", "api/components", "api/exports"],
     },
     "accessibility",
     "limitations",

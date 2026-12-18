@@ -41,7 +41,8 @@ createGrid(host, { columnDefs, rowData, pagination: true, localeText: de });
 ```
 
 The map is partial: a key you leave out keeps its English default. The keys are
-typed, so a misspelt key is a compile error.
+typed, so a misspelt key is a compile error. `DEFAULT_LOCALE_TEXT` holds every key with its English
+text, so it is the complete list to translate from.
 
 - **Placeholders.** Strings with variables carry `{name}` placeholders
   (`"Page {page} of {total}"`). Keep the names; move them wherever the sentence
@@ -58,9 +59,9 @@ typed, so a misspelt key is a compile error.
 
 ## Translating in code with `getLocaleText`
 
-`getLocaleText` is called for every string. It receives the key, the text the grid
-would otherwise use (your `localeText` entry or the English default, with its
-placeholders still in) and the placeholder values. Whatever it returns is
+`getLocaleText` is called for every string. It receives `{ key, defaultValue, variableValues }`:
+the key, the text the grid would otherwise use (your `localeText` entry or the English default,
+with its placeholders still in) and the placeholder values. Whatever it returns is
 interpolated afterwards, and it wins over `localeText`.
 
 Use it for plural rules with more than two forms, ICU messages, or a translation
