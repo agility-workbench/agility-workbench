@@ -267,6 +267,88 @@ describe("dragging", () => {
   });
 });
 
+describe("keyboard: Alt+Arrow Up/Down", () => {
+  function press(root: HTMLElement, key: string, mods: Partial<KeyboardEventInit> = {}) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods });
+    root.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it("moves the active row down and up, the cursor following it, and announces", async () => {
+    const { root, api, core, events } = mountGrid({ rowDragManaged: true });
+    api.setFocusedCell(1, 1); // "b", qty
+    expect(press(root, "ArrowDown", { altKey: true })).toBe(true);
+    expect(shown(api)).toBe("acbde");
+    expect(core.getActiveCell()).toMatchObject({ row: 2, colIdx: 1 });
+    expect(events.at(-1)).toMatchObject({
+      name: "rowDragEnd",
+      payload: { rowIds: ["b"], target: { overRowId: "c", position: "after" }, source: "keyboard", managed: true },
+    });
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(root.querySelector(".pte-grid-sr-announcer")!.textContent).toBe("Moved to row 3 of 5");
+
+    press(root, "ArrowUp", { altKey: true });
+    press(root, "ArrowUp", { altKey: true });
+    expect(shown(api)).toBe("bacde");
+    // At the top: handled, nothing moves.
+    expect(press(root, "ArrowUp", { altKey: true })).toBe(true);
+    expect(shown(api)).toBe("bacde");
+  });
+
+  it("moves the selected block with rowDragMultiRow", () => {
+    const { root, api, core } = mountGrid({ rowDragManaged: true, rowDragMultiRow: true, rowSelection: { checkboxes: true } });
+    // Cell and row selections are exclusive (focusing a cell clears the rows, selecting rows clears
+    // the cell), so select the way a keyboard user does: Space on the checkbox cell keeps the cursor.
+    const checkboxCol = core.getColumnModel().getLeaves().findIndex(c => c.isSelectionCheckboxColumn());
+    api.setFocusedCell(0, checkboxCol);
+    press(root, " ");
+    press(root, "ArrowDown");
+    press(root, " ");
+    expect([...core.getSelectedRowIds()]).toEqual(["a", "b"]);
+    press(root, "ArrowDown", { altKey: true });
+    expect(shown(api)).toBe("cabde");
+  });
+
+  it("unmanaged: reports the move and leaves the rows", () => {
+    const { root, api, events } = mountGrid();
+    api.setFocusedCell(3, 1);
+    press(root, "ArrowUp", { altKey: true });
+    expect(shown(api)).toBe("abcde");
+    expect(events.at(-1)).toMatchObject({ name: "rowDragEnd", payload: { rowIds: ["d"], target: { overRowId: "c", position: "before" }, managed: false } });
+  });
+
+  it("is declined without a rowDrag column, and on a row that cannot be dragged", () => {
+    const plain = mountGrid({ rowDragManaged: true }, [
+      { colId: "name", key: "name", label: "Name" },
+      { colId: "qty", key: "qty", label: "Qty" },
+    ]);
+    plain.api.setFocusedCell(1, 1);
+    expect(press(plain.root, "ArrowDown", { altKey: true })).toBe(false);
+    expect(shown(plain.api)).toBe("abcde");
+    document.body.innerHTML = "";
+
+    const gated = mountGrid({ rowDragManaged: true, isRowDraggable: node => node.id !== "b" });
+    gated.api.setFocusedCell(1, 1);
+    expect(press(gated.root, "ArrowDown", { altKey: true })).toBe(false);
+    expect(shown(gated.api)).toBe("abcde");
+  });
+
+  it("announces a refused managed move (grouped)", async () => {
+    const { root, api } = mountGrid({ rowDragManaged: true, groupDefaultExpanded: -1 } as any);
+    api.setRowGroupColumns(["qty"]);
+    api.setFocusedCell(1, 1);
+    expect(press(root, "ArrowDown", { altKey: true })).toBe(true);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(root.querySelector(".pte-grid-sr-announcer")!.textContent).toBe("This row cannot be moved here");
+  });
+
+  it("is listed in the keyboard shortcuts", () => {
+    const { api } = mountGrid({ rowDragManaged: true });
+    const ids = api.getKeyboardShortcuts().map((s: any) => s.id);
+    expect(ids).toEqual(expect.arrayContaining(["moveRowUp", "moveRowDown"]));
+  });
+});
+
 describe("autoScrollStep", () => {
   it("is zero in the middle, grows into the bands, and caps past the edges", () => {
     expect(autoScrollStep(200, 0, 400)).toBe(0);

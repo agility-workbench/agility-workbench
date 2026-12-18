@@ -580,6 +580,24 @@ export class SelectionRenderer {
       // Fill down / right: the spreadsheet chords for copying the selection's first row / column
       // across it. Declined while the fill handle is off (or that axis is), so the browser keeps
       // its own meaning for the key.
+      // Move the active row (or the selected rows, with rowDragMultiRow) one row up / down: the
+      // keyboard route for row drag. Declined without a ColDef.rowDrag column or on a row that
+      // cannot be dragged. Up and down are not mirrored under RTL.
+      ...([["moveRowUp", "alt+arrowup", -1], ["moveRowDown", "alt+arrowdown", 1]] as const).map(
+        ([id, chord, delta]): KeyboardBinding => ({
+          id,
+          chord,
+          scope: "bodyCursor",
+          label: core.getLocaleText(id === "moveRowUp" ? "shortcutMoveRowUp" : "shortcutMoveRowDown"),
+          when: () => !!this.params.rowDrag?.().hasKeyboardMove(),
+          run: () => {
+            const handled = this.params.rowDrag!().moveActiveRow(delta);
+            if (!handled) return false;
+            const active = core.getActiveCell();
+            if (active) this.params.ensureCellVisible(active.row, active.colIdx, active.rowPinned);
+          },
+        }),
+      ),
       {
         id: "fillDown",
         chord: "mod+d",

@@ -812,6 +812,11 @@ export class GridRenderer {
       isFillDragging: () => this._fillHandle.isDragging(),
       onFillTouchMove: (target) => this._fillHandle.updateDrag(this._selectionRenderer.getCellLocation(target)),
       onFillCancel: () => this._fillHandle.cancelDrag(),
+      isRowDragHandleTarget: (target) => this._rowDrag.isHandleTarget(target),
+      onRowDragTouchStart: (e) => this._rowDrag.beginPress(e.target, e.clientX, e.clientY),
+      onRowDragTouchMove: (e) => this._rowDrag.move(e.clientX, e.clientY),
+      onRowDragTouchEnd: () => this._rowDrag.release(),
+      onRowDragCancel: () => this._rowDrag.cancel("interrupted"),
       isColumnResizing: () => this._columnInteractionRenderer.isResizing(),
       onColumnDragCancel: () => this._columnInteractionRenderer.cancelColumnDrag(),
     });

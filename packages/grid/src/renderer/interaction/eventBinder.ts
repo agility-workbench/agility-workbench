@@ -31,6 +31,12 @@ interface GridInteractionEventBinderParams {
   /** The finger is over `target` during a fill drag. */
   onFillTouchMove?: (target: EventTarget | null) => void;
   onFillCancel?: () => void;
+  isRowDragHandleTarget?: (target: EventTarget | null) => boolean;
+  /** Touch / pen press on a row-drag grip; returns whether the press was taken. */
+  onRowDragTouchStart?: (e: PointerEvent) => boolean;
+  onRowDragTouchMove?: (e: PointerEvent) => void;
+  onRowDragTouchEnd?: () => void;
+  onRowDragCancel?: () => void;
   isColumnResizing?: () => boolean;
   /** Tear down a column drag without dropping it (pointercancel, long press, a vertical pan). */
   onColumnDragCancel?: () => void;
@@ -126,6 +132,11 @@ export class GridInteractionEventBinder {
       fillMove: (target) => p.onFillTouchMove?.(target),
       fillEnd: (e) => p.onCellMouseUp(e),
       fillCancel: () => p.onFillCancel?.(),
+      isRowDragHandle: (target) => !!p.isRowDragHandleTarget?.(target),
+      rowDragStart: (e) => !!p.onRowDragTouchStart?.(e),
+      rowDragMove: (e) => p.onRowDragTouchMove?.(e),
+      rowDragEnd: () => p.onRowDragTouchEnd?.(),
+      rowDragCancel: () => p.onRowDragCancel?.(),
       headerDown: (e) => p.onHeaderMouseDown(e),
       isResizing: () => !!p.isColumnResizing?.(),
       resizeMove: (e) => p.onColumnResizeMouseMove(e),

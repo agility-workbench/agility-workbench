@@ -682,6 +682,61 @@ export const SCENARIOS = [
         await t.settle();
         t.expect(JSON.stringify(await order(3)) !== JSON.stringify(before), "undo moves the row back", {});
       });
+      await t.step("alt-arrow-moves-the-row", async () => {
+        await t.api("api.ensureRowVisible(api.getDisplayedRowAtIndex(0).id)");
+        await t.settle();
+        const before = await order(4);
+        await t.page.click(await t.q("cellPoint", 1, 3));
+        await t.page.press("ArrowDown", { modifiers: ["Alt"] });
+        await t.page.press("ArrowDown", { modifiers: ["Alt"] });
+        await t.settle();
+        t.expectEqual(await order(4), [before[0], before[2], before[3], before[1]], "two Alt+ArrowDown presses move the row two places down");
+        const f = await focused(t);
+        t.expect(f && f.rowId === before[1], "the cursor stays on the moved row", { f });
+      });
+    },
+  },
+
+  {
+    name: "row-drag-touch",
+    directions: ["ltr"],
+    config: { columns: "flat", rowDrag: true, rows: 60 },
+    async run(t) {
+      await t.page.enableTouch(true);
+      const order = n => t.api(`(() => { const ids = []; api.forEachNodeAfterFilterAndSort(n => ids.push(n.id)); return ids.slice(0, ${n}); })()`);
+      await t.step("finger-drags-the-grip", async () => {
+        const before = await order(5);
+        const top0 = (await t.q("scrollState")).bodyTop;
+        const g = await t.q("rowDragGrip", 0);
+        const target = await t.q("cellRect", 2, 2);
+        const from = { x: (g.left + g.right) / 2, y: (g.top + g.bottom) / 2 };
+        const to = { x: (target.left + target.right) / 2, y: target.bottom - 4 };
+        await t.page.touch("touchStart", [from]);
+        for (let i = 1; i <= 10; i++) {
+          await t.page.touch("touchMove", [{ x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 }]);
+          await t.sleep(16);
+        }
+        t.expect(!!(await t.q("rowDropLine")), "the drop line shows under the finger", {});
+        await t.page.touch("touchEnd", []);
+        await t.sleep(300);
+        await t.settle();
+        t.expectEqual(await order(5), [before[1], before[2], before[0], before[3], before[4]], "the row lands after the target row");
+        t.expectEqual((await t.q("scrollState")).bodyTop, top0, "dragging the grip does not pan the body");
+        t.expectEqual((await t.q("menus")).length, 0, "no context menu opened");
+      });
+      await t.step("finger-on-a-cell-still-pans", async () => {
+        const before = (await t.q("scrollState")).bodyTop;
+        const p = await t.q("cellPoint", 6, 3);
+        await t.page.touch("touchStart", [p]);
+        for (let i = 1; i <= 12; i++) {
+          await t.page.touch("touchMove", [{ x: p.x, y: p.y - 20 * i }]);
+          await t.sleep(16);
+        }
+        await t.page.touch("touchEnd", []);
+        await t.sleep(300);
+        await t.settle();
+        t.expect((await t.q("scrollState")).bodyTop > before + 50, "a swipe off the grip scrolls the body", {});
+      });
     },
   },
 ];

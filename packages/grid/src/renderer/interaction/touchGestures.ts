@@ -122,6 +122,13 @@ export interface TouchGestureParams {
   fillMove: (target: EventTarget | null) => void;
   fillEnd: (e: PointerEvent) => void;
   fillCancel: () => void;
+  /** The row-drag grip (`ColDef.rowDrag`): its drag starts at pointerdown, like the fill handle's. */
+  isRowDragHandle?: (target: EventTarget | null) => boolean;
+  /** Press on a row-drag grip. Returns whether the press was taken. */
+  rowDragStart?: (e: PointerEvent) => boolean;
+  rowDragMove?: (e: PointerEvent) => void;
+  rowDragEnd?: () => void;
+  rowDragCancel?: () => void;
   /** Press on a header cell: the header mousedown path (starts a resize or arms a column drag). */
   headerDown: (e: PointerEvent) => void;
   isResizing: () => boolean;
@@ -132,7 +139,7 @@ export interface TouchGestureParams {
   columnDragCancel: () => void;
 }
 
-type GestureMode = "pending" | "pan" | "resize" | "fill" | "columnDrag" | "longPressed";
+type GestureMode = "pending" | "pan" | "resize" | "fill" | "rowDrag" | "columnDrag" | "longPressed";
 
 interface Gesture {
   pointerId: number;
@@ -233,6 +240,12 @@ export class TouchGestureController {
         return;
       }
     }
+    if (zone === "body" && this.params.isRowDragHandle?.(target)) {
+      if (this.params.rowDragStart?.(e)) {
+        g.mode = "rowDrag";
+        return;
+      }
+    }
     if (zone === "header") {
       this.params.headerDown(e);
       if (this.params.isResizing()) {
@@ -291,6 +304,9 @@ export class TouchGestureController {
       case "fill":
         this.params.fillMove(this.hitTest(e));
         return;
+      case "rowDrag":
+        this.params.rowDragMove?.(e);
+        return;
       case "columnDrag":
         this.params.columnDragMove(e);
         return;
@@ -341,6 +357,11 @@ export class TouchGestureController {
         this.params.fillEnd(e);
         tap = !g.moved;
         break;
+      case "rowDrag":
+        // A press on the grip that never moved is not a tap on the cell either.
+        this.params.rowDragEnd?.();
+        this.swallowNextClick(e);
+        break;
       case "columnDrag":
         this.params.columnDragEnd();
         break;
@@ -386,6 +407,9 @@ export class TouchGestureController {
         break;
       case "fill":
         this.params.fillCancel();
+        break;
+      case "rowDrag":
+        this.params.rowDragCancel?.();
         break;
       case "pending":
       case "columnDrag":
@@ -551,7 +575,7 @@ export class TouchGestureController {
         e.stopImmediatePropagation();
         return;
       }
-      if (g.mode === "resize" || g.mode === "fill" || g.mode === "columnDrag") {
+      if (g.mode === "resize" || g.mode === "fill" || g.mode === "rowDrag" || g.mode === "columnDrag") {
         // A finger held still on a handle mid-drag is not a request for a menu.
         e.preventDefault();
         e.stopImmediatePropagation();

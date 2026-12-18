@@ -173,6 +173,50 @@ export class RowDragController {
     this.cancel("interrupted");
   }
 
+  // ---------------- keyboard ----------------
+
+  /** Whether the keyboard move applies at all: some displayed column paints grips (`ColDef.rowDrag`). */
+  hasKeyboardMove(): boolean {
+    return this.params.leafColumns().some(col => col.hasRowDrag());
+  }
+
+  /**
+   * Alt+Arrow Up/Down: move the active cell's row (with `rowDragMultiRow`, every selected row when
+   * it is selected) one row up or down, through the same drop as a drag — so `rowDragEnd` fires
+   * with `source: "keyboard"` and a managed grid moves the rows. Returns false when the active row
+   * cannot be moved (the key then keeps its other meanings); true once the key is handled, even at
+   * the top or bottom where there is nowhere to go.
+   */
+  moveActiveRow(delta: -1 | 1): boolean {
+    if (this.isActive()) return true;
+    const { core } = this.params;
+    const active = core.getActiveCell();
+    if (!active || active.rowPinned) return false;
+    const rowId = core.getRowIdAtViewIndex(active.row);
+    const node = rowId != null ? core.getRowModel().getRowNode(rowId) : undefined;
+    if (rowId == null || !node || !core.isRowDraggable(node)) return false;
+    if (!this.params.leafColumns().some(col => col.showsRowDragHandle(node))) return false;
+
+    const rowIds = core.getRowDragRowIds(rowId);
+    const order: GridId[] = [];
+    core.getRowModel().forEachNodeAfterFilterAndSort(n => order.push(n.id));
+    const dragged = new Set(rowIds);
+    const positions = order.flatMap((id, i) => (dragged.has(id) ? [i] : []));
+    if (positions.length === 0) return false;
+    const neighbour = delta < 0 ? positions[0] - 1 : positions[positions.length - 1] + 1;
+    if (neighbour < 0 || neighbour >= order.length) return true;
+    const ev = core.dropRows(rowIds, {
+      overRowId: order[neighbour],
+      position: delta < 0 ? "before" : "after",
+    }, "keyboard");
+    if (!ev) {
+      this.params.announce(core.getLocaleText("rowMoveNotAllowed"));
+      return true;
+    }
+    if (ev.movedRowIds.length > 0) this.announceMove(ev.movedRowIds);
+    return true;
+  }
+
   /** Announce where a move put the rows ("Moved to row 4 of 20"). */
   announceMove(movedRowIds: readonly GridId[]): void {
     const { core } = this.params;
