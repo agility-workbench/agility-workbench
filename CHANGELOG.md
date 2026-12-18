@@ -7,6 +7,21 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 
 ### Features
 
+- **Row dragging.** `ColDef.rowDrag: true` (or a per-row function) paints a grip at the start of
+  that column's cells. Pressing it and moving drags the row: a ghost follows the pointer, a line
+  between rows shows where it will land, the body scrolls while the row is held near its top or
+  bottom edge, and Escape cancels. Alt+Arrow Up / Alt+Arrow Down move the focused row one place
+  from the keyboard (shortcut ids `moveRowUp` / `moveRowDown`, announced to screen readers), and a
+  finger or pen drags from the grip. By default a drop only fires `rowDragEnd` with the dragged
+  `rowIds` and the `target` (`overRowId`, `position: "before" | "after"`), so the application
+  moves the rows. With `rowDragManaged: true` the grid moves them through the `api.moveRows`
+  rules (filters respected, an active sort cleared with the screen kept, one undo step) on flat
+  client-side data; while grouped, pivoted, with tree data or on the server-side row model a
+  managed drop is refused. `rowDragMultiRow: true` drags every displayed selected row when a
+  selected row is dragged; `isRowDraggable(node)` gates single rows. New events `rowDragStart`,
+  `rowDragMove` (on target changes), `rowDragEnd` and `rowDragCancel`, with `onRowDrag*` options,
+  React props and Angular outputs; the three options are live in both wrappers.
+
 - **`api.moveRows(rowIds, { overRowId, position })` moves rows** before or after another row as
   one block, in their displayed order, on the client-side row model (flat data; refused with a
   warning while grouped, pivoted, with tree data, on the server-side row model, or when the target
@@ -16,7 +31,7 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   is rewritten into the sorted order first, then the rows move, then the sort model empties
   (`columnsChanged` with reason `"sort"`). Fires `rowDataUpdated` with the new reason
   `"rowMove"`; returns `{ movedRowIds, sortCleared }` (new types `RowMoveTarget`,
-  `RowMoveResult`). This is the groundwork for row dragging.
+  `RowMoveResult`). Managed row drags go through it.
 - **Undo covers row moves.** One `moveRows` call is one undo step; undo restores the earlier row
   order and, if the move cleared a sort, the sort. `withUndoGroup` folds moves and cell edits into
   one step. Undo history entries now hold steps of several kinds (cell value, row order, sort

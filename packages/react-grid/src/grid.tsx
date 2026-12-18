@@ -98,6 +98,10 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
     const onFirstDataRenderedRef = useRef(props.onFirstDataRendered);
     const onRowDataUpdatedRef = useRef(props.onRowDataUpdated);
     const onBodyScrollRef = useRef(props.onBodyScroll);
+    const onRowDragStartRef = useRef(props.onRowDragStart);
+    const onRowDragMoveRef = useRef(props.onRowDragMove);
+    const onRowDragEndRef = useRef(props.onRowDragEnd);
+    const onRowDragCancelRef = useRef(props.onRowDragCancel);
     const onBeforeCellCommitRef = useRef(props.onBeforeCellCommit);
     const fillOperationRef = useRef(props.fillOperation);
 
@@ -139,6 +143,10 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
     onFirstDataRenderedRef.current = props.onFirstDataRendered;
     onRowDataUpdatedRef.current = props.onRowDataUpdated;
     onBodyScrollRef.current = props.onBodyScroll;
+    onRowDragStartRef.current = props.onRowDragStart;
+    onRowDragMoveRef.current = props.onRowDragMove;
+    onRowDragEndRef.current = props.onRowDragEnd;
+    onRowDragCancelRef.current = props.onRowDragCancel;
     onBeforeCellCommitRef.current = props.onBeforeCellCommit;
     fillOperationRef.current = props.fillOperation;
 
@@ -185,6 +193,10 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
       options.onFirstDataRendered = (ev) => onFirstDataRenderedRef.current?.(ev);
       options.onRowDataUpdated = (ev) => onRowDataUpdatedRef.current?.(ev);
       options.onBodyScroll = (ev) => onBodyScrollRef.current?.(ev);
+      options.onRowDragStart = (ev) => onRowDragStartRef.current?.(ev);
+      options.onRowDragMove = (ev) => onRowDragMoveRef.current?.(ev);
+      options.onRowDragEnd = (ev) => onRowDragEndRef.current?.(ev);
+      options.onRowDragCancel = (ev) => onRowDragCancelRef.current?.(ev);
       // Value-returning hook: an absent callback returns undefined, which core reads as "accept".
       options.onBeforeCellCommit = (params) => onBeforeCellCommitRef.current?.(params);
       // Same shape: an absent callback returns undefined, which the fill reads as "the grid's value".
@@ -460,6 +472,9 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
         asyncTransactionWaitMs: props.asyncTransactionWaitMs ?? 16,
         loadingMessage: props.loadingMessage,
         noRowsMessage: props.noRowsMessage,
+        rowDragManaged: props.rowDragManaged ?? false,
+        rowDragMultiRow: props.rowDragMultiRow ?? false,
+        isRowDraggable: props.isRowDraggable,
       });
     }, [
       props.rowHover,
@@ -491,6 +506,9 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
       props.asyncTransactionWaitMs,
       props.loadingMessage,
       props.noRowsMessage,
+      props.rowDragManaged,
+      props.rowDragMultiRow,
+      props.isRowDraggable,
     ]);
 
     useLayoutEffect(() => {

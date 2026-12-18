@@ -1,0 +1,107 @@
+---
+title: Row dragging
+sidebar_position: 13
+---
+
+import { LiveFeatureGrid } from "@site/src/components/LiveFeatureGrid";
+import { FrameworkCode } from "@site/src/components/FrameworkCode";
+
+# Row dragging
+
+Give a column `rowDrag: true` and each row shows a grip at the start of that column's cell.
+Press the grip and move: the row follows the pointer, a line between rows shows where it will
+land, and the body scrolls when you hold the row near its top or bottom edge. Release to drop,
+press Escape to cancel. Alt+Arrow Up and Alt+Arrow Down move the focused row one place from
+the keyboard.
+
+<LiveFeatureGrid feature="row-dragging" />
+
+<FrameworkCode feature="row-dragging" />
+
+## Managed and unmanaged
+
+By default a drop only reports what the user did. `rowDragEnd` (the `onRowDragEnd` option or
+React prop, the `(rowDragEnd)` Angular output) carries the dragged `rowIds` and the `target`
+(`overRowId` plus `position: "before" | "after"`), and the application moves the rows itself,
+for example by reordering its `rowData`.
+
+With `rowDragManaged: true` the grid moves the rows itself, through the same rules as
+[`api.moveRows`](../api/grid-api.mdx), and `rowDragEnd` reports what it did
+(`movedRowIds`, `sortCleared`):
+
+- **Filters are respected.** Rows a filter hides never move. The dropped rows go directly next to
+  the target row in the stored order, so hidden rows keep their places and reappear around them
+  when the filter clears.
+- **An active sort is cleared, and the screen stays as it was.** The stored order is first
+  rewritten into the sorted order (every row, filtered ones included), then the rows move, then
+  the sort is removed. Turning the sort off later does not bring back the earlier order; undo
+  does.
+- **One undo step.** Ctrl/Cmd+Z puts the rows back and, if the move cleared a sort, brings the
+  sort back.
+
+Managed moves need flat client-side data. While the grid is grouped, pivoted or showing tree
+data, or on the server-side row model, a managed drop is refused (the drag shows the not-allowed
+cursor). Unmanaged drags still report there, so an application can handle those cases itself.
+
+:::caution Keep `rowData` in step
+If you pass `rowData` (the React prop, the Angular input, or `setRowData`) and later pass it
+again in the old order, the grid shows that order and the moved rows go back. Update your array
+from `rowDragEnd`, or read the grid's order when `rowDataUpdated` fires with
+`reason: "rowMove"`:
+
+```ts
+onRowDataUpdated: ({ reason }) => {
+  if (reason !== "rowMove") return;
+  const next: Row[] = [];
+  api.forEachNode((node) => next.push(node.data));
+  saveOrder(next);
+}
+```
+:::
+
+## Several rows
+
+With `rowDragMultiRow: true`, dragging a selected row drags every selected row that is
+displayed, as one block in displayed order; the ghost says how many. Dragging an unselected row
+drags that row alone.
+
+## Which rows can be dragged
+
+- `ColDef.rowDrag` may be a function of `{ node, data, colDef, colId }`, deciding per row
+  whether that column shows the grip.
+- `isRowDraggable(node)` gates the row itself: return `false` and it shows no grip, cannot be
+  dragged and is not moved by the keyboard. It can still be a drop target.
+- Group rows, group footers and rows pinned into a band never show a grip.
+
+## Keyboard
+
+| Keys | Moves |
+| --- | --- |
+| Alt+Arrow Up | the focused row (with `rowDragMultiRow`, the selected rows, when it is selected) one place up |
+| Alt+Arrow Down | one place down |
+
+The move goes through the same drop as a drag, so `rowDragEnd` fires with `source: "keyboard"`,
+and screen readers hear "Moved to row 4 of 20". The shortcuts are registered as `moveRowUp` and
+`moveRowDown`, so they can be rebound like any other grid shortcut, and they do nothing unless
+some column has `rowDrag`.
+
+## Touch and pen
+
+A finger or pen on the grip drags the row from the first pixel (the grip has
+`touch-action: none`); a swipe anywhere else still scrolls the body.
+
+## Events
+
+| Event | When | Payload |
+| --- | --- | --- |
+| `rowDragStart` | The pointer moved past a few pixels with the grip held | `rowIds`, `rowId` (the row whose grip was pressed) |
+| `rowDragMove` | The drop target changed (not every pointer move) | `rowIds`, `target` (or `null`), `allowed` |
+| `rowDragEnd` | Rows were dropped, or moved with the keyboard | `rowIds`, `target`, `source`, `managed`, `movedRowIds`, `sortCleared`, `sortActive` |
+| `rowDragCancel` | The drag ended without a drop | `rowIds`, `reason`: `"escape"`, `"noTarget"` (released over nothing droppable) or `"interrupted"` |
+
+## Styling
+
+The grip is `.pte-row-drag-handle` (the six-dot grip icon), the drop line
+`.pte-row-drop-indicator` (it uses `--pte-selected-border-color`), and the ghost
+`.pte-row-drag-ghost`, which shares the column-drag ghost's colours
+(`--pte-column-drag-ghost-*`).

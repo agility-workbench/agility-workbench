@@ -104,6 +104,9 @@ export function getGridOptions(grid: AwbGrid, adapters: NgAdapters): GridOptions
   setIfDefined(options, "groupSelectsChildren", grid.groupSelectsChildren());
   setIfDefined(options, "aggFuncs", grid.aggFuncs());
   setIfDefined(options, "isRowSelectable", grid.isRowSelectable());
+  setIfDefined(options, "rowDragManaged", grid.rowDragManaged());
+  setIfDefined(options, "rowDragMultiRow", grid.rowDragMultiRow());
+  setIfDefined(options, "isRowDraggable", grid.isRowDraggable());
   setIfDefined(options, "isRowPinned", grid.isRowPinned());
   setIfDefined(options, "groupRowsSticky", grid.groupRowsSticky());
   setIfDefined(options, "isFullWidthRow", grid.isFullWidthRow());

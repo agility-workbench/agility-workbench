@@ -28,6 +28,7 @@ const sidebars: SidebarsConfig = {
         "examples/sheets",
         "examples/tree-data",
         "examples/pinned-rows",
+        "examples/row-dragging",
         "examples/rendering",
         "examples/sparklines",
         "examples/tooltips",

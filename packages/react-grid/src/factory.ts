@@ -90,6 +90,13 @@ export function getGridOptions(props: GridProps): GridOptions {
   setIfDefined(options, "onFirstDataRendered", props.onFirstDataRendered);
   setIfDefined(options, "onRowDataUpdated", props.onRowDataUpdated);
   setIfDefined(options, "onBodyScroll", props.onBodyScroll);
+  setIfDefined(options, "onRowDragStart", props.onRowDragStart);
+  setIfDefined(options, "onRowDragMove", props.onRowDragMove);
+  setIfDefined(options, "onRowDragEnd", props.onRowDragEnd);
+  setIfDefined(options, "onRowDragCancel", props.onRowDragCancel);
+  setIfDefined(options, "rowDragManaged", props.rowDragManaged);
+  setIfDefined(options, "rowDragMultiRow", props.rowDragMultiRow);
+  setIfDefined(options, "isRowDraggable", props.isRowDraggable);
   setIfDefined(options, "ariaLabel", props.ariaLabel);
   setIfDefined(options, "ariaLabelledBy", props.ariaLabelledBy);
   setIfDefined(options, "highlightActiveCell", props.highlightActiveCell);

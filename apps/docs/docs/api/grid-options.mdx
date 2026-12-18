@@ -58,6 +58,9 @@ React and Angular expose `rowData` through their bindings; core integrations use
 | `columnSelection` | `boolean` | `true` |
 | `headerKeyboardNavigation` | `boolean` | `true` (`false` makes header sort/menu/selection mouse-only) |
 | `rowSelection` | `boolean \| RowSelectionOptions` | `false` (object form configures mode and the checkbox column) |
+| `rowDragManaged` | `boolean` | `false` (a drop only fires `rowDragEnd`); `true` moves the rows with the `api.moveRows` rules — filters respected, an active sort cleared with the screen kept. Flat client-side data only. See [Row dragging](../examples/row-dragging.mdx) |
+| `rowDragMultiRow` | `boolean` | `false`; `true` drags every displayed selected row when a selected row is dragged |
+| `isRowDraggable` | `(node) => boolean` | Not set (every data row); `false` hides the row's grip and refuses the drag and the keyboard move |
 | `selectAllScope` | `"filtered" \| "page"` | `"filtered"` (select-all and `areAllRowsSelected` span the whole filtered set) |
 | `selectionPersistence` | `"clear" \| "keep"` | `"clear"` (row selection on filter/sort/quick-filter changes) |
 | `selectAllRowsOnHeaderClick` | `boolean` | `false` |
@@ -254,6 +257,10 @@ Each `on*` option is a convenience over one core event — passing it is the sam
 | `onFirstDataRendered` | `firstDataRendered` | Once per grid, after the first paint that shows a row (later for a grid created empty) |
 | `onRowDataUpdated` | `rowDataUpdated` | The row data changes: `reason` is `"rowData"`, `"transaction"`, `"serverSide"` (a block load or purge) or `"rowMove"` (`moveRows`, or the undo/redo of one, changed the stored row order) |
 | `onBodyScroll` | `bodyScroll` | Every body scroll tick, with `scrollTopPx`, `scrollLeftPx` and `direction` |
+| `onRowDragStart` | `rowDragStart` | A row drag began: `rowIds`, `rowId` |
+| `onRowDragMove` | `rowDragMove` | The drop target of a row drag changed: `rowIds`, `target` (or `null`), `allowed` |
+| `onRowDragEnd` | `rowDragEnd` | Rows were dropped or moved with Alt+Arrow Up/Down: `rowIds`, `target`, `source`, `managed`, `movedRowIds`, `sortCleared`, `sortActive` |
+| `onRowDragCancel` | `rowDragCancel` | A row drag ended without a drop: `rowIds`, `reason` (`"escape"`, `"noTarget"`, `"interrupted"`) |
 | `onColumnWidthsChanged` | `columnWidthsChanged` | Column widths change; `final` is false during a resize drag, `source` as on `onColumnsChanged` |
 | `onEditingChanged` | `editingChanged` | A cell editor starts, commits, is rejected, cancelled or stops |
 | `onFocusChanged` | `focusChanged` | The body cursor (focused cell) moves or clears |

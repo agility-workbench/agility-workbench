@@ -42,6 +42,10 @@ import type {
   GridEventActionFrameParams,
   GridEventAggregateChangedParams,
   GridEventBodyScrollParams,
+  GridEventRowDragStartParams,
+  GridEventRowDragMoveParams,
+  GridEventRowDragEndParams,
+  GridEventRowDragCancelParams,
   GridEventCellsChangedParams,
   GridEventColumnGroupOpenedParams,
   GridEventColumnWidthsChangedParams,
@@ -175,6 +179,11 @@ export class AwbGrid<TData = any> implements OnDestroy {
   // --- selection ---
   readonly rowSelection = input<GridOptions["rowSelection"]>();
   readonly isRowSelectable = input<GridOptions<TData>["isRowSelectable"]>();
+
+  // --- row drag (ColDef.rowDrag paints the grip; see GridOptions.rowDragManaged) ---
+  readonly rowDragManaged = input<GridOptions["rowDragManaged"]>();
+  readonly rowDragMultiRow = input<GridOptions["rowDragMultiRow"]>();
+  readonly isRowDraggable = input<GridOptions<TData>["isRowDraggable"]>();
   readonly cellSelection = input<GridOptions["cellSelection"]>();
   readonly rangeSelection = input<GridOptions["rangeSelection"]>();
   readonly fillHandle = input<GridOptions["fillHandle"]>();
@@ -360,6 +369,10 @@ export class AwbGrid<TData = any> implements OnDestroy {
   readonly firstDataRendered = output<GridEventFirstDataRenderedParams>();
   readonly rowDataUpdated = output<GridEventRowDataUpdatedParams>();
   readonly bodyScroll = output<GridEventBodyScrollParams>();
+  readonly rowDragStart = output<GridEventRowDragStartParams>();
+  readonly rowDragMove = output<GridEventRowDragMoveParams>();
+  readonly rowDragEnd = output<GridEventRowDragEndParams>();
+  readonly rowDragCancel = output<GridEventRowDragCancelParams>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly zone = inject(NgZone);
@@ -443,6 +456,10 @@ export class AwbGrid<TData = any> implements OnDestroy {
       options.onFirstDataRendered = (ev) => this.emitObserved(this.firstDataRendered, ev);
       options.onRowDataUpdated = (ev) => this.emitObserved(this.rowDataUpdated, ev);
       options.onBodyScroll = (ev) => this.emitObserved(this.bodyScroll, ev);
+      options.onRowDragStart = (ev) => this.emitObserved(this.rowDragStart, ev);
+      options.onRowDragMove = (ev) => this.emitObserved(this.rowDragMove, ev);
+      options.onRowDragEnd = (ev) => this.emitObserved(this.rowDragEnd, ev);
+      options.onRowDragCancel = (ev) => this.emitObserved(this.rowDragCancel, ev);
       // Value-returning hook, read through the signal so it stays reactive to input changes.
       // zone.run propagates the return value, so veto/transform results reach the grid.
       options.onBeforeCellCommit = (params) => {
@@ -648,6 +665,9 @@ export class AwbGrid<TData = any> implements OnDestroy {
         asyncTransactionWaitMs: this.asyncTransactionWaitMs() ?? 16,
         loadingMessage: this.loadingMessage(),
         noRowsMessage: this.noRowsMessage(),
+        rowDragManaged: this.rowDragManaged() ?? false,
+        rowDragMultiRow: this.rowDragMultiRow() ?? false,
+        isRowDraggable: this.isRowDraggable(),
       };
       return () => api.updateGridOptions(opts);
     });

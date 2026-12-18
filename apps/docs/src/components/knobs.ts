@@ -263,6 +263,16 @@ export const featureKnobs: Partial<Record<DemoFeature, FeatureKnobs>> = {
       ...onOff(v.groupRowsSticky, "groupRowsSticky"),
     }),
   },
+  "row-dragging": {
+    knobs: [
+      { id: "rowDragManaged", label: "Grid moves the rows (managed)", kind: "toggle", default: true },
+      { id: "rowDragMultiRow", label: "Drag selected rows together", kind: "toggle", default: false, hint: "Tick rows in the checkbox column, then drag one of them" },
+    ],
+    toProps: (v) => ({
+      ...onOff(v.rowDragManaged, "rowDragManaged"),
+      ...(bool(v.rowDragMultiRow) ? { rowDragMultiRow: true, rowSelection: { checkboxes: true } } : {}),
+    }),
+  },
   "pinned-rows": {
     knobs: [
       { id: "top", label: "Pinned top (Target)", kind: "toggle", default: true },

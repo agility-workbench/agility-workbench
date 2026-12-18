@@ -13,6 +13,7 @@ export type DemoFeature =
   | "sheets"
   | "tree-data"
   | "pinned-rows"
+  | "row-dragging"
   | "rendering"
   | "sparklines"
   | "tooltips"
@@ -566,6 +567,41 @@ readonly sheetsOptions = computed<SheetsOptions>(() => ({
 
 api.exportDataAsCsv({ scope: "all" });
 api.exportDataAsExcel({ scope: "selection", groupMode: "tree" });`,
+  },
+  "row-dragging": {
+    react: String.raw`const columns: ReactColDef[] = [
+  { key: "orderNo", label: "Order", rowDrag: true },
+  { key: "customer", label: "Customer" },
+  // …
+];
+
+<Grid
+  rowData={rows}
+  columnDefs={columns}
+  {{options}}
+  onRowDragEnd={({ rowIds, target, movedRowIds }) => console.log(rowIds, target, movedRowIds)}
+/>`,
+    angular: String.raw`columns: NgColDef[] = [
+  { key: "orderNo", label: "Order", rowDrag: true },
+  { key: "customer", label: "Customer" },
+  // …
+];
+
+<awb-grid
+  [rowData]="rows"
+  [columnDefs]="columns"
+  {{options}}
+  (rowDragEnd)="onDrop($event)"
+/>`,
+    core: String.raw`const api = createGrid(host, {
+  rowData,
+  columnDefs: [{ key: "orderNo", label: "Order", rowDrag: true }, /* … */],
+  {{options}}
+});
+
+api.on("rowDragEnd", ({ rowIds, target, movedRowIds }) => console.log(rowIds, target, movedRowIds));
+// The same move from code, with the same sort and filter rules:
+api.moveRows(["r4"], { overRowId: "r1", position: "before" });`,
   },
   "pinned-rows": {
     react: String.raw`const pinnedTop = [{ id: "target", label: "Target", amount: 1_000_000 }];

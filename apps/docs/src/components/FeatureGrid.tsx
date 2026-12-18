@@ -304,6 +304,7 @@ const labels: Record<DemoFeature, [string, string]> = {
   sheets: ["Sheets", "Data + pivot sheets as footer tabs — press + for a new pivot sheet"],
   "tree-data": ["Tree data", "Expand the organization hierarchy"],
   "pinned-rows": ["Pinned rows", "Target and Total stay put; right-click a row to pin it"],
+  "row-dragging": ["Row dragging", "Drag a row by its grip, sort by Revenue first, or press Alt+Arrow Down"],
   rendering: ["Rendering", "Status badges and Sparklines are custom cell renderers"],
   sparklines: ["Sparklines", "Hover any series; Ctrl/Cmd+click two month headers, then Show Sparklines in the column menu"],
   tooltips: ["Tooltips", "Hover Owner or Revenue cells, or the Margin header"],
@@ -568,6 +569,10 @@ export function FeatureGrid({ feature, compact = false }: { feature: DemoFeature
       break;
     case "pinned-rows":
       // The bands come from the knobs, which name `pinnedTop` / `pinnedBottom` by reference.
+      break;
+    case "row-dragging":
+      // The grip lives in the Order column; managed / multi-row come from the knobs.
+      columnDefs = baseColumns.map((column) => (column.colId === "orderNo" ? { ...column, rowDrag: true } : column));
       break;
     case "rendering":
       columnDefs = [

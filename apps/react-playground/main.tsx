@@ -40,6 +40,7 @@ import HighFrequencyDemo from "./HighFrequencyDemo";
 import IndexedInsertDemo from "./IndexedInsertDemo";
 import SetFilterComponentsDemo from "./SetFilterComponentsDemo";
 import TouchDemo from "./TouchDemo";
+import RowDragDemo from "./RowDragDemo";
 import LocalizationDemo from "./LocalizationDemo";
 import RtlDemo from "./RtlDemo";
 import LargeDataDemo from "./LargeDataDemo";
@@ -87,6 +88,7 @@ const PAGES = [
   { id: "sparklines", label: "Sparklines", render: () => <SparklineDemo /> },
   { id: "cellRenderers", label: "Built-in renderers", render: () => <CellRenderersDemo /> },
   { id: "touch", label: "Touch & pointer", render: () => <TouchDemo /> },
+  { id: "rowDrag", label: "Row drag", render: () => <RowDragDemo /> },
   { id: "localization", label: "Localization", render: () => <LocalizationDemo /> },
   { id: "rtl", label: "Right-to-left", render: () => <RtlDemo /> },
   { id: "largeData", label: "Large data set", render: () => <LargeDataDemo /> },

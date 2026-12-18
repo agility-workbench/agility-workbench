@@ -39,6 +39,7 @@ import { mountStickyGroupRowsDemo } from "./demos/sticky-group-rows-demo";
 import { mountToolbarDemo } from "./demos/toolbar-demo";
 import { mountTooltipDemo } from "./demos/tooltip-demo";
 import { mountTouchDemo } from "./demos/touch-demo";
+import { mountRowDragDemo } from "./demos/row-drag-demo";
 import { mountLargeDataDemo } from "./demos/large-data-demo";
 import { mountLocalizationDemo } from "./demos/localization-demo";
 import { mountRtlDemo } from "./demos/rtl-demo";
@@ -89,6 +90,7 @@ const PAGES: Array<{ id: string; label: string; mount: DemoMount }> = [
   { id: "sparklines", label: "Sparklines", mount: mountSparklineDemo },
   { id: "cellRenderers", label: "Built-in renderers", mount: mountCellRenderersDemo },
   { id: "touch", label: "Touch & pointer", mount: mountTouchDemo },
+  { id: "rowDrag", label: "Row drag", mount: mountRowDragDemo },
   { id: "localization", label: "Localization", mount: mountLocalizationDemo },
   { id: "rtl", label: "Right-to-left", mount: mountRtlDemo },
   { id: "largeData", label: "Large data set", mount: mountLargeDataDemo },

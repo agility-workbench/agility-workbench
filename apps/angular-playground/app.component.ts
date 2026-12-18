@@ -31,6 +31,7 @@ import { ServerSideTreeDuplicateIdDemoComponent } from "./server-side-tree-dupli
 import { SparklineDemoComponent } from "./sparkline-demo.component";
 import { CellRenderersDemoComponent } from "./cell-renderers-demo.component";
 import { TouchDemoComponent } from "./touch-demo.component";
+import { RowDragDemoComponent } from "./row-drag-demo.component";
 import { LocalizationDemoComponent } from "./localization-demo.component";
 import { RtlDemoComponent } from "./rtl-demo.component";
 import { LargeDataDemoComponent } from "./large-data-demo.component";
@@ -82,6 +83,7 @@ const PAGES = [
   { id: "sparklines", label: "Sparklines" },
   { id: "cellRenderers", label: "Built-in renderers" },
   { id: "touch", label: "Touch & pointer" },
+  { id: "rowDrag", label: "Row drag" },
   { id: "localization", label: "Localization" },
   { id: "rtl", label: "Right-to-left" },
   { id: "largeData", label: "Large data set" },
@@ -125,6 +127,7 @@ type PageId = (typeof PAGES)[number]["id"];
     SparklineDemoComponent,
     CellRenderersDemoComponent,
     TouchDemoComponent,
+    RowDragDemoComponent,
     LocalizationDemoComponent,
     RtlDemoComponent,
     LargeDataDemoComponent,
@@ -261,6 +264,9 @@ type PageId = (typeof PAGES)[number]["id"];
         }
         @case ("touch") {
           <touch-demo />
+        }
+        @case ("rowDrag") {
+          <row-drag-demo />
         }
         @case ("localization") {
           <localization-demo />
