@@ -379,6 +379,20 @@ export interface IGridCore {
   applyTransaction(tx: RowTransaction<RowData>): RowTransactionResult;
   /** Client-side row model only: move rows before/after another row (see `IGridAPI.moveRows`). */
   moveRows(rowIds: readonly GridId[], target: RowMoveTarget): RowMoveResult | null;
+  /** Whether rows can be moved in the current configuration (client-side, flat). */
+  canMoveRows(): boolean;
+  /** Whether `node` may be dragged: a body data row `isRowDraggable` does not refuse. */
+  isRowDraggable(node: IRowNode): boolean;
+  /** The rows a drag starting on `rowId` carries, in displayed order (`rowDragMultiRow`). */
+  getRowDragRowIds(rowId: GridId): GridId[];
+  /** Whether a drop of `rowIds` on `target` would be accepted. */
+  canDropRows(rowIds: readonly GridId[], target: RowMoveTarget): boolean;
+  /** Drop `rowIds` on `target` (managed: move them), emit `rowDragEnd`; null when refused. */
+  dropRows(
+    rowIds: readonly GridId[],
+    target: RowMoveTarget,
+    source: "pointer" | "keyboard",
+  ): import("../events/events").GridEventRowDragEndParams | null;
   /** Apply row mutations immediately and defer model derivation/rendering into a shared batch. */
   applyTransactionAsync(tx: RowTransaction<RowData>): Promise<RowTransactionResult>;
   /** Immediately finalize any pending asynchronous row transactions. */

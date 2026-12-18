@@ -8,6 +8,7 @@ import type { GridEventCellClickedParams, GridEventRowClickedParams } from "../.
 import { ActiveDescendantTracker, setAriaSelected } from "../aria";
 import { ClipboardRenderer } from "../clipboard/clipboardRenderer";
 import type { FillHandleController } from "../fill/fillHandleController";
+import type { RowDragController } from "../rowDrag/rowDragController";
 import { hasMod } from "../interaction/keyChord";
 import { isRtl, mirrorHorizontal } from "../layout/direction";
 import type { KeyboardBinding } from "../interaction/keyboardRouter";
@@ -20,6 +21,8 @@ interface SelectionRendererParams {
   clipboard: () => ClipboardRenderer;
   /** The fill handle rides on the selection paint: it places its grip and drag preview per cell. */
   fill: () => FillHandleController;
+  /** Presses on a row-drag grip start a row drag instead of a selection. */
+  rowDrag?: () => RowDragController;
   rowPool: () => RowPoolDef[];
   startIndex: () => number;
   leafColumns: () => Column[];
@@ -715,6 +718,13 @@ export class SelectionRenderer {
   onCellMouseDown(e: MouseEvent) {
     if (e.button !== 0) return;
 
+    // A row-drag grip starts a row drag, not a selection (and keeps the text from being selected).
+    const rowDrag = this.params.rowDrag?.();
+    if (rowDrag?.isHandleTarget(e.target)) {
+      e.preventDefault();
+      if (rowDrag.beginPress(e.target, e.clientX, e.clientY)) return;
+    }
+
     // The fill handle sits inside the selection's corner cell: pressing it starts a fill drag, not
     // a new selection, and the cell under it keeps its place as the range's corner.
     if (this.params.fill().isHandleTarget(e.target)) {
@@ -908,6 +918,11 @@ export class SelectionRenderer {
   }
 
   onCellMouseMove(e: MouseEvent) {
+    const rowDrag = this.params.rowDrag?.();
+    if (rowDrag?.isActive()) {
+      rowDrag.move(e.clientX, e.clientY);
+      return;
+    }
     if (this.params.fill().isDragging()) {
       this.params.fill().updateDrag(this.getCellLocation(e.target));
       return;
@@ -925,6 +940,11 @@ export class SelectionRenderer {
   }
 
   onCellMouseUp(e: MouseEvent) {
+    const rowDrag = this.params.rowDrag?.();
+    if (rowDrag?.isActive()) {
+      rowDrag.release();
+      return;
+    }
     if (this.params.fill().isDragging()) {
       this.params.fill().endDrag(e);
       return;

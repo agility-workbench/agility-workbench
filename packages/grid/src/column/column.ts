@@ -486,6 +486,23 @@ export class Column {
     }) === true;
   }
 
+  /**
+   * Whether this column paints a row-drag grip on `row` (`ColDef.rowDrag`). Read live from the
+   * definition; the row-level gate (`isRowDraggable`, group/footer/pinned rows) is the core's.
+   */
+  showsRowDragHandle(row: IRowNode): boolean {
+    const rowDrag = this.col.rowDrag;
+    if (this.isInternal() || !rowDrag) return false;
+    if (rowDrag === true) return true;
+    if (typeof rowDrag !== "function") return false;
+    return rowDrag({ node: row, data: row.data, colDef: this.col, colId: this.colId }) === true;
+  }
+
+  /** Whether the definition asks for a row-drag grip at all (true, or a per-row function). */
+  hasRowDrag(): boolean {
+    return !this.isInternal() && (this.col.rowDrag === true || typeof this.col.rowDrag === "function");
+  }
+
   duplicate(): Column {
     const dup = new Column({ ...this.col, label: this.label }, "", this.explicitColDef);
     dup.children = this.children.slice();

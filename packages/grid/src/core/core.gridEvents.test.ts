@@ -51,6 +51,7 @@ const ALL_EVENTS: { readonly [E in GridEventName]: true } = {
   keyboardNavigationModeChanged: true, pivotChanged: true, pivotColumnLimitReached: true,
   error: true, rowGroupOpened: true, columnGroupOpened: true, firstDataRendered: true,
   rowDataUpdated: true, bodyScroll: true,
+  rowDragStart: true, rowDragMove: true, rowDragEnd: true, rowDragCancel: true,
 };
 
 const optionFor = (event: GridEventName) =>

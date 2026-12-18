@@ -4379,6 +4379,82 @@
   white-space: nowrap;
 }
 
+/* Row drag (renderer/rowDrag/rowDragController.ts). The grip sits at the inline start of a
+   `ColDef.rowDrag` cell, before its content; pinned bands and sticky mirrors never show it. */
+.pte-row-drag-handle {
+  display: inline-block;
+  vertical-align: middle;
+  width: 10px;
+  height: 16px;
+  margin-inline-end: 6px;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  cursor: grab;
+}
+
+.pte-row-drag-handle:hover {
+  background-color: var(--pte-text-color);
+}
+
+.pte-pinned-row .pte-row-drag-handle {
+  display: none;
+}
+
+.pte-row-drag-ghost {
+  position: fixed;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  padding: 6px 12px;
+  background-color: var(--pte-column-drag-ghost-bg);
+  border: 1px solid var(--pte-column-drag-ghost-border-color);
+  border-radius: 6px;
+  box-shadow: var(--pte-drag-shadow);
+  color: var(--pte-column-drag-ghost-text-color);
+  white-space: nowrap;
+  opacity: 0.95;
+  z-index: 10000;
+}
+
+.pte-row-drag-ghost-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+}
+
+.pte-row-drag-ghost-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The line between rows where a drop would land; positioned by transform from the frame's top. */
+.pte-row-drop-indicator {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  height: 2px;
+  background-color: var(--pte-selected-border-color);
+  pointer-events: none;
+  z-index: 6;
+  display: none;
+}
+
+.pte-root.pte-row-dragging,
+.pte-root.pte-row-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.pte-root.pte-row-dragging-not-allowed,
+.pte-root.pte-row-dragging-not-allowed * {
+  cursor: not-allowed !important;
+}
+
 .pte-column-drop-indicator {
   position: absolute;
   top: 0;
@@ -4838,7 +4914,8 @@
 }
 
 .pte-hcell-resize-handle,
-.pte-fill-handle {
+.pte-fill-handle,
+.pte-row-drag-handle {
   touch-action: none;
 }
 

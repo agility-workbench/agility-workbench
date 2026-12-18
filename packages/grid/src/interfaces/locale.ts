@@ -463,6 +463,18 @@ export interface GridLocaleText {
   fillNothingNoEditableCells: string;
   fillNothingNoAdjacentData: string;
 
+  // ---- Row drag ----
+  /** The drag ghost's label when several rows are dragged. */
+  rowDragRowsOne: string;
+  rowDragRowsOther: string;
+  /** Tooltip on the row-drag grip. */
+  rowDragHandleTitle: string;
+  /** Announced after a keyboard or pointer move: `{row}` is the new position, `{total}` the count. */
+  rowsMovedOne: string;
+  rowsMovedOther: string;
+  /** Announced when the keyboard move shortcut cannot move the row. */
+  rowMoveNotAllowed: string;
+
   // ---- Screen-reader announcements ----
   rowsSelectedOne: string;
   rowsSelectedOther: string;
@@ -530,6 +542,8 @@ export interface GridLocaleText {
   shortcutClearCells: string;
   shortcutMoveToHeader: string;
   shortcutTypeToEdit: string;
+  shortcutMoveRowUp: string;
+  shortcutMoveRowDown: string;
   shortcutMoveUp: string;
   shortcutMoveDown: string;
   shortcutMoveLeft: string;
@@ -943,6 +957,14 @@ export const DEFAULT_LOCALE_TEXT: GridLocaleText = {
   fillNothingNoEditableCells: "Nothing to fill: no editable cells",
   fillNothingNoAdjacentData: "Nothing to fill: no data beside the selection",
 
+  // Row drag
+  rowDragRowsOne: "{count} row",
+  rowDragRowsOther: "{count} rows",
+  rowDragHandleTitle: "Drag to reorder",
+  rowsMovedOne: "Moved to row {row} of {total}",
+  rowsMovedOther: "Moved {count} rows to row {row} of {total}",
+  rowMoveNotAllowed: "This row cannot be moved here",
+
   // Screen-reader announcements
   rowsSelectedOne: "{count} row selected",
   rowsSelectedOther: "{count} rows selected",
@@ -1004,6 +1026,8 @@ export const DEFAULT_LOCALE_TEXT: GridLocaleText = {
   shortcutClearCells: "Clear cell contents",
   shortcutMoveToHeader: "Move to the column header",
   shortcutTypeToEdit: "Start editing by typing",
+  shortcutMoveRowUp: "Move row up",
+  shortcutMoveRowDown: "Move row down",
   shortcutMoveUp: "Move up",
   shortcutMoveDown: "Move down",
   shortcutMoveLeft: "Move left",

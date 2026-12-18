@@ -119,6 +119,17 @@ export interface ValueSetterParams<TData = any> {
 }
 
 /** Argument of a function {@link ColDef.editable}. */
+/** What a `ColDef.rowDrag` function is asked about: one row of the column. */
+export interface RowDragCallbackParams<TData = any> {
+  /** The row (a body data row: group, footer and pinned rows never show a grip). */
+  node: IRowNode<TData>;
+  /** The row's data object (`node.data`). */
+  data: TData;
+  colDef: ColDef<TData>;
+  /** The column's public id (`colId`, else `key`). */
+  colId: string;
+}
+
 export interface EditableCallbackParams<TData = any> {
   /** The row whose cell is asked about (never a group row: those are not editable). */
   node: IRowNode<TData>;
@@ -460,6 +471,14 @@ export interface ColDef<TData = any> {
    * set it on the group definition to lock the whole group. Default `false`.
    */
   lockPosition?: boolean | "left" | "right";
+  /**
+   * Show a drag grip at the start of this column's cells: pressing it and moving drags the row (see
+   * `rowDragManaged`, `rowDragMultiRow`, `isRowDraggable` and the `rowDrag*` events). Usually set on
+   * the first visible column. A function decides per row. Group, footer and pinned rows never show
+   * a grip. With a grip in any column, Alt+Arrow Up/Down on a row moves it one row up or down.
+   * Default `false`.
+   */
+  rowDrag?: boolean | ((params: RowDragCallbackParams<TData>) => boolean);
   /**
    * Wrap a long header label onto several lines instead of truncating it on one; the sort icon,
    * menu and expander keep their place beside it. Without {@link autoHeaderHeight} the header keeps

@@ -618,4 +618,70 @@ export const SCENARIOS = [
       });
     },
   },
+
+  /* -------------------------------------------------------------- row drag ----------------- */
+  {
+    name: "row-drag",
+    directions: ["ltr", "rtl"],
+    config: { columns: "flat", rowDrag: true, rows: 120 },
+    async run(t) {
+      const order = n => t.api(`(() => { const ids = []; api.forEachNodeAfterFilterAndSort(n => ids.push(n.id)); return ids.slice(0, ${n}); })()`);
+      const center = r => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
+      await t.step("grip-shows", async () => {
+        const g = await t.q("rowDragGrip", 0);
+        t.expect(!!g && g.width > 0 && g.height > 0, "the first column paints a grip on each row", { g });
+        const cell = await t.q("cellRect", 0, 0);
+        const atStart = t.rtl ? Math.abs(cell.right - g.right) < 16 : Math.abs(g.left - cell.left) < 16;
+        t.expect(atStart, "the grip sits at the cell's inline start", { g, cell });
+      });
+      await t.step("drag-down", async () => {
+        const before = await order(6);
+        const g = await t.q("rowDragGrip", 0);
+        const target = await t.q("cellRect", 3, 2);
+        const to = { x: (target.left + target.right) / 2, y: target.bottom - 4 };
+        await t.page.drag(center(g), to, { steps: 10, hold: true });
+        const line = await t.q("rowDropLine");
+        t.expect(!!line && Math.abs(line.top - target.bottom) <= 3, "the drop line sits under the target row", { line, target });
+        const ghost = await t.q("rowDragGhost");
+        t.expect(!!ghost && ghost.text.length > 0, "the ghost follows the pointer with the row's label", { ghost });
+        await t.page.mouse("mouseReleased", to.x, to.y, { button: "left", clickCount: 1 });
+        await t.settle();
+        t.expectEqual(await order(6), [before[1], before[2], before[3], before[0], before[4], before[5]],
+          "the row lands after the target row");
+        t.expect(!(await t.q("rowDragGhost")) && !(await t.q("rowDropLine")), "ghost and line are gone after the drop", {});
+      });
+      await t.step("sorted-drop-clears-sort", async () => {
+        await t.api(`api.setSortModel([{ colId: "revenue", dir: "desc" }])`);
+        await t.settle();
+        const sorted = await order(5);
+        const g = await t.q("rowDragGrip", 3);
+        const target = await t.q("cellRect", 0, 2);
+        await t.page.drag(center(g), { x: (target.left + target.right) / 2, y: target.top + 4 }, { steps: 8 });
+        await t.settle();
+        t.expectEqual(await t.api("api.getSortModel()"), [], "the drop clears the sort");
+        t.expectEqual(await order(5), [sorted[3], sorted[0], sorted[1], sorted[2], sorted[4]],
+          "the sorted arrangement is kept, with the row moved to the top");
+      });
+      await t.step("auto-scroll-down", async () => {
+        const moved = (await order(1))[0];
+        const g = await t.q("rowDragGrip", 0);
+        const box = await t.q("centerBox");
+        const edge = { x: (box.left + box.right) / 2, y: box.bottom - 6 };
+        await t.page.drag(center(g), edge, { steps: 10, hold: true });
+        await t.sleep(900);
+        const scrolled = (await t.q("scrollState")).bodyTop;
+        t.expect(scrolled > 200, "holding the row near the bottom edge scrolls the body", { scrolled });
+        await t.page.mouse("mouseReleased", edge.x, edge.y, { button: "left", clickCount: 1 });
+        await t.settle();
+        const index = await t.api(`(() => { let i = -1, n = 0; api.forEachNodeAfterFilterAndSort(node => { if (node.id === ${JSON.stringify(moved)}) i = n; n++; }); return i; })()`);
+        t.expect(index > 8, "the row is dropped among the rows the scroll brought in", { index });
+      });
+      await t.step("undo-restores", async () => {
+        const before = await order(3);
+        await t.api("api.undo()");
+        await t.settle();
+        t.expect(JSON.stringify(await order(3)) !== JSON.stringify(before), "undo moves the row back", {});
+      });
+    },
+  },
 ];

@@ -226,7 +226,7 @@ export type { MultiColumnMenuItemsGetter } from "./interfaces/gridOptions";
 export { ColumnType, NON_DEFAULTABLE_COLDEF_KEYS } from "./interfaces/column";
 export type {
   CellRendererAlias, ColDef, ColumnMenuItemsGetter, DefaultColDef, GroupValueGetterParams,
-  EditableCallbackParams, ValueSetterParams,
+  EditableCallbackParams, RowDragCallbackParams, ValueSetterParams,
 } from "./interfaces/column";
 export { AggregateType } from "./interfaces/aggregate";
 export type {
@@ -308,6 +308,11 @@ export type {
   GridEventRowDataUpdatedParams,
   RowDataUpdatedReason,
   GridEventBodyScrollParams,
+  GridEventRowDragStartParams,
+  GridEventRowDragMoveParams,
+  GridEventRowDragEndParams,
+  GridEventRowDragCancelParams,
+  RowDragTarget,
   Unsubscribe,
 } from "./events/events";
 

@@ -40,7 +40,11 @@ export type GridEventName =
   | "columnGroupOpened"
   | "firstDataRendered"
   | "rowDataUpdated"
-  | "bodyScroll";
+  | "bodyScroll"
+  | "rowDragStart"
+  | "rowDragMove"
+  | "rowDragEnd"
+  | "rowDragCancel";
 
 export type Unsubscribe = () => void;
 
@@ -509,6 +513,60 @@ export type GridEventBodyScrollParams = {
   direction: "vertical" | "horizontal" | "both";
 };
 
+/** Where a row drag would drop: directly before or after the row `overRowId`. */
+export type RowDragTarget = {
+  overRowId: GridId;
+  position: "before" | "after";
+};
+
+/** A row drag began: the grip of a draggable row was pressed and moved. */
+export type GridEventRowDragStartParams = {
+  /** The rows being dragged, in displayed order (several with `rowDragMultiRow`). */
+  rowIds: GridId[];
+  /** The row whose grip was pressed. */
+  rowId: GridId;
+};
+
+/** The drop target of a row drag changed (not every pointer move: only when the target does). */
+export type GridEventRowDragMoveParams = {
+  rowIds: GridId[];
+  /** Where a drop would land now, or null when the pointer is over nothing to drop on. */
+  target: RowDragTarget | null;
+  /** Whether dropping here would be accepted (a managed grid refuses while grouped or pivoted). */
+  allowed: boolean;
+};
+
+/**
+ * Rows were dropped on a target, by a drag or by the keyboard move shortcut. With
+ * `rowDragManaged` the grid has already moved them (`moveRows` rules: a filter is respected, an
+ * active sort is cleared); without it nothing moved and the application decides.
+ */
+export type GridEventRowDragEndParams = {
+  rowIds: GridId[];
+  target: RowDragTarget;
+  /** `"pointer"` for a mouse, pen or touch drop, `"keyboard"` for the move shortcut. */
+  source: "pointer" | "keyboard";
+  /** Whether the grid moved the rows itself (`rowDragManaged`). */
+  managed: boolean;
+  /** Rows the grid moved, in their new order; empty when unmanaged or when nothing changed. */
+  movedRowIds: GridId[];
+  /** Whether a managed move cleared the sort model. */
+  sortCleared: boolean;
+  /** Whether a sort was active at the drop (an unmanaged app may want to clear it too). */
+  sortActive: boolean;
+};
+
+/** A row drag ended without a drop. */
+export type GridEventRowDragCancelParams = {
+  rowIds: GridId[];
+  /**
+   * `"escape"` the user pressed Escape; `"noTarget"` released over nothing droppable or where the
+   * drop was refused; `"interrupted"` the browser took the pointer, an option change disabled
+   * dragging, or the grid was destroyed.
+   */
+  reason: "escape" | "noTarget" | "interrupted";
+};
+
 /**
  * Every grid event and its payload, for `api.on(name, handler)`. Each event is also reachable
  * declaratively: a `GridOptions` callback named `on` + the capitalised event name
@@ -568,6 +626,14 @@ export interface GridEventMap<TData = any> {
   rowDataUpdated: GridEventRowDataUpdatedParams;
   /** Every body scroll tick, with the offsets and which of them moved. */
   bodyScroll: GridEventBodyScrollParams;
+  /** A row drag began. */
+  rowDragStart: GridEventRowDragStartParams;
+  /** A row drag's drop target changed. */
+  rowDragMove: GridEventRowDragMoveParams;
+  /** Rows were dropped (pointer) or moved with the keyboard shortcut. */
+  rowDragEnd: GridEventRowDragEndParams;
+  /** A row drag ended without a drop. */
+  rowDragCancel: GridEventRowDragCancelParams;
 }
 
 export type GridEventHandler<E extends GridEventName> = (ev: GridEventMap[E]) => void;

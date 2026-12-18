@@ -42,6 +42,10 @@ import type {
   GridEventPivotChangedParams,
   GridEventPivotColumnLimitReachedParams,
   GridEventRowDataUpdatedParams,
+  GridEventRowDragCancelParams,
+  GridEventRowDragEndParams,
+  GridEventRowDragMoveParams,
+  GridEventRowDragStartParams,
   GridEventRowGroupOpenedParams,
   GridEventRowsChangedParams,
   GridEventTooltipParams,
@@ -1596,6 +1600,43 @@ export interface GridOptions<TData = any> {
    * handler cheap — it runs for every scroll event the browser fires.
    */
   onBodyScroll?: (params: GridEventBodyScrollParams) => void;
+  /** Called when a row drag begins. Convenience wrapper over the `rowDragStart` event. */
+  onRowDragStart?: (params: GridEventRowDragStartParams) => void;
+  /**
+   * Called when a row drag's drop target changes (not on every pointer move). Convenience wrapper
+   * over the `rowDragMove` event.
+   */
+  onRowDragMove?: (params: GridEventRowDragMoveParams) => void;
+  /**
+   * Called when rows are dropped, or moved with the keyboard shortcut (Alt+Arrow Up/Down). With
+   * `rowDragManaged` the grid has already moved them; without it, move them here (for example by
+   * reordering your `rowData`). Convenience wrapper over the `rowDragEnd` event.
+   */
+  onRowDragEnd?: (params: GridEventRowDragEndParams) => void;
+  /** Called when a row drag ends without a drop. Convenience wrapper over the `rowDragCancel` event. */
+  onRowDragCancel?: (params: GridEventRowDragCancelParams) => void;
+  /**
+   * Let the grid reorder rows when they are dropped (or moved with Alt+Arrow Up/Down), through the
+   * same rules as `api.moveRows`: rows a filter hides stay put, and an active sort is cleared while
+   * the order on screen is kept. Without it (the default) a drop only fires `rowDragEnd`, and the
+   * application moves the rows itself. Client-side row model with flat data only: while grouped,
+   * pivoted or showing tree data, or on the server-side row model, a managed drop is refused (the
+   * drag shows the not-allowed cursor). Rows are dragged by the grip in a column with
+   * `ColDef.rowDrag`. An application that passes `rowData` should keep its array in step from
+   * `rowDragEnd` or `rowDataUpdated` (`reason: "rowMove"`): a later `rowData` in the old order puts
+   * the rows back. Default `false`.
+   */
+  rowDragManaged?: boolean;
+  /**
+   * Dragging a selected row drags every selected row that is displayed, as one block in displayed
+   * order. Dragging an unselected row drags that row only. Default `false`.
+   */
+  rowDragMultiRow?: boolean;
+  /**
+   * Per-row gate on row dragging: return `false` and the row shows no grip, cannot be dragged and
+   * is not moved by the keyboard shortcut. It can still be a drop target.
+   */
+  isRowDraggable?: (node: IRowNode<TData>) => boolean;
   /**
    * Accessible name for the grid, applied as `aria-label` on the element carrying `role="grid"`.
    *
@@ -2345,6 +2386,13 @@ export interface InternalGridOptions extends GridOptions {
   grandTotalRow?: GroupTotalRowPosition;
   groupTotalRowLabel?: (params: GroupTotalRowLabelParams) => string;
   isRowSelectable?: (node: IRowNode) => boolean;
+  rowDragManaged: boolean;
+  rowDragMultiRow: boolean;
+  isRowDraggable?: (node: IRowNode) => boolean;
+  onRowDragStart?: (params: GridEventRowDragStartParams) => void;
+  onRowDragMove?: (params: GridEventRowDragMoveParams) => void;
+  onRowDragEnd?: (params: GridEventRowDragEndParams) => void;
+  onRowDragCancel?: (params: GridEventRowDragCancelParams) => void;
   isRowPinned?: (params: IsRowPinnedParams) => RowPinnedPosition | null | undefined;
   groupRowsSticky: boolean;
   isFullWidthRow?: (node: IRowNode) => boolean;
@@ -2400,6 +2448,9 @@ export const RUNTIME_OPTION_KEYS = [
   "asyncTransactionWaitMs",
   "loadingMessage",
   "noRowsMessage",
+  "rowDragManaged",
+  "rowDragMultiRow",
+  "isRowDraggable",
 ] as const;
 
 /**
@@ -2463,7 +2514,8 @@ export const UPDATABLE_OPTION_KEYS = [
 ] as const;
 
 /** Runtime-slice options whose callbacks receive a row: typed from `GridOptions<TData>` instead. */
-type RowTypedRuntimeOptionKey = "getRowClass" | "getRowStyle" | "getRowPresentation" | "rowInsertionMenu" | "getRowHeight";
+type RowTypedRuntimeOptionKey = "getRowClass" | "getRowStyle" | "getRowPresentation" | "rowInsertionMenu" | "getRowHeight"
+  | "isRowDraggable";
 
 /**
  * The grid options a mounted grid can be reconfigured with, via `IGridAPI.updateGridOptions`.
@@ -2520,6 +2572,8 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   onTooltipShow: true, onTooltipHide: true, onActionFrameChanged: true,
   onKeyboardNavigationModeChanged: true, onRowGroupOpened: true, onColumnGroupOpened: true,
   onFirstDataRendered: true, onRowDataUpdated: true, onBodyScroll: true,
+  onRowDragStart: true, onRowDragMove: true, onRowDragEnd: true, onRowDragCancel: true,
+  rowDragManaged: true, rowDragMultiRow: true, isRowDraggable: true,
   ariaLabel: true, ariaLabelledBy: true,
   highlightActiveCell: true, rowSelection: true, isRowSelectable: true, cellSelection: true,
   rangeSelection: true, fillHandle: true, columnSelection: true, headerKeyboardNavigation: true,

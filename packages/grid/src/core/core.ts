@@ -55,7 +55,7 @@ import { IServerSideDataSource } from "../interfaces/serverSide";
 import { SelectionModel, SubtreeSelectionState } from "./selectionModel";
 import { CellEdit, cellStep, GridHistoryState, HistoryEntry, HistoryModel, HistorySortItem, HistoryStep } from "./historyModel";
 import { CellPos, CellRef, RowSelectionState, SelectionRange, SelectionSnapshot } from "../interfaces/selection";
-import { ColumnChangeSource, GridEventColumnsChangedParams, GridEventFocusChangedParams, RowDataUpdatedReason } from "../events/events";
+import { ColumnChangeSource, GridEventColumnsChangedParams, GridEventFocusChangedParams, GridEventRowDragEndParams, RowDataUpdatedReason } from "../events/events";
 import { SparklineParams, SparklineRenderer } from "../cellRenderers/sparklineRenderer";
 import { getFormatterByType } from "../column/formatters";
 import { resolveThemeHeaderHeightPx, resolveThemeRowHeightPx } from "../theme/theme";
@@ -435,6 +435,10 @@ export class GridCore implements IGridCore {
     this.on("firstDataRendered", (ev) => o.onFirstDataRendered?.(ev));
     this.on("rowDataUpdated", (ev) => o.onRowDataUpdated?.(ev));
     this.on("bodyScroll", (ev) => o.onBodyScroll?.(ev));
+    this.on("rowDragStart", (ev) => o.onRowDragStart?.(ev));
+    this.on("rowDragMove", (ev) => o.onRowDragMove?.(ev));
+    this.on("rowDragEnd", (ev) => o.onRowDragEnd?.(ev));
+    this.on("rowDragCancel", (ev) => o.onRowDragCancel?.(ev));
   }
 
   /**
@@ -530,6 +534,10 @@ export class GridCore implements IGridCore {
       onFirstDataRendered: options.onFirstDataRendered,
       onRowDataUpdated: options.onRowDataUpdated,
       onBodyScroll: options.onBodyScroll,
+      onRowDragStart: options.onRowDragStart,
+      onRowDragMove: options.onRowDragMove,
+      onRowDragEnd: options.onRowDragEnd,
+      onRowDragCancel: options.onRowDragCancel,
       ariaLabel: options.ariaLabel,
       ariaLabelledBy: options.ariaLabelledBy,
       highlightActiveCell: isTrue(options.highlightActiveCell),
@@ -609,6 +617,9 @@ export class GridCore implements IGridCore {
       grandTotalRow: resolveGroupTotalRowPosition(options.grandTotalRow),
       groupTotalRowLabel: options.groupTotalRowLabel,
       isRowSelectable: options.isRowSelectable,
+      rowDragManaged: isTrue(options.rowDragManaged),
+      rowDragMultiRow: isTrue(options.rowDragMultiRow),
+      isRowDraggable: options.isRowDraggable,
       getRowHeight: options.getRowHeight,
       isRowPinned: options.isRowPinned,
       groupRowsSticky: options.groupRowsSticky ?? false,
@@ -1613,6 +1624,76 @@ export class GridCore implements IGridCore {
       this.emitHistoryChanged("commit");
     }
     return { movedRowIds: moving, sortCleared: sorted };
+  }
+
+  /** Whether rows can be moved in the current configuration (`moveRows`, managed row drops). */
+  canMoveRows(): boolean {
+    return this.rowMoveRefusal() === null;
+  }
+
+  /**
+   * Whether `node` may be dragged (or moved with the keyboard shortcut): a data row in the body —
+   * not a group or footer row, not a row the app pins into a band — that `isRowDraggable` does not
+   * refuse. Says nothing about whether a column shows its grip (`ColDef.rowDrag`).
+   */
+  isRowDraggable(node: IRowNode): boolean {
+    if (node.isGroup || node.footer || this.bodyPinnedRowIds.has(node.id)) return false;
+    return this.options.isRowDraggable?.(node) !== false;
+  }
+
+  /**
+   * The rows a drag that starts on `rowId` carries, in displayed order. With `rowDragMultiRow` and
+   * `rowId` selected: every selected, displayed, draggable row. Otherwise `rowId` alone.
+   */
+  getRowDragRowIds(rowId: GridId): GridId[] {
+    if (!this.options.rowDragMultiRow || !this.selectionModel.isRowIdSelected(rowId)) return [rowId];
+    const ids: GridId[] = [];
+    this.rowModel.forEachNodeAfterFilterAndSort((node) => {
+      if (node.id === rowId || (this.selectionModel.isRowIdSelected(node.id) && this.isRowDraggable(node))) {
+        ids.push(node.id);
+      }
+    });
+    return ids.length > 0 ? ids : [rowId];
+  }
+
+  /**
+   * Whether dropping `rowIds` on `target` would be accepted: the target is a displayed data row
+   * that is not itself being dragged, and — with `rowDragManaged` — rows can be moved here at all
+   * (client-side, flat). An unmanaged grid accepts any such target; the application decides.
+   */
+  canDropRows(rowIds: readonly GridId[], target: RowMoveTarget): boolean {
+    if (rowIds.includes(target.overRowId)) return false;
+    const node = this.rowModel.getRowNode(target.overRowId);
+    if (!node || node.isGroup || node.footer) return false;
+    return !this.options.rowDragManaged || this.canMoveRows();
+  }
+
+  /**
+   * Finish a row drag (or a keyboard move) on `target`: with `rowDragManaged`, move the rows
+   * (`moveRows`); then emit `rowDragEnd`. Returns the event payload, or null when the drop is not
+   * accepted (`canDropRows`) — nothing is emitted then, and the caller reports a cancel.
+   */
+  dropRows(
+    rowIds: readonly GridId[],
+    target: RowMoveTarget,
+    source: GridEventRowDragEndParams["source"],
+  ): GridEventRowDragEndParams | null {
+    if (!this.canDropRows(rowIds, target)) return null;
+    const sortActive = this.sorts.items.length > 0;
+    const managed = this.options.rowDragManaged;
+    const moved = managed ? this.moveRows(rowIds, target) : null;
+    if (managed && !moved) return null;
+    const ev: GridEventRowDragEndParams = {
+      rowIds: rowIds.slice(),
+      target: { overRowId: target.overRowId, position: target.position },
+      source,
+      managed,
+      movedRowIds: moved?.movedRowIds ?? [],
+      sortCleared: moved?.sortCleared ?? false,
+      sortActive,
+    };
+    this.emit("rowDragEnd", ev);
+    return ev;
   }
 
   /** Why `moveRows` cannot run in the current configuration, or null when it can. */
@@ -2707,6 +2788,8 @@ export class GridCore implements IGridCore {
 
     Object.assign(this.options, options, {
       asyncTransactionWaitMs: resolveAsyncTransactionWaitMs(options.asyncTransactionWaitMs),
+      rowDragManaged: isTrue(options.rowDragManaged),
+      rowDragMultiRow: isTrue(options.rowDragMultiRow),
     });
 
     if (cellSelectionBecameDisabled || columnSelectionBecameDisabled) {

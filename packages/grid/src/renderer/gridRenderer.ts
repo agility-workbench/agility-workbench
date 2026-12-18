@@ -84,6 +84,7 @@ import type { OcclusionAxis } from "./quickFilter/findOcclusion";
 import { CellEditRenderer } from "./editing/cellEditRenderer";
 import { ClipboardRenderer } from "./clipboard/clipboardRenderer";
 import { FillHandleController } from "./fill/fillHandleController";
+import { RowDragController } from "./rowDrag/rowDragController";
 import { ServerSideController } from "./serverSideController";
 import { ColumnPanelRenderer } from "./columnPanel/columnPanelRenderer";
 import { GridToolbarRenderer } from "./toolbar/gridToolbarRenderer";
@@ -156,6 +157,7 @@ export class GridRenderer {
   _cellEditRenderer: CellEditRenderer;
   _clipboardRenderer: ClipboardRenderer;
   _fillHandle: FillHandleController;
+  _rowDrag: RowDragController;
   rowHeight: number = 43;
   height?: number;
 
@@ -384,12 +386,21 @@ export class GridRenderer {
       fillDown: () => this._fillHandle.fillDown(),
       fillRight: () => this._fillHandle.fillRight(),
     });
+    this._rowDrag = new RowDragController({
+      core: this.core,
+      root: this.root,
+      body: () => this._bodyViewportRenderer.getRefs().body,
+      bodyFrame: () => this._bodyViewportRenderer.getRefs().bodyFrame,
+      leafColumns: () => this._leafColumns,
+      announce: (message) => this._announcer.announce(message),
+    });
     this._selectionRenderer = new SelectionRenderer({
       core: this.core,
       root: this.root,
       activeDescendant: this._activeDescendant,
       clipboard: () => this._clipboardRenderer,
       fill: () => this._fillHandle,
+      rowDrag: () => this._rowDrag,
       rowPool: () => this._rowPool,
       startIndex: () => this._startIndex,
       leafColumns: () => this._leafColumns,
@@ -1418,7 +1429,8 @@ export class GridRenderer {
       || previous.getRowClass !== options.getRowClass
       || previous.getRowStyle !== options.getRowStyle
       || previous.getRowPresentation !== options.getRowPresentation;
-    if (rowPaintChanged) this.refreshRowPresentation();
+    // isRowDraggable decides which rows paint a row-drag grip.
+    if (rowPaintChanged || previous.isRowDraggable !== options.isRowDraggable) this.refreshRowPresentation();
 
     // The fill handle's grip is painted with the selection, and a gesture in flight under a
     // configuration that no longer allows it is abandoned rather than completed.
@@ -1426,6 +1438,12 @@ export class GridRenderer {
       || previous.rangeSelection !== options.rangeSelection
       || previous.cellSelection !== options.cellSelection;
     if (fillChanged) this._fillHandle.cancelDrag();
+    // A row drag in flight under a changed drag configuration is abandoned, not dropped.
+    if (previous.rowDragManaged !== options.rowDragManaged
+      || previous.rowDragMultiRow !== options.rowDragMultiRow
+      || previous.isRowDraggable !== options.isRowDraggable) {
+      this._rowDrag.cancel("interrupted");
+    }
 
     // The floating filter row adds or removes a header row: the header (and its height budget)
     // rebuilds, the widths re-flow into the new sections, and every body row's aria-rowindex shifts
@@ -1957,6 +1975,7 @@ export class GridRenderer {
     this._pivotHintDisposers = [];
     this._interactionEventBinder.destroy();
     this._fillHandle.destroy();
+    this._rowDrag.destroy();
     this._cellFlasher.destroy();
     this._clipboardRenderer.destroy();
     this._bodyRowHoverRenderer.destroy();

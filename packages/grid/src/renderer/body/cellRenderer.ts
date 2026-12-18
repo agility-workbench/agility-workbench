@@ -12,6 +12,7 @@ import type { RowPresentation } from "../../interfaces/gridOptions";
 import { BooleanCellRenderer } from "../../cellRenderers/booleanRenderer";
 import { inheritRowPresentation, mergeClassValues, mergeStyleValues } from "./rowPresentation";
 import { AUTO_HEIGHT_CELL_CLASS, WRAP_TEXT_CELL_CLASS } from "./autoHeight";
+import { syncRowDragHandle } from "../rowDrag/rowDragController";
 
 export class BodyCellRenderer {
   private static readonly CUSTOM_RENDERER_CELL_CLASS = "pte-cell-custom-renderer";
@@ -143,6 +144,26 @@ export class BodyCellRenderer {
     viewIndex: number = row.viewIndex,
     rowNumber: number = viewIndex + 1,
     refreshReason: CellRefreshReason = "data",
+    rowPresentation?: RowPresentation,
+  ) {
+    this.renderCellContent(cell, row, col, cellRendererMap, viewIndex, rowNumber, refreshReason, rowPresentation);
+    // The row-drag grip goes back in after every paint (the content above replaces the children).
+    // Pool cells are recycled across columns, so a cell that stopped carrying one loses it here too.
+    const core = this.api.getCore();
+    const showGrip = col.hasRowDrag() && core.isRowDraggable(row) && col.showsRowDragHandle(row);
+    if (showGrip || cell.classList.contains("pte-cell-row-drag")) {
+      syncRowDragHandle(cell, showGrip, core.getLocaleText("rowDragHandleTitle"));
+    }
+  }
+
+  private renderCellContent(
+    cell: HTMLDivElement,
+    row: IRowNode,
+    col: Column,
+    cellRendererMap: Map<string, RendererRecord>,
+    viewIndex: number,
+    rowNumber: number,
+    refreshReason: CellRefreshReason,
     rowPresentation?: RowPresentation,
   ) {
     // Row defaults include utility and group cells. Column callbacks retain their existing leaf-row
