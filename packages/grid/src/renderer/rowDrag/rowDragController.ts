@@ -163,7 +163,7 @@ export class RowDragController {
     if (ev.movedRowIds.length > 0) this.announceMove(ev.movedRowIds);
   }
 
-  /** Abandon a press or drag without dropping (Escape, pointercancel, options, destroy). */
+  /** Abandon a press or drag without dropping (Escape, pointercancel, destroy). */
   cancel(reason: GridEventRowDragCancelParams["reason"] = "interrupted"): void {
     if (this.drag) this.finish(reason);
     else this.teardown();

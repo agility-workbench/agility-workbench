@@ -251,12 +251,18 @@ describe("dragging", () => {
     expect(events.filter(e => e.name === "rowDragEnd")).toEqual([]);
   });
 
-  it("an option change abandons a drag in flight", () => {
+  it("an option change mid-drag does not interrupt it; the drop follows the options in force at release", () => {
     const { root, api, events } = mountGrid();
     pressGrip(root, 0);
     moveTo(yOf(3, "top"));
-    api.updateGridOptions({ rowDragManaged: true });
-    expect(events.at(-1)).toEqual({ name: "rowDragCancel", payload: { rowIds: ["a"], reason: "interrupted" } });
+    // A binding re-sends the options on every render: a new isRowDraggable function each time.
+    api.updateGridOptions({ isRowDraggable: () => true });
+    api.updateGridOptions({ rowDragManaged: true, isRowDraggable: () => true });
+    expect(events.filter(e => e.name === "rowDragCancel")).toEqual([]);
+    expect(document.querySelector(".pte-row-drag-ghost")).not.toBeNull();
+    release();
+    expect(events.at(-1)).toMatchObject({ name: "rowDragEnd", payload: { managed: true, movedRowIds: ["a"] } });
+    expect(shown(api)).toBe("bcade");
   });
 
   it("a press on the grip does not select the cell", () => {

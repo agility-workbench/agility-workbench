@@ -1443,12 +1443,11 @@ export class GridRenderer {
       || previous.rangeSelection !== options.rangeSelection
       || previous.cellSelection !== options.cellSelection;
     if (fillChanged) this._fillHandle.cancelDrag();
-    // A row drag in flight under a changed drag configuration is abandoned, not dropped.
-    if (previous.rowDragManaged !== options.rowDragManaged
-      || previous.rowDragMultiRow !== options.rowDragMultiRow
-      || previous.isRowDraggable !== options.isRowDraggable) {
-      this._rowDrag.cancel("interrupted");
-    }
+    // A row drag in flight is NOT cancelled by a change to the row-drag options: the dragged rows
+    // are fixed at drag start and the drop reads rowDragManaged when it happens. The bindings
+    // re-send these options on every render (an inline `isRowDraggable` arrow is a new function
+    // each time, and a handler that sets state from rowDragStart re-renders mid-drag), so
+    // cancelling here interrupted every drag in a typical React app.
 
     // The floating filter row adds or removes a header row: the header (and its height budget)
     // rebuilds, the widths re-flow into the new sections, and every body row's aria-rowindex shifts
