@@ -30,7 +30,7 @@ import { PivotResultColumnDescriptor } from "./pivot";
 import { SetFilterMode } from "./filter";
 import { SetFilterSelection } from "../filter/setFilterCore";
 import { SetFilterTreeNode } from "../filter/setFilterTree";
-import { RowTransaction, RowTransactionResult, ServerSideRefreshOptions } from "./iRowModel";
+import { RowMoveResult, RowMoveTarget, RowTransaction, RowTransactionResult, ServerSideRefreshOptions } from "./iRowModel";
 import { GridHistoryState } from "../core/historyModel";
 import type { SortDir } from "./sort";
 import type { KeyboardShortcutInfo } from "../renderer/interaction/keyboardRouter";
@@ -633,6 +633,26 @@ export interface IGridAPI<TData = any> {
    * for a listing whose indices shifted are discarded and re-requested.
    */
   applyTransaction(tx: RowTransaction<TData>): RowTransactionResult;
+
+  /**
+   * Move rows so they sit directly before or after the row `target.overRowId`, as one block in
+   * their displayed order. Client-side row model, flat data only: refused (null, with a console
+   * warning) on the server-side row model, while grouping, pivoting or showing tree data, and when
+   * the target row is unknown or filtered out.
+   *
+   * - Rows the filter hides do not move; the block lands directly next to the target in the stored
+   *   order, so hidden rows keep their places and reappear around it when the filter clears.
+   * - While a sort is active the move clears it and keeps what is on screen: the stored order is
+   *   rewritten into the sorted order first, then the rows move, then the sort model is emptied
+   *   (`columnsChanged {reason: "sort"}`). The previous stored order is gone except through undo.
+   * - The move is one undo step (row order plus the cleared sort), and fires
+   *   `rowDataUpdated {reason: "rowMove"}`. An application that passes `rowData` should take the
+   *   new order from there (`forEachNode`): a later `rowData` in the old order puts the rows back.
+   *
+   * A move that changes nothing (the target is one of the moved rows, or the rows are already
+   * there) returns an empty `movedRowIds` and leaves the sort alone.
+   */
+  moveRows(rowIds: readonly string[], target: RowMoveTarget): RowMoveResult | null;
   /**
    * Mutate rows immediately, then defer filter/sort/group/aggregate derivation and rendering so
    * nearby calls share one pass. Resolves after that pass with this call's own counts. Works on
@@ -1219,7 +1239,7 @@ export interface IGridAPI<TData = any> {
   canFillRight(): boolean;
 
   /* ----- Undo / redo ----- */
-  /** Undo the last cell-edit step (single edit, paste, or cut). */
+  /** Undo the last step: a cell edit, paste, cut, fill, or row move (`moveRows`). */
   undo(): void;
   /** Redo the last undone step. */
   redo(): void;

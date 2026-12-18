@@ -317,6 +317,8 @@ export type {
   IRowModel,
   RowDataDiff,
   RowModelType,
+  RowMoveResult,
+  RowMoveTarget,
   RowTransaction,
   RowTransactionResult,
   ServerSideRefreshOptions,

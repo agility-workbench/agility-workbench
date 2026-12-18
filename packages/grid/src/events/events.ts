@@ -471,9 +471,10 @@ export type GridEventFirstDataRenderedParams = {
  * What replaced or changed the row set: `"rowData"` a `setRowData` / `rowData` update (diffed or
  * replaced), `"transaction"` an `applyTransaction` or a flushed `applyTransactionAsync` batch,
  * `"serverSide"` a server-side block landing (first load, scroll, refresh, re-query) or a purging
- * `refreshServerSideData`. Named like {@link GridEventModelUpdatedParams.reason}.
+ * `refreshServerSideData`, `"rowMove"` a `moveRows` call (or the undo/redo of one) changed the
+ * order of the stored rows. Named like {@link GridEventModelUpdatedParams.reason}.
  */
-export type RowDataUpdatedReason = "rowData" | "transaction" | "serverSide";
+export type RowDataUpdatedReason = "rowData" | "transaction" | "serverSide" | "rowMove";
 
 /**
  * The row data changed: a new `rowData`, a transaction, or a server-side load. Emitted after the

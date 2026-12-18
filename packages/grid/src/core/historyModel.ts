@@ -1,4 +1,6 @@
 import { CellRef } from "../interfaces/selection";
+import type { GridId } from "../interfaces/iGridCore";
+import type { SortDir } from "../interfaces/sort";
 
 /** A single cell mutation, keyed by stable rowId + colId so it survives sort/filter/scroll. */
 export interface CellEdit {
@@ -7,11 +9,38 @@ export interface CellEdit {
   newValue: unknown;
 }
 
-/** One undoable step. A single edit records a 1-edit entry; a paste/cut batch records many. */
+/** One sort-model entry as history keeps it: a public colId (resolved again on replay) + direction. */
+export interface HistorySortItem {
+  colId: string;
+  dir: SortDir;
+}
+
+/**
+ * One recorded change inside an undo entry. Each kind stores both sides, so the same step undoes
+ * (to `before` / `oldValue`) and redoes (to `after` / `newValue`):
+ * - `cell`: one stored value.
+ * - `rowOrder`: the client-side store's complete row order (every row, filtered ones included).
+ * - `sortModel`: the complete sort model, in priority order.
+ */
+export type HistoryStep =
+  | ({ kind: "cell" } & CellEdit)
+  | { kind: "rowOrder"; before: GridId[]; after: GridId[] }
+  | { kind: "sortModel"; before: HistorySortItem[]; after: HistorySortItem[] };
+
+/** Wrap a cell edit as a history step. */
+export function cellStep(edit: CellEdit): HistoryStep {
+  return { kind: "cell", cell: edit.cell, oldValue: edit.oldValue, newValue: edit.newValue };
+}
+
+/**
+ * One undoable step: everything one user action changed. A single edit records one `cell` step,
+ * a paste or cut many, a row move a `rowOrder` step (plus a `sortModel` step when the move cleared
+ * the sort). Undo and redo apply the whole entry.
+ */
 export interface HistoryEntry {
-  edits: CellEdit[];
+  steps: HistoryStep[];
   /** How the step was produced. Informational — every label undoes identically. */
-  label: "edit" | "paste" | "cut" | "clear" | "fill" | "api" | "group";
+  label: "edit" | "paste" | "cut" | "clear" | "fill" | "api" | "group" | "rowMove";
 }
 
 /** Snapshot of the undo/redo stacks, for toolbar enablement and depth read-outs. */
@@ -25,8 +54,8 @@ export interface GridHistoryState {
 }
 
 /**
- * Undo/redo stacks for cell mutations. Holds no grid state — the core records committed edits here
- * (capturing old + new stored values) and asks it for the next entry to undo/redo. Applying the
+ * Undo/redo stacks. Holds no grid state — the core records committed changes here (cell values,
+ * row order, sort model; each with both sides) and asks it for the next entry to undo/redo. Applying the
  * entry (writing values, emitting events) is the core's job; this model is pure bookkeeping.
  *
  * Granularity is per commit action: one editCommit or one cellsCommit batch = one entry. Any new
@@ -45,12 +74,12 @@ export class HistoryModel {
   }
 
   /**
-   * Record a committed step and clear the redo stack. No-op for empty edit lists, and a no-op
+   * Record a committed step and clear the redo stack. No-op for an entry with no steps, and a no-op
    * entirely when the limit is 0 (history disabled). Returns whether the stacks changed, so the
    * caller knows when to announce a `historyChanged`.
    */
   push(entry: HistoryEntry): boolean {
-    if (this.limit <= 0 || entry.edits.length === 0) return false;
+    if (this.limit <= 0 || entry.steps.length === 0) return false;
     this.undoStack.push(entry);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack = [];

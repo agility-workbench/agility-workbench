@@ -252,7 +252,7 @@ Each `on*` option is a convenience over one core event — passing it is the sam
 | `onRowGroupOpened` | `rowGroupOpened` | Row groups or tree nodes expand or collapse: one call per gesture or API call, after the rebuild, with the changed `groupIds`, the new `expanded` state and `source` |
 | `onColumnGroupOpened` | `columnGroupOpened` | Column groups open or close (header expander, `setColumnGroupState`): one call per direction, with `source` |
 | `onFirstDataRendered` | `firstDataRendered` | Once per grid, after the first paint that shows a row (later for a grid created empty) |
-| `onRowDataUpdated` | `rowDataUpdated` | The row data changes: `reason` is `"rowData"`, `"transaction"` or `"serverSide"` (a block load or purge) |
+| `onRowDataUpdated` | `rowDataUpdated` | The row data changes: `reason` is `"rowData"`, `"transaction"`, `"serverSide"` (a block load or purge) or `"rowMove"` (`moveRows`, or the undo/redo of one, changed the stored row order) |
 | `onBodyScroll` | `bodyScroll` | Every body scroll tick, with `scrollTopPx`, `scrollLeftPx` and `direction` |
 | `onColumnWidthsChanged` | `columnWidthsChanged` | Column widths change; `final` is false during a resize drag, `source` as on `onColumnsChanged` |
 | `onEditingChanged` | `editingChanged` | A cell editor starts, commits, is rejected, cancelled or stops |

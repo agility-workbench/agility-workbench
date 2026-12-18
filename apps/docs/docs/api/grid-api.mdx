@@ -68,6 +68,7 @@ which run before the adapter.
 | `forEachNodeAfterFilterAndSort(callback)` | Visit rows that pass filtering in final sorted order |
 | `applyTransaction(tx)` | Add, optionally insert at source-order `addIndex`, update, or remove rows; returns `{ added, updated, removed }` counts of what was actually applied (unknown row IDs are skipped and not counted). Server-side, it mirrors a change already made on the server into the loaded rows, with additions placed by `route` (see [Transactions](../examples/server-side-data.mdx#transactions)) |
 | `applyTransactionAsync(tx)` | Mutate rows immediately and defer model derivation/rendering into a shared batch; resolves after the flush with this call's counts |
+| `moveRows(rowIds, { overRowId, position })` | Move rows directly `"before"` or `"after"` another row as one block, in their displayed order. Client-side, flat data only (refused with a warning, returning `null`, while grouped, pivoted, with tree data, on the server-side row model, or when the target is filtered out). Filtered-out rows do not move. While a sort is active the move clears it and keeps the screen as it was: the stored order is rewritten into the sorted order first. One undo step; fires `rowDataUpdated` with reason `"rowMove"`. Returns `{ movedRowIds, sortCleared }`; `movedRowIds` is empty when nothing changed |
 | `flushAsyncTransactions()` | Immediately finalize pending asynchronous transactions |
 | `setColumnDefs(defs)` | Replace column definitions (claims caller ownership of the schema — see below) |
 | `getColumnState()` | Capture width, flex (`flex`, `null` for a fixed width), order, pinning, visibility, and sort (`sort` / `sortIndex`, `null` when unsorted) |
@@ -346,7 +347,7 @@ if (!api.ensureCellVisible({ rowId: error.rowId, colId: error.field }, { positio
 | `pasteText(text)` | Paste a string into the selection as Ctrl/Cmd+V would (delimiter, tiling, `processCellFromClipboard`, parser, one undo step); returns whether a cell was written |
 | `fillDown()` / `fillRight()` | Fill the selection down / right as `Ctrl/Cmd+D` / `Ctrl/Cmd+R` do (always a copy); returns the number of cells written |
 | `canFillDown()` / `canFillRight()` | Whether a fill has cells to write — for a toolbar button's enabled state; re-read on `selectionChanged` and `cellsChanged` |
-| `undo()` / `redo()` | Traverse edit history |
+| `undo()` / `redo()` | Traverse history: cell edits, pastes, cuts, fills and row moves (`moveRows`, including a sort it cleared) |
 | `canUndo()` / `canRedo()` / `clearHistory()` | Inspect or reset history |
 | `getHistoryState()` | `{ canUndo, canRedo, undoDepth, redoDepth }` |
 | `withUndoGroup(fn)` | Coalesce the writes in `fn` into one undo step |

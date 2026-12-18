@@ -7,7 +7,7 @@ import {
 } from "../events/events";
 import { SortDir, SortModel } from "./sort";
 import { FilterModel } from "./filter";
-import { IRowModel, RowDataChangeReason, RowTransaction, RowTransactionResult, ServerSideRefreshOptions } from "./iRowModel";
+import { IRowModel, RowDataChangeReason, RowMoveResult, RowMoveTarget, RowTransaction, RowTransactionResult, ServerSideRefreshOptions } from "./iRowModel";
 import { IColumnModel } from "./iColumnModel";
 import { GridAction } from "../events/action";
 import { CellPos, CellRef, SelectionRange, SelectionSnapshot } from "./selection";
@@ -377,6 +377,8 @@ export interface IGridCore {
   /** Client-side row model only: apply an add/update/remove transaction. Returns what was
    * actually applied; all-zero counts on the server-side row model or when nothing matched. */
   applyTransaction(tx: RowTransaction<RowData>): RowTransactionResult;
+  /** Client-side row model only: move rows before/after another row (see `IGridAPI.moveRows`). */
+  moveRows(rowIds: readonly GridId[], target: RowMoveTarget): RowMoveResult | null;
   /** Apply row mutations immediately and defer model derivation/rendering into a shared batch. */
   applyTransactionAsync(tx: RowTransaction<RowData>): Promise<RowTransactionResult>;
   /** Immediately finalize any pending asynchronous row transactions. */

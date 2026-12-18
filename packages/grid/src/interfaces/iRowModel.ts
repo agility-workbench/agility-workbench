@@ -75,6 +75,20 @@ export interface RowTransactionResult {
   removed: number;
 }
 
+/** Where `moveRows` puts the moved rows: directly before or after the row with id `overRowId`. */
+export interface RowMoveTarget {
+  overRowId: string;
+  position: "before" | "after";
+}
+
+/** What a `moveRows` call did. `movedRowIds` is empty when the move changed nothing. */
+export interface RowMoveResult {
+  /** The rows that moved, in their new order (filtered-out and unknown ids are dropped). */
+  movedRowIds: string[];
+  /** Whether the move cleared the sort model (a move made while a sort was active). */
+  sortCleared: boolean;
+}
+
 /**
  * A row-level diff of an incoming `rowData` array against the rows already in the model, so a new
  * array reference can be applied as a transaction instead of a wholesale replacement. See
@@ -149,6 +163,13 @@ export interface IRowModel<Row = any> {
   // `order`, when given, is the full set of row ids in the order the nodes should end up in and
   // takes precedence over `tx.addIndex`; it is used when the caller supplied a whole ordered array.
   applyTransaction(tx: RowTransaction, order?: string[]): RowTransactionResult;
+
+  /**
+   * Client-side row model only: the id of every row in the store, filtered-out rows included. With
+   * `sortModel`, the same rows ordered by it (stable, so ties keep store order); without, store
+   * order. The rows a filter passes appear in it in the order the flat view displays them.
+   */
+  getRowOrder?(sortModel?: SortModel): string[];
 
   /**
    * Diff an incoming `rowData` array against the current nodes so a new array reference can be

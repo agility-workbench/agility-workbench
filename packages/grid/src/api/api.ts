@@ -37,7 +37,7 @@ import {
   UpdatableGridOptions,
 } from "../interfaces/gridOptions";
 import { FilterDef, FilterItem, FilterType, SetFilterMode } from "../interfaces/filter";
-import { RowTransaction, RowTransactionResult, ServerSideRefreshOptions } from "../interfaces/iRowModel";
+import { RowMoveResult, RowMoveTarget, RowTransaction, RowTransactionResult, ServerSideRefreshOptions } from "../interfaces/iRowModel";
 import {
   GridViewColumnGroupState,
   GridViewFilterState,
@@ -1120,6 +1120,10 @@ export class GridAPI implements IGridAPI {
 
   applyTransaction(tx: RowTransaction<RowData>): RowTransactionResult {
     return this.core.applyTransaction(tx);
+  }
+
+  moveRows(rowIds: readonly string[], target: RowMoveTarget): RowMoveResult | null {
+    return this.core.moveRows(rowIds, target);
   }
 
   applyTransactionAsync(tx: RowTransaction<RowData>): Promise<RowTransactionResult> {

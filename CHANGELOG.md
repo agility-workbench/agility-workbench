@@ -3,6 +3,25 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## Unreleased
+
+### Features
+
+- **`api.moveRows(rowIds, { overRowId, position })` moves rows** before or after another row as
+  one block, in their displayed order, on the client-side row model (flat data; refused with a
+  warning while grouped, pivoted, with tree data, on the server-side row model, or when the target
+  is filtered out). Rows the filter hides stay where they are, and the block lands directly next
+  to the target in the stored order, so hidden rows reappear around it when the filter clears.
+  While a sort is active the move clears it without changing what is on screen: the stored order
+  is rewritten into the sorted order first, then the rows move, then the sort model empties
+  (`columnsChanged` with reason `"sort"`). Fires `rowDataUpdated` with the new reason
+  `"rowMove"`; returns `{ movedRowIds, sortCleared }` (new types `RowMoveTarget`,
+  `RowMoveResult`). This is the groundwork for row dragging.
+- **Undo covers row moves.** One `moveRows` call is one undo step; undo restores the earlier row
+  order and, if the move cleared a sort, the sort. `withUndoGroup` folds moves and cell edits into
+  one step. Undo history entries now hold steps of several kinds (cell value, row order, sort
+  model), so later changes such as row insertion can become undoable the same way.
+
 ## 1.18.0 — 2026-12-14
 
 ### Features

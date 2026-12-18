@@ -1,6 +1,6 @@
 import { HeaderHeightOptions, resolveHeaderHeights } from "./headerGeometry";
 import { FilterItem, FilterModel } from "../interfaces/filter";
-import { IRowModel, IRowModelRequestParams, RowDataChangeReason, RowDataDiff, RowTransaction, RowTransactionResult, ServerSideRefreshOptions } from "../interfaces/iRowModel";
+import { IRowModel, IRowModelRequestParams, RowDataChangeReason, RowDataDiff, RowMoveResult, RowMoveTarget, RowTransaction, RowTransactionResult, ServerSideRefreshOptions } from "../interfaces/iRowModel";
 import { Column } from "../column/column";
 import { ClientSideRowModel } from "../csrm/clientSide";
 import { ServerSideRowModel } from "../ssrm/serverSide";
@@ -53,7 +53,7 @@ import { COLUMN_CHANGE_ACTION_TYPES, GridAction } from "../events/action";
 import { IRowModelOnAggregatesParams, IRowModelOnRowsParams } from "@grid/interfaces/iRowModelListener";
 import { IServerSideDataSource } from "../interfaces/serverSide";
 import { SelectionModel, SubtreeSelectionState } from "./selectionModel";
-import { CellEdit, GridHistoryState, HistoryEntry, HistoryModel } from "./historyModel";
+import { CellEdit, cellStep, GridHistoryState, HistoryEntry, HistoryModel, HistorySortItem, HistoryStep } from "./historyModel";
 import { CellPos, CellRef, RowSelectionState, SelectionRange, SelectionSnapshot } from "../interfaces/selection";
 import { ColumnChangeSource, GridEventColumnsChangedParams, GridEventFocusChangedParams, RowDataUpdatedReason } from "../events/events";
 import { SparklineParams, SparklineRenderer } from "../cellRenderers/sparklineRenderer";
@@ -294,10 +294,10 @@ export class GridCore implements IGridCore {
   });
   // Set while undo/redo is applying edits so the recording path doesn't re-record its own writes.
   private applyingHistory = false;
-  // Active runInHistoryScope: "group" collects every step's edits into one entry pushed on exit,
+  // Active runInHistoryScope: "group" collects every entry's steps into one entry pushed on exit,
   // "skip" discards them. Null outside a scope. Nested scopes inherit the outermost mode.
   private historyScopeMode: "group" | "skip" | null = null;
-  private historyScopeEdits: CellEdit[] = [];
+  private historyScopeSteps: HistoryStep[] = [];
   // Failed row-model requests so far; see getRowRequestFailureCount.
   private rowRequestFailureCount = 0;
   // Latched by the first body paint that shows a row; `firstDataRendered` fires once per grid.
@@ -1557,6 +1557,136 @@ export class GridCore implements IGridCore {
     }
     const { result } = applied;
     return result;
+  }
+
+  /**
+   * Move rows so they sit directly before or after another row, in the client-side store. The
+   * screen is the reference: the moved rows land where the user sees the target, in the order they
+   * are displayed, as one block.
+   *
+   * - Filtered-out rows never move, and the target must pass the filter. The block goes directly
+   *   after (or before) the target in the store, so rows the filter hides keep their places around
+   *   it and reappear there when the filter clears.
+   * - While a sort is active the move clears it, keeping the arrangement on screen: the store is
+   *   first rewritten into the sorted order (every row, filtered ones included), then the block is
+   *   moved, then the sort model is emptied. The store's earlier order is not kept — undo restores
+   *   it, nothing else does.
+   * - One undo entry covers the whole move (row order, and the sort when it was cleared).
+   *
+   * Refused (null, with a warning) on the server-side row model and while grouping, pivoting or
+   * showing tree data, and when the target row is unknown or filtered out. A move that would
+   * change nothing returns an empty `movedRowIds` and touches nothing, sort included.
+   */
+  moveRows(rowIds: readonly GridId[], target: RowMoveTarget): RowMoveResult | null {
+    const refusal = this.rowMoveRefusal();
+    if (refusal) {
+      console.warn(`moveRows: ${refusal}`);
+      return null;
+    }
+    const visible = new Set<GridId>();
+    this.rowModel.forEachNodeAfterFilter(node => visible.add(node.id));
+    if (!visible.has(target.overRowId)) {
+      console.warn(`moveRows: target row "${target.overRowId}" is not in the grid or is filtered out.`);
+      return null;
+    }
+    const unchanged: RowMoveResult = { movedRowIds: [], sortCleared: false };
+    const wanted = new Set(rowIds.filter(id => visible.has(id)));
+    // Dropping a block onto one of its own rows puts it back where it was.
+    if (wanted.size === 0 || wanted.has(target.overRowId)) return unchanged;
+
+    const sortBefore = this.historySortItems();
+    const sorted = sortBefore.length > 0;
+    const before = this.rowModel.getRowOrder!();
+    // The arrangement the user sees: the store in display order (the active sort applied to every
+    // row, so filtered-out rows get a place too).
+    const base = sorted ? this.rowModel.getRowOrder!(this.sorts) : before;
+    const moving = base.filter(id => wanted.has(id));
+    const rest = base.filter(id => !wanted.has(id));
+    const at = rest.indexOf(target.overRowId) + (target.position === "after" ? 1 : 0);
+    const after = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+    if (after.every((id, i) => id === base[i])) return unchanged;
+
+    this.applyRowArrangement(after, sorted ? [] : undefined);
+    const steps: HistoryStep[] = [{ kind: "rowOrder", before, after }];
+    if (sorted) steps.push({ kind: "sortModel", before: sortBefore, after: [] });
+    if (!this.applyingHistory && this.recordHistory({ label: "rowMove", steps })) {
+      this.emitHistoryChanged("commit");
+    }
+    return { movedRowIds: moving, sortCleared: sorted };
+  }
+
+  /** Why `moveRows` cannot run in the current configuration, or null when it can. */
+  private rowMoveRefusal(): string | null {
+    if (this.rowModel.getType() !== "clientSide" || !this.rowModel.getRowOrder) {
+      return "rows can only be moved on the client-side row model.";
+    }
+    if (this.pivotMode) return "rows cannot be moved while pivoting.";
+    if (this.options.treeData) return "rows cannot be moved in tree data.";
+    if (this.groupColumns.length > 0) return "rows cannot be moved while grouped.";
+    return null;
+  }
+
+  /** The sort model as history records it: public colIds, in priority order. */
+  private historySortItems(): HistorySortItem[] {
+    return this.sorts.items.map(item => ({ colId: item.col.colId, dir: item.dir }));
+  }
+
+  /**
+   * Put the client-side store into `order` and/or replace the sort model with `sort`, then
+   * re-derive the view once. Shared by `moveRows` and by undo/redo of its entries. The active cell
+   * follows its row; the cell range is otherwise positional and is cleared. Emits the sort's
+   * `columnsChanged` when the sort model changed, and `rowDataUpdated {reason: "rowMove"}` when an
+   * order was applied. Records nothing.
+   */
+  private applyRowArrangement(order: GridId[] | undefined, sort: HistorySortItem[] | undefined): void {
+    const active = this.selectionModel.getActiveCell();
+    const activeRowId = active && !active.rowPinned ? this.getRowIdAtViewIndex(active.row) : null;
+    const activeColIdx = active?.colIdx ?? null;
+
+    if (order) this.rowModel.applyTransaction({}, order);
+    const sortChangedColIds = sort ? this.replaceSortItems(sort) : [];
+    this.applyRowModelRequest(() => this.createRowModelRequest(
+      "transaction",
+      { start: this.pageStartIdx, end: this.pageEndIdx },
+      this.getInitialServerSideLoadRange(),
+    ));
+
+    if (activeRowId != null && activeColIdx != null) {
+      const viewIdx = this.getViewIndexForRowId(activeRowId);
+      if (viewIdx != null) {
+        this.selectionModel.selectSingleCell(viewIdx, activeColIdx);
+        this.emitSelectionChanged("model");
+        this.emitFocusChanged(this.selectionModel.getActiveCell(), "api");
+      } else {
+        this.selectionModel.clearRange();
+        this.emitSelectionChanged("model");
+      }
+    }
+    if (sortChangedColIds.length > 0) {
+      this.emitColumnsChanged({ reason: "sort", ...this.columnsChangedIds(sortChangedColIds) });
+    }
+    if (order) this.emitRowDataUpdated("rowMove");
+  }
+
+  /**
+   * Replace the whole sort model with `items` (priority order) without re-deriving the view.
+   * Columns that no longer resolve or are no longer sortable are skipped. Returns the instance ids
+   * of every column whose sort changed.
+   */
+  private replaceSortItems(items: HistorySortItem[]): string[] {
+    const changed = new Set<string>();
+    const mark = (col: Column) => {
+      for (const leaf of col.getVisibleLeaves()) changed.add(leaf.instanceID);
+    };
+    for (const item of this.sorts.items.slice()) {
+      if (this.setSortModelForCol(item.col, null)) mark(item.col);
+    }
+    for (const item of items) {
+      const col = this.resolveSortColumn({ key: item.colId });
+      if (!col || !col.sortable) continue;
+      if (this.setSortModelForCol(col, item.dir)) mark(col);
+    }
+    return [...changed];
   }
 
   addFilterModel(filter: FilterItem) {
@@ -3978,7 +4108,7 @@ export class GridCore implements IGridCore {
   private recordHistory(entry: HistoryEntry): boolean {
     if (this.historyScopeMode === "skip") return false;
     if (this.historyScopeMode === "group") {
-      this.historyScopeEdits.push(...entry.edits);
+      this.historyScopeSteps.push(...entry.steps);
       return false;
     }
     return this.history.push(entry);
@@ -3994,14 +4124,14 @@ export class GridCore implements IGridCore {
   runInHistoryScope<T>(mode: "group" | "skip", fn: () => T): T {
     if (this.historyScopeMode !== null) return fn();
     this.historyScopeMode = mode;
-    this.historyScopeEdits = [];
+    this.historyScopeSteps = [];
     try {
       return fn();
     } finally {
-      const edits = this.historyScopeEdits;
+      const steps = this.historyScopeSteps;
       this.historyScopeMode = null;
-      this.historyScopeEdits = [];
-      if (mode === "group" && this.history.push({ label: "group", edits })) {
+      this.historyScopeSteps = [];
+      if (mode === "group" && this.history.push({ label: "group", steps })) {
         this.emitHistoryChanged("commit");
       }
     }
@@ -4752,7 +4882,7 @@ export class GridCore implements IGridCore {
           ({ changed, written } = this.writeCellChecked(cell, col, row, oldValue, newValue));
           if (!col.valueSetter) written = true;
           if (changed && !this.applyingHistory) {
-            recordedStep = this.recordHistory({ label: "edit", edits: [{ cell, oldValue, newValue }] });
+            recordedStep = this.recordHistory({ label: "edit", steps: [cellStep({ cell, oldValue, newValue })] });
           }
         }
         // Emit editingChanged first so the editor tears down (and returns focus to the grid root)
@@ -4820,7 +4950,7 @@ export class GridCore implements IGridCore {
               : action.reason === "fill" ? "fill"
                 : action.reason === "api" ? "api"
                   : "paste";
-          recordedBatch = this.recordHistory({ label, edits: recorded });
+          recordedBatch = this.recordHistory({ label, steps: recorded.map(cellStep) });
         }
         if (changedRowIds.size > 0) {
           for (const edit of recorded) {
@@ -4843,20 +4973,48 @@ export class GridCore implements IGridCore {
       case "undo": {
         const entry = this.history.popUndo();
         if (!entry) break;
-        this.applyHistoryEdits(entry.edits, "undo");
+        this.applyHistoryEntry(entry, "undo");
         this.emitHistoryChanged("undo");
         break;
       }
       case "redo": {
         const entry = this.history.popRedo();
         if (!entry) break;
-        this.applyHistoryEdits(entry.edits, "redo");
+        this.applyHistoryEntry(entry, "redo");
         this.emitHistoryChanged("redo");
         break;
       }
       default:
         console.warn(`Unhandled action type: ${action.type}`);
     }
+  }
+
+  /**
+   * Apply one history entry in the given direction. The structural steps (row order, sort model)
+   * collapse to the state the entry leaves behind on that side — undo walks the steps backwards,
+   * so the earliest step's `before` wins; redo forwards, so the latest step's `after` wins — and
+   * are applied first with one re-derive. Cell steps follow; they are keyed by row id and column,
+   * so they land the same whatever order the rows are in.
+   */
+  private applyHistoryEntry(entry: HistoryEntry, dir: "undo" | "redo"): void {
+    const steps = dir === "undo" ? entry.steps.slice().reverse() : entry.steps;
+    const edits: CellEdit[] = [];
+    let order: GridId[] | undefined;
+    let sort: HistorySortItem[] | undefined;
+    for (const step of steps) {
+      if (step.kind === "cell") edits.push(step);
+      else if (step.kind === "rowOrder") order = dir === "undo" ? step.before : step.after;
+      else sort = dir === "undo" ? step.before : step.after;
+    }
+    if (order || sort) {
+      this.applyingHistory = true;
+      try {
+        this.applyRowArrangement(order, sort);
+      } finally {
+        this.applyingHistory = false;
+      }
+    }
+    if (edits.length > 0) this.applyHistoryEdits(edits, dir);
   }
 
   // Apply an undo (write oldValue) or redo (write newValue) step: write each cell directly (no

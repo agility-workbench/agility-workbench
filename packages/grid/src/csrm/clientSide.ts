@@ -261,6 +261,12 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
     return { added, updated, removed };
   }
 
+  getRowOrder(sortModel?: SortModel): string[] {
+    const indices = this.nodes.map((_, i) => i);
+    const ordered = sortModel ? this.sortIndices(indices, sortModel) : indices;
+    return ordered.map(i => this.nodes[i].id);
+  }
+
   private reorderNodes(order: string[]): void {
     const ordered: IRowNode<Row>[] = [];
     const placed = new Set<string>();
