@@ -6,7 +6,7 @@ import { IColumnModel } from "../interfaces/iColumnModel";
 import { GridViewColumnGroupState } from "../interfaces/gridView";
 import { ColumnState } from "../interfaces/iGridCore";
 import { InternalGridOptions } from "../interfaces/gridOptions";
-import { isNullOrUndefined } from "../misc";
+import { isNullOrUndefined, isTrue } from "../misc";
 import { resolveLocaleText } from "../interfaces/locale";
 import { ColumnMove } from "./columnMove";
 import { isTreeAggregateCell } from "../core/groupCellValue";
@@ -110,8 +110,43 @@ const TREE_COLUMN_DEF = {
   __treeColumn: true,
 } satisfies ColDef & { __treeColumn: true };
 
+/** The layout a set of column definitions declares (see `ColumnModel.setColumnDefs`). */
+type DeclaredLayout = {
+  order: string[];
+  props: Map<string, { pinned: string | null; hidden: boolean }>;
+};
+
+type LiveLayout = {
+  props: Map<string, { pinned: Column["pinned"]; hidden: boolean }>;
+  order: { colId: string; order: number }[];
+};
+
+/** Whether the columns in both lists appear in the same relative order in each. */
+function sameSurvivorOrder(previous: string[], next: string[]): boolean {
+  const inNext = new Set(next);
+  const inPrevious = new Set(previous);
+  const a = previous.filter((id) => inNext.has(id));
+  const b = next.filter((id) => inPrevious.has(id));
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
+/** Whether the declared layout moved: columns added or removed, order, pinned or hidden. */
+function declaredLayoutChanged(previous: DeclaredLayout, next: DeclaredLayout): boolean {
+  if (previous.order.length !== next.order.length) return true;
+  if (previous.order.some((id, i) => id !== next.order[i])) return true;
+  if (previous.props.size !== next.props.size) return true;
+  for (const [id, was] of previous.props) {
+    const now = next.props.get(id);
+    if (!now || now.pinned !== was.pinned || now.hidden !== was.hidden) return true;
+  }
+  return false;
+}
+
 export class ColumnModel implements IColumnModel {
   private originalColDefs: ColDef[] = [];
+  // Whether definitions have been applied yet: the first ones apply their declared layout as given.
+  private hasDefs = false;
+  private lastDefsChangedLayout = true;
   private rowNumberColumn?: Column;
   private checkboxColumn?: Column;
   // Last synthesized auto-group column, kept so layouts that momentarily drop it (pivot exit)
@@ -167,9 +202,35 @@ export class ColumnModel implements IColumnModel {
 
   constructor(private options: InternalGridOptions) { }
 
-  setColumnDefs(colDefs: ColDef[]): void {
+  /**
+   * Replace the column definitions. Columns are matched to the current ones by colId (else key)
+   * and reused, so runtime state carries over; what new definitions do to the user's layout:
+   *
+   * - **Declared changes win; an unchanged declaration keeps the live layout.** For a column that
+   *   stays, `pinned` and `hidden` are taken from the new definition only when its declared value
+   *   differs from the previous definitions'; otherwise the column keeps what the user (or the API)
+   *   set. The order follows the same rule as a whole: when the surviving columns are declared in
+   *   the same relative order as before, they keep their live order and new columns appear at their
+   *   declared place; when the application reordered its definitions, the declared order applies.
+   *   Widths, sort and filters are kept regardless (see `Column.updateFromColDef`).
+   * - The first definitions, and `reset()`, apply the declared layout as given.
+   *
+   * So re-sending identical definitions (a React parent re-rendering an inline `columnDefs` array)
+   * changes nothing the user did, while an application that edits `pinned`, `hidden` or the order
+   * of its definitions still sees the edit applied. `lastDefsChangedLayout` records whether the
+   * declared layout moved at all, for the column panel's Reset point.
+   */
+  setColumnDefs(colDefs: ColDef[], opts: { keepLiveLayout?: boolean } = {}): void {
+    const keepLive = (opts.keepLiveLayout ?? true) && this.hasDefs;
+    const previousDeclared = this.hasDefs ? this.declaredLayout(this.originalColDefs) : null;
+    const live = keepLive ? this.captureLiveLayout() : null;
+    this.hasDefs = true;
     this.originalColDefs = colDefs.map((c) => this.deepCopyColDef(c));
+    const nextDeclared = this.declaredLayout(this.originalColDefs);
     const built = this.buildColumns(colDefs, undefined, "", this.createReuseContext());
+    const keepOrder = previousDeclared != null && sameSurvivorOrder(previousDeclared.order, nextDeclared.order);
+    this.lastDefsChangedLayout = previousDeclared == null || declaredLayoutChanged(previousDeclared, nextDeclared);
+    if (live && previousDeclared) this.restoreLivePinnedAndHidden(built, live, previousDeclared, nextDeclared);
     if (this.pivotDisplayActive) {
       // While pivoted the user columns live in the stash; the visible pivot layout stays until
       // the follow-up re-derive reconciles the generated columns against the new sources. Lookup
@@ -180,9 +241,83 @@ export class ColumnModel implements IColumnModel {
       this.unregisterPivotStashLookups();
       this.pivotSourceStash = this.applyLockOrder(built);
       this.registerPivotStashLookups();
-      return;
+    } else {
+      this.updateColumns(this.withInternalColumns(built));
     }
-    this.updateColumns(this.withInternalColumns(built));
+    if (live && keepOrder) this.restoreLiveOrder(live.order, nextDeclared);
+  }
+
+  /** Whether the last `setColumnDefs` changed the declared layout: the first definitions, a column
+   * added or removed, or a declared order, `pinned` or `hidden` change. */
+  didLastDefsChangeLayout(): boolean {
+    return this.lastDefsChangedLayout;
+  }
+
+  /** The layout the definitions declare: leaf colIds in order, and each column's declared
+   * `pinned` / `hidden` (defaultColDef merged), by colId. Ids are normalized as `buildColumns`
+   * normalizes them. */
+  private declaredLayout(colDefs: ColDef[]): DeclaredLayout {
+    const order: string[] = [];
+    const props = new Map<string, { pinned: string | null; hidden: boolean }>();
+    const walk = (defs: ColDef[], prefix: string) => defs.forEach((raw, i) => {
+      const def = this.mergeColDef(raw);
+      const colId = def.colId || def.key || `col_${prefix}${i + 1}`;
+      if (!props.has(colId)) props.set(colId, { pinned: def.pinned || null, hidden: isTrue(def.hidden) });
+      if (def.children && def.children.length > 0) walk(def.children, `${prefix}${i + 1}.`);
+      else order.push(colId);
+    });
+    walk(colDefs, "");
+    return { order, props };
+  }
+
+  /** The live pinned / hidden of every user column by colId (first instance of a split group), and
+   * the live leaf order. */
+  private captureLiveLayout(): LiveLayout {
+    const props = new Map<string, { pinned: Column["pinned"]; hidden: boolean }>();
+    this.walkColumns((col) => {
+      if (col.isInternal() || props.has(col.colId)) return;
+      props.set(col.colId, { pinned: col.pinned, hidden: col.hidden });
+    }, this.pivotDisplayActive ? this.pivotSourceStash : this.columns);
+    const order = this.getColumnState()
+      .filter((s) => s.order != null)
+      .map((s) => ({ colId: s.colId, order: s.order! }));
+    return { props, order };
+  }
+
+  /** Put back the live pinned / hidden on columns whose declaration of them did not change. Runs
+   * before the columns are bucketed into sections, so a kept pin lands in its section. */
+  private restoreLivePinnedAndHidden(
+    built: Column[],
+    live: LiveLayout,
+    previous: DeclaredLayout,
+    next: DeclaredLayout,
+  ): void {
+    this.walkColumns((col) => {
+      const was = previous.props.get(col.colId);
+      const now = next.props.get(col.colId);
+      const kept = live.props.get(col.colId);
+      if (!was || !now || !kept) return;
+      if (was.pinned === now.pinned) col.pinned = kept.pinned;
+      if (was.hidden === now.hidden) col.hidden = kept.hidden;
+    }, built);
+  }
+
+  /**
+   * Re-apply the live order of the surviving leaves; new leaves keep their declared place. Built on
+   * the new declared order: the slots surviving leaves occupy there are refilled with those same
+   * leaves in their live order, so a removed column leaves no gap and an added one stays where it
+   * was declared.
+   */
+  private restoreLiveOrder(liveOrder: { colId: string; order: number }[], next: DeclaredLayout): void {
+    const liveRank = new Map(liveOrder.map((s) => [s.colId, s.order]));
+    const survivorsInLiveOrder = next.order
+      .filter((id) => liveRank.has(id))
+      .sort((a, b) => liveRank.get(a)! - liveRank.get(b)!);
+    if (survivorsInLiveOrder.length === 0) return;
+    let k = 0;
+    const target = next.order.map((id) => (liveRank.has(id) ? survivorsInLiveOrder[k++] : id));
+    if (target.every((id, i) => id === next.order[i])) return;
+    this.applyColumnState(target.map((colId, order) => ({ colId, order })));
   }
 
   /**
@@ -468,7 +603,7 @@ export class ColumnModel implements IColumnModel {
   }
 
   reset(): void {
-    this.setColumnDefs(this.originalColDefs);
+    this.setColumnDefs(this.originalColDefs, { keepLiveLayout: false });
   }
 
   getById(id: string): Column | undefined {

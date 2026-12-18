@@ -229,23 +229,23 @@ it, and saved views restore their open/closed state by it.
 ## Changing the definitions
 
 New definitions (`api.setColumnDefs`, `updateGridOptions({ columnDefs })`, or a changed React
-prop or Angular input) are matched to the current columns by `colId`. For a column that stays:
+prop or Angular input) are matched to the current columns by `colId`. For a column that stays,
+the user's layout is kept unless the new definitions change it:
 
-| Kept | Reapplied from the definitions |
-| --- | --- |
-| A width the user set (resize, double-click fit) or the grid measured; a new declared `width` applies only to a column the user has not resized | Column order: new definitions put the columns in their declared order |
-| The sort | `pinned` |
-| The filter | `hidden` |
+| | Kept | Applied from the new definitions |
+| --- | --- | --- |
+| `pinned`, `hidden` | What the user (or the API) set | When the column's declared value differs from the previous definitions' |
+| Order | The live order | When the definitions list the surviving columns in a different order than before |
+| Width | A width the user set (resize, double-click fit) or the grid measured | A new declared `width`, for a column the user has not resized |
+| Sort, filter | Always | |
 
-Columns missing from the new definitions are removed, and new ones appear where they are
-declared. To keep the user's whole layout across a change of definitions, save
-`api.getColumnState()` before and restore it with `api.applyColumnState()` after, or edit the
-result of `api.getColumnDefs()`, which carries the current layout, and set that.
+So re-sending the same definitions changes nothing the user did, while editing `pinned`, `hidden`
+or the order in your definitions still takes effect. Columns missing from the new definitions are
+removed; new ones appear where they are declared, and the surviving columns keep their places
+around them. The first definitions a grid receives apply as declared.
 
-Both bindings send new definitions whenever the value changes **by identity**. In React, a
-`columnDefs` array created during render is new on every render and resets order, pinning and
-visibility each time; see [React and Angular
-differences](../getting-started/framework-differences.mdx#changing-columndefs).
+To put the whole declared layout back, use the column panel's **Reset layout**, or restore a
+column state you saved with `api.getColumnState()` through `api.applyColumnState()`.
 
 ## Deprecated fields
 

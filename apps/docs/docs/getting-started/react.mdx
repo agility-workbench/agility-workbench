@@ -149,10 +149,9 @@ To apply a creation-only change, remount the grid by changing its `key`:
 ```
 
 Inline objects and arrow functions that are re-created on every render with
-the same contents do not count as changes. `columnDefs` is the exception: a new array is
-applied as new definitions, which resets the user's column order, pinning and
-visibility, so define it outside the component or memoize it (see
-[Changing `columnDefs`](./framework-differences.mdx#changing-columndefs)).
+the same contents do not count as changes. A new `columnDefs` array is applied as new
+definitions, which keep the user's column order, pinning and visibility unless they declare a
+change (see [Changing `columnDefs`](./framework-differences.mdx#changing-columndefs)).
 
 | | Props |
 | --- | --- |

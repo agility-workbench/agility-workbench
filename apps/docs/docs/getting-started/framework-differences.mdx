@@ -46,27 +46,13 @@ would also catch native DOM `error` events on the host element; in React it is `
 
 ## Changing `columnDefs`
 
-Both bindings send a new `columnDefs` to the grid when the value changes **by identity**, and
-the grid then reapplies order, pinning and visibility from the definitions (see
-[Changing the definitions](../api/column-definitions.mdx#changing-the-definitions)).
-
-In React that means an array created during render, such as `columnDefs={[…]}` written inline or
-built without `useMemo`, is a new value on every render: each re-render of the parent puts the
-columns back in their declared order and undoes the user's pinning and hiding. Define the array
-outside the component, or memoize it:
-
-```tsx
-const columns = useMemo<ReactColDef[]>(() => [
-  { key: "name", label: "Name" },
-  { key: "price", label: "Price" },
-], []);
-
-return <Grid rowData={rows} columnDefs={columns} />;
-```
-
-In Angular, bind `[columnDefs]` to a field or a signal you replace only when the columns really
-change. A template array literal is safe, because Angular reuses it until one of the values in it
-changes.
+Both bindings send a new `columnDefs` to the grid when the value changes by identity. In React an
+array created during render, such as `columnDefs={[…]}` written inline, is a new value on every
+render; in Angular a signal or field you reassign is. Either way the grid keeps the user's column
+order, pinning and visibility unless the new definitions declare a change to them (see
+[Changing the definitions](../api/column-definitions.mdx#changing-the-definitions)), so an
+inline array is safe. Memoizing it with `useMemo` still saves the grid the work of reconciling the
+definitions on each render.
 
 ## Live and creation-only
 

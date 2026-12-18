@@ -5,6 +5,18 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 
 ## Unreleased
 
+### Fixes
+
+- **New column definitions no longer undo the user's column layout.** Applying `columnDefs` again
+  put every column back in its declared order, pinning and visibility, so in React an inline
+  `columnDefs` array (new on every render) undid the user's column moves, pins and hides each time
+  the parent re-rendered. Definitions now keep the live layout unless they change it: `pinned` and
+  `hidden` apply when a column's declared value changed from the previous definitions, and the
+  declared order applies when the surviving columns are listed in a different order. New columns
+  appear where they are declared. The column panel's Reset layout still returns to the declared
+  layout. An application that re-sent its definitions to reset the layout should use
+  `api.applyColumnState()` with a saved state instead.
+
 ### Documentation
 
 - **Events reference.** A new API → Events page lists every grid event: when it fires, its
