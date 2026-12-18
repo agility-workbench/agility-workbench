@@ -28,7 +28,8 @@ const options = {
 } satisfies GridOptions;
 ```
 
-Change `trigger` to `"header"`, `"menu"`, `"footer"`, or `"toolbar"`. The
+`defaultOpen: true` opens the drawer when the grid is created (default `false`), and `width` sets
+its open width. Change `trigger` to `"header"`, `"menu"`, `"footer"`, or `"toolbar"`. The
 drawer provides search, show/hide, pinning, pointer/keyboard ordering, bulk
 visibility, nested groups, and reset. Opt a column out with
 `suppressColumnPanel: true`.
@@ -90,6 +91,10 @@ const options = {
 } satisfies GridOptions;
 ```
 
+`views` is the list and `activeViewId` the view the picker shows as current (`null` for none);
+the grid reports changes through `onChange` and `onActiveViewChange`, and you pass the new values
+back.
+
 The application owns persistence; the grid supplies picker and CRUD behavior. A
 view contains column layout, column-group expanders (which groups are open or
 closed), grouping, sorting, filters, the quick filter (its text, match mode,
@@ -120,3 +125,24 @@ runtime pins as they are. A present `rowPinning` replaces every runtime pin
 supplied as `pinnedTopRowData` / `pinnedBottomRowData` are configuration, not
 view state, and are never captured. On a server-side grid without a server
 aggregation source a saved `"all"` scope applies as `"page"`.
+
+A view state (`GridViewState`) holds:
+
+| Field | Holds |
+| --- | --- |
+| `version` | The format version, `1` |
+| `columns` | Column state, as `api.getColumnState()` returns it: order, widths, pinning, visibility |
+| `columnGroupState` | Each column group's expander, open or closed, by the group's `colId` |
+| `rowGroupColumns` | The grouping columns, by colId, in level order |
+| `sortModel` | The sort, as `{ colId, dir }` items in priority order |
+| `filterModel` | The column filters |
+| `quickFilterText` / `quickFilterSettings` | The quick filter's text, and its match mode, case setting and behavior |
+| `aggregateScope` / `aggregateModel` | The footer's aggregate scope, and the aggregate per column |
+| `rowPinning` | Rows pinned at runtime, by row id |
+| `groupExpansion` | The expanded groups, as `{ groupId }` entries |
+| `pagination` | The page and page size, when pagination is on |
+| `pivotMode` / `pivotColumns` / `pivotColumnOrder` | Pivot mode, its pivot columns, and a manual arrangement of the generated columns |
+| `prePivotState` / `pivotState` | The other pivot layer: while pivoted, the flat layout to return to; while not, the pivot to re-enter |
+
+Treat the object as opaque when storing it: save it as captured, and let `applyViewState`
+read it.

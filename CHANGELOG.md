@@ -27,6 +27,18 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 - **Changing column definitions.** Column definitions → Changing the definitions says what new
   definitions keep (user-set widths, sort, filters) and what they reapply (order, pinning,
   visibility).
+- **Component contracts.** A new API page lists what cell renderers, cell editors, header,
+  tooltip, ActionFrame and set-filter components receive and the methods the grid calls on them.
+- **Package exports.** A new API page lists every runtime export of the three packages, and
+  which are internal and outside semver.
+- **Every theme parameter and icon.** Theming lists all 60 theme parameters with the CSS
+  variables each sets, the grid's icon names by where they appear, and how to add icons of your
+  own for menu items.
+- **Row nodes, filter params, view state, menus and export.** New reference tables cover
+  `IRowNode`, every `filterParams` field, `GridViewState`, what menu getters and adapters receive,
+  `getSelection()`, the parameters shared by the export methods, and `processCellForExcel`.
+- **Fixed:** the column-menu example used `getColumnMenuItems` as a grid option, which only the
+  React and Angular bindings accept; it now uses `defaultColDef.columnMenu`.
 - **Limitations.** The limitations page lists the gaps it was missing, among them row spanning,
   auto-height and print layouts, overlay components, popup and full-row editors, customizing Tab,
   external filters, several ranges at once and server-side edit write-back. It no longer says

@@ -439,7 +439,9 @@ getRowPresentation: ({ rowId }) => {
 older `getRowClass`/`getRowStyle` hooks. `cellClass` is combined with each
 column's `cellClass`; `cellStyle` is the default object and the column wins only
 conflicting properties. The resolved presentation is also available to cell
-renderers, cell-style callbacks, and tooltip components as `rowPresentation`.
+renderers, cell-style callbacks, and tooltip components as `rowPresentation`, which is where
+`metadata` is for: the grid never reads it, so it carries whatever those need. A row tooltip's
+`componentParams` are merged into its tooltip component's params.
 
 `editable: false` prevents user editing throughout the row. It is a veto: the
 row cannot make a column editable unless that column is already `editable`, and

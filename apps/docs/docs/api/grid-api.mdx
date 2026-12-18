@@ -57,7 +57,9 @@ api.registerBodyMenuAdapter(null);     // remove; back to the built-in body menu
 Both are the deferred form of `createGrid`'s `menuAdapter` / `bodyMenuAdapter`
 options, for a host that does not know its adapter when the grid is created.
 Registration needs no rebuild, and a menu that is already open keeps the items
-and `cleanup` it was given. Reach for an adapter only when menu items are
+and `cleanup` it was given. An adapter is an object with `resolveMenuItems(ctx, defaults)`, which
+returns `{ items, cleanup }`: the items to show, and a function the grid calls when the menu
+closes. Reach for an adapter only when menu items are
 rendered by a framework and must be unmounted again — application-owned items
 belong in `ColDef.columnMenu`, `multiColumnMenu`, or `bodyContextMenu`, all of
 which run before the adapter.
@@ -149,7 +151,7 @@ server, release ownership with `updateGridOptions({ columnDefs: undefined })`.
 | `setPivotMode(on)` / `getPivotMode()` | Toggle pivot mode (either row model; exclusive with tree data; off restores the pre-pivot state exactly, on reinstates the last pivot) |
 | `isPivotUnconfigured()` | Pivot mode is on with no row group, pivot column or value — the blank canvas (no columns, no rows) |
 | `setPivotColumns(colIds)` / `getPivotColumns()` | Replace/read the pivot columns (level order; stored even while mode is off) |
-| `getPivotResultColumns()` | Descriptors of the generated pivot value columns, in header order |
+| `getPivotResultColumns()` | Descriptors of the generated pivot value columns, in header order: `{ colId, label, groupPath, valueColId, aggregateType }`, where `groupPath` is the labels of the generated groups above the column, outermost first, and `valueColId` / `aggregateType` the measure it shows |
 | `setPivotColumnOrder(order)` / `getPivotColumnOrder()` | Replace/read the manual arrangement of the generated pivot columns (leaf order by generated colId; null = canonical). Role edits reset it |
 | `captureViewState()` | Capture columns, column-group expanders, groups, sort, filters, search (text and match settings), aggregate scope, runtime row pins, expansion, page, and the inactive pivot state layer |
 | `applyViewState(state, options?)` | Restore a captured view |
@@ -244,6 +246,30 @@ api.flashCells({ rowIds: pushedRowIds, flashDuration: 300 });
 `--pte-cell-flash-fade-duration`); durations default to the `cellFlashDuration`
 and `cellFadeDuration` options.
 
+## Row nodes
+
+`getRowNode`, `forEachNode*`, `getGroupNodes`, events and callbacks hand out row nodes
+(`IRowNode`). A node is the grid's view of one row; your object is its `data`. Treat nodes as
+read-only and change rows through the API.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The row's id (from `getRowId` / `rowIdKey`, or the grid's own for a group) |
+| `data` | Your row object. On a client-side group row, a placeholder |
+| `type` / `isGroup` | `"leaf"` or `"group"`; `isGroup` is `true` for groups, tree parents shown as groups, pivot rows and footers |
+| `level` | Depth in the grouping or tree, 0 at the top |
+| `viewIndex` | Its index among the displayed rows |
+| `selected` | Whether the row is selected |
+| `isExpanded` | Whether a group or tree parent is open |
+| `expandable` | Set when the shape alone cannot say: `false` never opens (pivot's deepest level), `true` opens before its children have loaded (a server-side group) |
+| `children` / `childCount` | A group's child nodes (client-side), and the number of leaf rows under it (server-side, what `getGroupChildCount` reads) |
+| `groupKey` / `groupValue` | A group's key and the value it groups on |
+| `parentId` | The id of the group the row sits in, while grouped |
+| `aggregateValues` | A group's aggregates, by column key |
+| `isTreeData` / `treeKey` | Whether the node is part of a tree-data hierarchy, and its label in the tree column |
+| `rowPinned` | `"top"` or `"bottom"` on a row shown in a pinned band |
+| `footer` / `grandTotal` / `groupNode` | On the rows `groupTotalRow` and `grandTotalRow` add: `footer` is `true`, `grandTotal` marks the grand-total row, and `groupNode` is the group a footer totals |
+
 ## Selection and navigation
 
 `setFocusedCell`, `selectRange`, `extendRangeTo`, `selectRow`, `selectColumn`,
@@ -258,6 +284,15 @@ selection programmatically by stable row id (`"set"` | `"add"` | `"remove"`).
 whole filtered set by default (`selectAllScope` option), and
 `getKeyboardNavigationMode()` reports the live tree-data navigation mode
 (non-tree grids always report `"grid"`).
+
+`getSelection()` returns the snapshot `selectionChanged` carries: `kind`, `anchor` and `active`
+cells, `selectedRowIds`, the selected columns as `selectedColIds` (public colIds) and
+`selectedColumnIds` (internal instance ids), `rangeCells` (the range as a list of `{ rowId, colId }`
+cells), and `range`. A `range` is a rectangle in indexes: `rowStart` / `rowEnd` are displayed row
+indexes in the body (`rowEnd` below `rowStart` when the range has no body rows), `colStart` /
+`colEnd` column indexes, `pinnedTop` / `pinnedBottom` the `{ start, end }` parts in the pinned
+bands, and `pageStartIdx` the page it was made on. Prefer `rangeCells` and the ids when you need
+to know which rows and columns, since indexes change when rows move.
 
 | Method | Purpose |
 | --- | --- |
@@ -280,6 +315,11 @@ const off = api.registerShortcut({
   run: () => approveRows(api.getSelection()),
 });
 ```
+
+A shortcut takes `id` (unique among your shortcuts), `chord`, `run(e)` (return `false` to decline,
+so the key goes on as if unmatched), and optionally `label` (shown by shortcut references), `when(e)`
+(skip the shortcut while it returns `false`), `override` (see below) and `preventDefault` (whether a
+handled key's default action is prevented; default `true`).
 
 Application shortcuts resolve after every built-in (`override: true` registers
 ahead of the non-blocking built-in scopes instead), and reserved chords are

@@ -38,6 +38,10 @@ const columnDefs: ColDef[] = [
 ];
 ```
 
+The select editor's `values` is a list of options, `"fromRows"` (the column's distinct values),
+or a loader that receives `{ col, row, success, error, signal }`: call `success(options)` or
+`error(err)`, and stop when `signal` aborts, which happens when the editor closes.
+
 Without a `valueParser`, text is parsed by the column's `type` — and this
 applies to every path that carries text, not just the editors: paste, the fill
 handle, Delete/Backspace, and a string given to `setCellValue`.
@@ -552,6 +556,19 @@ fillOperation: ({ colId, values, index, lineMode }) => {
   return { value: date };
 },
 ```
+
+The callback receives:
+
+| Field | Meaning |
+| --- | --- |
+| `values` | The line's source values in pattern order: the column's selected cells when filling down or up, the row's when filling across |
+| `index` | The target's place in the pattern: `0` to `values.length - 1` are the source cells, so the first cell past them is `values.length`; filling up or left counts down from `-1` |
+| `lineMode` | `"copy"` or `"series"`: whether the grid would repeat the values or step them for this line |
+| `defaultValue` | What the grid would write on its own |
+| `oldValue` | The target cell's current value |
+| `direction` | Which way the fill runs: `"down"`, `"up"`, `"right"` or `"left"` |
+| `rowId`, `colId`, `colInstanceId`, `node` | The target cell |
+| `trigger` | `"drag"`, `"doubleClick"` or `"command"` (the shortcuts and menu items) |
 
 A returned value does not run the column's parser — the callback already knows
 the target column — but still passes `onBeforeCellCommit` and the no-op check;
