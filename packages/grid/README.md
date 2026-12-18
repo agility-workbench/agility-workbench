@@ -935,6 +935,39 @@ index, and the grid's own value; return `{ value }`, `{ skipCell: true }`, or no
 grid's. The handle shows
 only while the selection covers an editable column, and not on a selection reaching a pinned band.
 
+## Row dragging
+
+`ColDef.rowDrag: true` (or a function of `{ node, data, colDef, colId }`, per row) paints a grip at
+the start of that column's cells. Press it and move: a ghost follows the pointer, a line between rows
+shows where the rows will land, the body scrolls while the row is held near its top or bottom edge,
+and Escape cancels. A finger or pen drags from the grip too; a swipe elsewhere still scrolls.
+`Alt+Arrow↑` / `Alt+Arrow↓` move the focused row one place from the keyboard and announce the new
+position.
+
+By default a drop only reports: `rowDragEnd` carries the dragged `rowIds` and the `target`
+(`overRowId`, `position: "before" | "after"`), and the application moves the rows. With
+`rowDragManaged: true` the grid moves them itself through `api.moveRows`:
+
+- rows a filter hides never move, and the block lands directly next to the target in the stored
+  order, so hidden rows reappear around it when the filter clears;
+- an active sort is cleared while the order on screen is kept (the stored order is rewritten into
+  the sorted order first, then the rows move);
+- the move is one undo step, which also brings back a sort it cleared.
+
+```ts
+columnDefs: [{ key: "task", label: "Task", rowDrag: true }, /* … */],
+rowDragManaged: true,                        // the grid moves the rows (flat client-side data)
+rowDragMultiRow: true,                       // dragging a selected row drags every selected row
+isRowDraggable: (node) => !node.data.locked, // per-row gate: no grip, no drag, no keyboard move
+onRowDragEnd: ({ rowIds, target, movedRowIds, sortCleared }) => { /* … */ },
+```
+
+Managed moves need flat client-side data: grouped, pivoted, tree data and the server-side row model
+refuse the drop (unmanaged drags still report). An application that passes `rowData` should take the
+new order from `rowDragEnd`, or from `rowDataUpdated` with `reason: "rowMove"` — a later `rowData` in
+the old order puts the rows back. `rowDragStart`, `rowDragMove` (on target changes) and
+`rowDragCancel` complete the events.
+
 ## Keyboard bindings
 
 Bindings live in a table rather than in nested `if`s, resolved by *scope*: an open cell editor and a
@@ -976,7 +1009,9 @@ The body cursor keeps the spreadsheet conventions: arrows move, `Ctrl/Cmd+Arrow`
 `PageDown` move a viewport, `F2`/`Enter` edit, `Shift+F2` opens the cell's action frame, printable
 characters start an edit, `Ctrl/Cmd+D` / `Ctrl/Cmd+R` fill the selection down / right (see
 [Fill handle](#fill-handle)), and `Ctrl/Cmd`+`A`/`C`/`X`/`V`/`Z`/`Y` do what they do everywhere.
-`Alt+Arrow` is deliberately *not* claimed, so the browser keeps its back/forward gesture.
+`Alt+Arrow↑` / `Alt+Arrow↓` move the focused row when a column has `rowDrag` (see
+[Row dragging](#row-dragging)); otherwise, and always for `Alt+Arrow←` / `Alt+Arrow→`, `Alt+Arrow`
+is not claimed, so the browser keeps its back/forward gesture.
 
 Whole-grid chords are last in that resolution order: `Ctrl/Cmd+F` opens the [quick
 filter](#quick-filter), where `Enter` / `Shift+Enter` step find matches and `Escape` dismisses the
