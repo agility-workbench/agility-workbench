@@ -6,7 +6,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "Getting started",
-      items: ["getting-started/installation", "getting-started/react", "getting-started/angular", "getting-started/core"],
+      items: ["getting-started/installation", "getting-started/react", "getting-started/angular", "getting-started/core", "getting-started/framework-differences"],
     },
     {
       type: "category",

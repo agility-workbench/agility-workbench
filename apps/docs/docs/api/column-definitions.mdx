@@ -226,6 +226,27 @@ state; child leaves use `columnGroupShow` to appear only while open or closed.
 Give a group an explicit `colId`: `api.setColumnGroupState` addresses groups by
 it, and saved views restore their open/closed state by it.
 
+## Changing the definitions
+
+New definitions (`api.setColumnDefs`, `updateGridOptions({ columnDefs })`, or a changed React
+prop or Angular input) are matched to the current columns by `colId`. For a column that stays:
+
+| Kept | Reapplied from the definitions |
+| --- | --- |
+| A width the user set (resize, double-click fit) or the grid measured; a new declared `width` applies only to a column the user has not resized | Column order: new definitions put the columns in their declared order |
+| The sort | `pinned` |
+| The filter | `hidden` |
+
+Columns missing from the new definitions are removed, and new ones appear where they are
+declared. To keep the user's whole layout across a change of definitions, save
+`api.getColumnState()` before and restore it with `api.applyColumnState()` after, or edit the
+result of `api.getColumnDefs()`, which carries the current layout, and set that.
+
+Both bindings send new definitions whenever the value changes **by identity**. In React, a
+`columnDefs` array created during render is new on every render and resets order, pinning and
+visibility each time; see [React and Angular
+differences](../getting-started/framework-differences.mdx#changing-columndefs).
+
 ## Deprecated fields
 
 These are still accepted so existing definitions type-check, and have no effect:

@@ -4,6 +4,8 @@
 // undocumented:
 //
 //   - every `GridOptions` key is named in grid-options.mdx
+//   - grid-options.mdx's "Updatable" / "Creation-only" lists match UPDATABLE_OPTION_KEYS and the
+//     derived creation-only set exactly
 //   - every `ColDef` key is named in column-definitions.mdx
 //   - every `IGridAPI` member is named in grid-api.mdx
 //   - every `GridEventMap` event has a `### \`name\`` heading in events.mdx (one heading may cover
@@ -58,6 +60,67 @@ for (const [typeName, file] of [
   const text = readPage(file);
   const missing = propertyNames(exportedType(typeName)).filter((key) => !names(text, key));
   for (const key of missing) problems.push(`${file}: ${typeName}.${key} is not documented`);
+}
+
+// "Changing options after creation" in grid-options.mdx: its Updatable and Creation-only lists
+// must match UPDATABLE_OPTION_KEYS / CREATION_ONLY_OPTION_KEYS exactly. The lists are read from
+// the array literals in gridOptions.ts (spreads followed); creation-only is every GridOptions key
+// in neither UPDATABLE_OPTION_KEYS nor MODEL_STATE_OPTION_KEYS, as the source derives it. `on*`
+// callbacks are covered by the page's "Every `on*` callback" sentence instead of by name.
+{
+  const optionsFile = program.getSourceFile(path.join(repoRoot, "packages/grid/src/interfaces/gridOptions.ts"));
+  const arrays = new Map();
+  optionsFile.forEachChild(function visit(node) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      let init = node.initializer;
+      while (ts.isAsExpression(init) || ts.isSatisfiesExpression(init) || ts.isParenthesizedExpression(init)) {
+        init = init.expression;
+      }
+      if (ts.isArrayLiteralExpression(init)) arrays.set(node.name.text, init);
+    }
+    node.forEachChild(visit);
+  });
+  const keysOf = (name) => {
+    const literal = arrays.get(name);
+    if (!literal) throw new Error(`gridOptions.ts has no array literal named ${name}`);
+    return literal.elements.flatMap((el) => {
+      if (ts.isStringLiteral(el)) return [el.text];
+      if (ts.isSpreadElement(el) && ts.isIdentifier(el.expression)) return keysOf(el.expression.text);
+      throw new Error(`${name}: cannot read element ${el.getText()}`);
+    });
+  };
+  const allKeys = propertyNames(exportedType("GridOptions"));
+  const updatable = new Set(keysOf("UPDATABLE_OPTION_KEYS").filter((k) => allKeys.includes(k)));
+  const modelState = new Set(keysOf("MODEL_STATE_OPTION_KEYS"));
+  const creationOnly = new Set(allKeys.filter((k) => !updatable.has(k) && !modelState.has(k)));
+
+  const text = readPage("grid-options.mdx");
+  const sectionText = (heading) => {
+    const start = text.indexOf(`\n${heading}\n`);
+    if (start < 0) return null;
+    const rest = text.slice(start + heading.length + 2);
+    const end = rest.search(/\n#{2,3} /);
+    return end < 0 ? rest : rest.slice(0, end);
+  };
+  const listed = (body) => new Set([...body.matchAll(/`([A-Za-z]+)`/g)].map((m) => m[1]).filter((k) => allKeys.includes(k)));
+  const compare = (heading, expected, exempt = () => false) => {
+    const body = sectionText(heading);
+    if (body == null) {
+      problems.push(`grid-options.mdx: no "${heading}" section`);
+      return;
+    }
+    const got = listed(body);
+    for (const k of expected) {
+      if (!got.has(k) && !exempt(k)) problems.push(`grid-options.mdx: "${heading}" does not list ${k}`);
+    }
+    for (const k of got) {
+      if (!expected.has(k)) problems.push(`grid-options.mdx: "${heading}" lists ${k}, which is not ${heading === "### Updatable" ? "updatable" : "creation-only"}`);
+    }
+  };
+  compare("### Updatable", new Set([...updatable, ...modelState]));
+  const creationBody = sectionText("### Creation-only") ?? "";
+  const callbacksCovered = creationBody.includes("Every `on*` callback");
+  compare("### Creation-only", creationOnly, (k) => callbacksCovered && /^on[A-Z]/.test(k));
 }
 
 // Events: one section per event, holding every payload field.

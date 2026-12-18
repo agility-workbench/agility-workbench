@@ -1,0 +1,79 @@
+---
+title: React and Angular differences
+sidebar_position: 5
+description: Where the React and Angular bindings of the Agility Workbench grid deliberately behave differently.
+---
+
+# React and Angular differences
+
+The React `<Grid>` and the Angular `<awb-grid>` drive the same core through the same API, and
+most options, events and column fields carry over unchanged. This page lists the places where
+they differ on purpose, so code moved from one to the other keeps working.
+
+## Components in grid slots
+
+Both bindings accept their own framework's components wherever a column takes a component: cell
+renderers, editors, tooltips, header components and ActionFrames.
+
+| | React | Angular |
+| --- | --- | --- |
+| Where the component is mounted | In a React root of its own, one per cell, tooltip or frame | Created with `createComponent` and attached to the application for change detection |
+| What it can reach | Nothing from the tree around `<Grid>`: context providers above the grid (theme, router, store, i18n) do not reach it | The application's environment injector: root and route providers are injectable. Providers declared on the component that hosts `<awb-grid>` (its `providers` or `viewProviders`) are not |
+| Refresh | The grid re-renders the component with the new props; its state is kept | A component that implements `refresh(params)` gets the new params; returning `false` asks the grid to destroy it and create a new one |
+
+To give a React slot component something from context, read it where you define the columns and
+pass it in through `cellRendererParams` (or the matching params field), or close over it:
+
+```tsx
+function Columns() {
+  const currency = useContext(CurrencyContext);
+  return useMemo<ReactColDef[]>(() => [
+    { key: "price", label: "Price", cellRenderer: PriceCell, cellRendererParams: { currency } },
+  ], [currency]);
+}
+```
+
+## Props and inputs that exist in one binding only
+
+| React only | Purpose | In Angular |
+| --- | --- | --- |
+| `className`, `style` | Class and inline style of the host `<div>` the grid fills | Put `class` and `style` on `<awb-grid>` like on any element |
+| `data` | Alias for `rowData`; `rowData` wins when both are given | Use `[rowData]` |
+| `apiRef` | A ref that receives the grid API (and `null` on unmount) | `(gridReady)`, or a template reference: `#grid="awbGrid"` then `grid.api` |
+
+The core's `error` event is the `(gridError)` output in Angular, because an `(error)` binding
+would also catch native DOM `error` events on the host element; in React it is `onError`.
+
+## Changing `columnDefs`
+
+Both bindings send a new `columnDefs` to the grid when the value changes **by identity**, and
+the grid then reapplies order, pinning and visibility from the definitions (see
+[Changing the definitions](../api/column-definitions.mdx#changing-the-definitions)).
+
+In React that means an array created during render, such as `columnDefs={[…]}` written inline or
+built without `useMemo`, is a new value on every render: each re-render of the parent puts the
+columns back in their declared order and undoes the user's pinning and hiding. Define the array
+outside the component, or memoize it:
+
+```tsx
+const columns = useMemo<ReactColDef[]>(() => [
+  { key: "name", label: "Name" },
+  { key: "price", label: "Price" },
+], []);
+
+return <Grid rowData={rows} columnDefs={columns} />;
+```
+
+In Angular, bind `[columnDefs]` to a field or a signal you replace only when the columns really
+change. A template array literal is safe, because Angular reuses it until one of the values in it
+changes.
+
+## Live and creation-only
+
+The split between options that can change on a mounted grid and options read once at creation
+is the core's, and both bindings follow it: see
+[Changing options after creation](../api/grid-options.mdx#changing-options-after-creation), and
+the binding-specific tables in the [React](./react.mdx#live-and-creation-only-props) and
+[Angular](./angular.mdx#live-and-creation-only-inputs) quick starts. Event callbacks and the
+other function options are bridged by both: passing a new function takes effect without
+recreating the grid.

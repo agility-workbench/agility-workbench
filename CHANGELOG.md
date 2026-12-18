@@ -18,6 +18,19 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   definitions page gains the tooltip, ActionFrame and menu fields and `cellRendererParams` /
   `cellEditorParams`. The Grid API page gains `getSetFilterTree`, `checkSetFilterPath` /
   `uncheckSetFilterPath`, `dispatch` and `getCore`, the last marked internal.
+- **Which options can change after creation.** Grid options → Changing options after creation
+  lists every option as updatable or creation-only, checked against the grid's own lists.
+- **React and Angular differences.** A new Getting started page covers where the two bindings
+  differ on purpose: what slot components can reach (React context does not reach them; Angular
+  root and route providers do), how they refresh, the props and inputs only one binding has, and
+  how to pass `columnDefs` so a re-render does not reset the user's column layout.
+- **Changing column definitions.** Column definitions → Changing the definitions says what new
+  definitions keep (user-set widths, sort, filters) and what they reapply (order, pinning,
+  visibility).
+- **Limitations.** The limitations page lists the gaps it was missing, among them row spanning,
+  auto-height and print layouts, overlay components, popup and full-row editors, customizing Tab,
+  external filters, several ranges at once and server-side edit write-back. It no longer says
+  every row has one fixed height or that the quick filter needs the client-side model.
 
 ### Deprecations
 

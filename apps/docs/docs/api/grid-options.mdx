@@ -9,6 +9,31 @@ description: Curated reference for the most important Agility Workbench grid opt
 These are the primary options shared by the core, React props, and Angular
 inputs. Optional fields use documented defaults when omitted.
 
+## Changing options after creation
+
+Some options can change on a mounted grid and some are read once, when the grid is created.
+On a mounted grid, an updatable option changes through `api.updateGridOptions`, a changed React prop,
+or a changed Angular input, in place: scroll position, selection, focus and edit history are kept.
+A creation-only option cannot change: `updateGridOptions` rejects it with a warning, and the React
+and Angular bindings warn when its prop or input changes. To change one, create the grid again.
+
+### Updatable
+
+`ariaLabel`, `ariaLabelledBy`, `asyncTransactionWaitMs`, `bodyContextMenu`, `cellSelection`, `columnDefs`, `columnHover`, `columnPanel`, `columnSelection`, `commitOnBlur`, `editTrigger`, `fillHandle`, `floatingFilter`, `getRowClass`, `getRowHeight`, `getRowPresentation`, `getRowStyle`, `grandTotalRow`, `groupChildCount`, `groupDisplayType`, `groupRowsSelectable`, `groupRowsSticky`, `groupSelectsChildren`, `groupSortMode`, `groupTotalRow`, `groupTotalRowLabel`, `headerHeight`, `headerKeyboardNavigation`, `highlightActiveCell`, `icons`, `isRowDraggable`, `isRowPinned`, `isRowSelectable`, `leafHeaderHeight`, `loadingMessage`, `moveAfterEdit`, `noRowsMessage`, `pageSize`, `pageSizes`, `pagination`, `paginationAutoPageSize`, `paginationControls`, `parentHeaderHeight`, `pinnedBottomRowData`, `pinnedRowsEditable`, `pinnedTopRowData`, `pivotColumnMoveMode`, `quickFilter`, `rangeSelection`, `readOnlyEdit`, `rowDragManaged`, `rowDragMultiRow`, `rowHover`, `rowInsertionMenu`, `rowPinningMenu`, `rowSelection`, `savedViews`, `serverSideAggregationSource`, `serverSideDataSource`, `sheets`, `showColumnButtonsOnHover`, `suppressKeyboardEdit`, `suppressTypeToEdit`, `theme`, `toolbar`, `tooltip`, `zebraRows`.
+
+`pivotMode` and `pivotColumns` are grid state rather than settings: change them with
+`api.setPivotMode` and `api.setPivotColumns`. The React props and Angular inputs of the same
+names are live.
+
+### Creation-only
+
+`aggFuncs`, `allowExportAsCSV`, `allowExportAsExcel`, `autosizeColumnsOnDataChange`, `cellFadeDuration`, `cellFlashDuration`, `clearSelectionOnBodyClick`, `clipboard`, `columnVirtualization`, `defaultColDef`, `enableRtl`, `fillOperation`, `filterDebounceMs`, `fullWidthCellRenderer`, `getGroupChildCount`, `getLocaleText`, `getRowId`, `groupColumnDef`, `groupDefaultExpanded`, `initialSort`, `isFullWidthRow`, `localeText`, `maxColumnWidth`, `maxPivotColumns`, `minResizeWidth`, `multiColumnMenu`, `overscanColumnCount`, `overscanRowCount`, `paginationUnknownTotalTooltip`, `pivotEmptyMessage`, `pivotNoValuesMessage`, `pivotResultColumnDef`, `reevaluateOnEdit`, `resetPageOn`, `rowDataMode`, `rowHeight`, `rowIdKey`, `rowModelType`, `rowNumbers`, `selectAllRowsOnHeaderClick`, `selectAllScope`, `selectionPersistence`, `serverSideBlockSize`, `serverSideMaxBlocks`, `showSortPriority`, `styleNonce`, `suppressStyleInjection`, `treeData`, `undoLimit`.
+
+Every `on*` callback is read at creation too, as are `onBeforeCellCommit`, `fillOperation` and
+`multiColumnMenu`. The React and Angular bindings bridge these, so passing a new function there
+takes effect without recreating the grid. In the core, subscribe with `api.on` to listen after
+creation.
+
 ## Data and identity
 
 | Option | Type | Purpose |

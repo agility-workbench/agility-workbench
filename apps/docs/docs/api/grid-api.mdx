@@ -42,7 +42,8 @@ Options that seed structure are fixed at creation and are rejected with a
 warning: `rowHeight` (virtualization geometry),
 `rowNumbers` and `rowModelType` (which columns and row model exist), and
 `getRowId` / `rowIdKey` (row identity). Changing one of those means creating a
-new grid.
+new grid. Every option is listed as updatable or creation-only under
+[Changing options after creation](./grid-options.mdx#changing-options-after-creation).
 
 The menu adapters are not options — they are assembly ingredients, like
 `columnDefs`, so they have their own registration methods rather than a key in

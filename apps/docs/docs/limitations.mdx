@@ -27,6 +27,32 @@ evaluated before adoption.
 - ARIA exposure of the column-group header hierarchy (parent header cells are
   presentational; leaf headers are full `columnheader`s)
 - An in-grid contextual keyboard-shortcut reference
+- Row spanning: cells span columns (`colSpan`) but not rows
+- A grid that grows with its rows instead of scrolling, and a print layout: the grid
+  always needs a height from its container
+- Custom loading and no-rows overlay components: the overlays show text
+  (`loadingMessage`, `noRowsMessage`)
+- Placeholder rows while a server-side block loads: its rows stay blank until the block
+  arrives
+- Popup editors and full-row editing: an editor takes the place of the cell's content, so
+  a tall editor is cut off at the row height, and one cell is edited at a time. The select
+  editor is the browser's own `<select>`, without search
+- Customizing Tab: in the body Tab moves focus out of the grid, and in an editor it commits
+  and moves one cell, without wrapping to the next row
+- An external filter (an application predicate run beside the column filters), and
+  filtering on group rows or their aggregates: filters and the quick filter test data rows
+- Ordering groups by an aggregate column outside pivot mode: sorting an aggregated column
+  orders the rows within each group, not the groups
+- Several cell ranges at once (Ctrl+click): the selection is one rectangle, and cell,
+  row and column selection replace one another
+- Custom toolbar items and a status bar (row count, selected count, sum of the selected
+  range)
+- Excel export: the workbook has one sheet, hidden columns cannot be exported, and styling
+  covers number formats, bold and alignment only
+- Support for the `forced-colors` and `prefers-reduced-motion` media features
+- Pages that keep groups whole: pagination slices the displayed rows, so group rows count
+  toward the page size and a group's rows can continue on the next page (see
+  [Pagination](./examples/pagination.mdx))
 
 The grid's assistive-technology support — the ARIA grid model, focus and
 announcement behavior, and its current boundaries — is described on the
@@ -34,8 +60,9 @@ dedicated [accessibility](./accessibility.mdx) page.
 
 ## Client-side-only behavior
 
-Quick filter, full-width rows, custom filter matchers, and row transactions
-require the client-side model. Server-side grouping, [server-side tree
+Full-width rows, custom filter matchers, and row transactions require the
+client-side model. The quick filter works with both; on the server-side model it is
+sent to the data source in the request, which does the searching. Server-side grouping, [server-side tree
 data](./examples/tree-data.mdx#server-side-tree-data), and sticky ancestors are
 supported, but server-side group sorting is local to each listing. Tree data's
 `path`, `parent`, and `children` relationship modes are client-side; the
@@ -70,10 +97,15 @@ cells of a server-side export — group subtotals and the footer — are the num
 the grid displays, written as values rather than formulas, since a formula over
 the exported rows could not reproduce them.
 
+An edit changes the row the grid holds; the grid does not send it to the server.
+Save it from `onCellValueChanged`. A refetch replaces the row with what the
+server returns.
+
 ## Layout
 
-All rows currently have one fixed height. Cell spans stop at pinned-section
-boundaries.
+Rows take `rowHeight`, or per row `getRowHeight`, or grow to fit an `autoHeight`
+column (see the first list above for what is not measured). Full-width rows keep
+the row height. Cell spans stop at pinned-section boundaries.
 
 [Column virtualization](./examples/large-data.mdx#column-virtualization) covers
 the body's centre section only. The header renders a cell for every column (its
