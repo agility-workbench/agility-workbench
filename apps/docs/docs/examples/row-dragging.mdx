@@ -97,7 +97,7 @@ A finger or pen on the grip drags the row from the first pixel (the grip has
 | `rowDragStart` | The pointer moved past a few pixels with the grip held | `rowIds`, `rowId` (the row whose grip was pressed) |
 | `rowDragMove` | The drop target changed (not every pointer move) | `rowIds`, `target` (or `null`), `allowed` |
 | `rowDragEnd` | Rows were dropped, or moved with the keyboard | `rowIds`, `target`, `source`, `managed`, `movedRowIds`, `sortCleared`, `sortActive` |
-| `rowDragCancel` | The drag ended without a drop | `rowIds`, `reason`: `"escape"`, `"noTarget"` (released over nothing droppable) or `"interrupted"` |
+| `rowDragCancel` | The drag ended without a drop | `rowIds`, `reason`: `"escape"`, `"noTarget"` (released over nothing droppable) or `"interrupted"` (the browser took the pointer, or the grid was destroyed) |
 
 ## Styling
 

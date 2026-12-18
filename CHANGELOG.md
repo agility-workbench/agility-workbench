@@ -3,6 +3,18 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## 1.19.1 — 2026-12-18
+
+### Fixes
+
+- **Row drags in React are no longer cancelled as soon as they start.** Any change to
+  `rowDragManaged`, `rowDragMultiRow` or `isRowDraggable` cancelled a drag in flight
+  (`rowDragCancel` with `reason: "interrupted"`), and the React binding re-sends those options on
+  every render. An inline `isRowDraggable` arrow, or an `onRowDragStart` handler that sets state,
+  therefore ended every pointer drag the moment it began. A drag now continues across option
+  changes: the dragged rows are fixed when it starts, and the drop follows `rowDragManaged` as it
+  is at release.
+
 ## 1.19.0 — 2026-12-18
 
 ### Features

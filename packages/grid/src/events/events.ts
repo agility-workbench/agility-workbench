@@ -561,8 +561,8 @@ export type GridEventRowDragCancelParams = {
   rowIds: GridId[];
   /**
    * `"escape"` the user pressed Escape; `"noTarget"` released over nothing droppable or where the
-   * drop was refused; `"interrupted"` the browser took the pointer, an option change disabled
-   * dragging, or the grid was destroyed.
+   * drop was refused; `"interrupted"` the browser took the pointer (`pointercancel`, a second
+   * finger) or the grid was destroyed. Changing the row-drag options mid-drag does not end it.
    */
   reason: "escape" | "noTarget" | "interrupted";
 };
