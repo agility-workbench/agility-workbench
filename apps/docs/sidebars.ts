@@ -55,7 +55,7 @@ const sidebars: SidebarsConfig = {
     {
       type: "category",
       label: "API reference",
-      items: ["api/grid-options", "api/grid-api", "api/column-definitions"],
+      items: ["api/grid-options", "api/grid-api", "api/events", "api/column-definitions"],
     },
     "accessibility",
     "limitations",

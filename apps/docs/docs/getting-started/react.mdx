@@ -186,13 +186,13 @@ inputs the same way.
 `onColumnsChanged` reports every column change with `source: "user"` for gestures made
 through the grid's UI and `"api"` for API calls, restores and `columnDefs` updates — persist
 on `"user"` and restoring a saved layout never echoes back into storage (see
-[Telling user changes from your own](../api/grid-options.mdx#telling-user-changes-from-your-own)).
+[Telling user changes from your own](../api/events.mdx#telling-user-changes-from-your-own)).
 `onError` is an extra notification for failed row-model requests; the grid handles the failure
 as it would without it.
 
 Every core event has a prop — `onRowGroupOpened`, `onFirstDataRendered`, `onRowDataUpdated`,
 `onBodyScroll`, `onFocusChanged` and the rest of the
-[callbacks table](../api/grid-options.mdx#event-callbacks) — and each is bridged the same way:
+[events reference](../api/events.mdx) — and each is bridged the same way:
 passing a new function on a re-render is live, without recreating the grid.
 `api.on(eventName, handler)` still works for any event.
 

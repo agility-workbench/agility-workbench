@@ -16,6 +16,8 @@ output or template reference, and `createGrid()` in a core integration.
 | `getGridOption(key)` | Read one option: the value last supplied (to `updateGridOptions` or a wrapper prop, else at creation), as given; `undefined` for an option never set — no defaults are filled in. `pivotMode` and `pivotColumns` read the live pivot state |
 | `registerMenuAdapter(adapter)` | Install (or remove, with `null`) the column-menu adapter on a mounted grid |
 | `registerBodyMenuAdapter(adapter)` | The same for the body context menu |
+| `dispatch(action)` | The low-level door the typed methods go through. Every action an application needs has a typed method (`setColumnWidth`, `moveColumns`, `setGroupExpanded`, `applyTransaction`, …); prefer those. The remaining actions are the renderer's own |
+| `getCore()` | The underlying grid core. Internal: not part of the supported API, and it changes between versions without notice — if you need something only the core offers, ask for an API method |
 
 Only the properties present in `options` change; a property present with the
 value `undefined` resets to the grid's default, which is how a callback such as
@@ -133,6 +135,8 @@ server, release ownership with `updateGridOptions({ columnDefs: undefined })`.
 | `getSetFilterState(colId)` | Intent-level `{ mode, checked, unchecked }`, or null when unfiltered |
 | `checkSetFilterValue(colId, value)` / `uncheckSetFilterValue(colId, value)` | Toggle one value by intent |
 | `setSetFilterValues(colId, values, { mode }?)` | Replace the set filter; `mode` pins include/exclude semantics |
+| `getSetFilterTree(colId)` | Tree layout (`filter: "tree"`): the value tree as the menu shows it — groups with `children`, leaves with their `value`, each with label, count (with `showValueCounts`) and checked state (`"mixed"` for a partly checked group); `null` for a column without the tree layout. Blanks are a root leaf with `value: null` |
+| `checkSetFilterPath(colId, path)` / `uncheckSetFilterPath(colId, path)` | Tree layout: check or uncheck every leaf under the group a path names, or the leaf it names. Segments are compared as the tree built them — the built-in date tree uses numbers, `[2024, 1]` for January 2024; an unknown path warns |
 | `setAllGroupsExpanded(expanded)` | Expand/collapse all groups in one pass |
 | `setGroupExpanded(groupIds, expanded)` | Expand/collapse the named group / tree nodes in one rebuild; unknown ids are ignored, nothing happens when they are already in that state |
 | `getGroupNodes()` | Every group / tree node in the model (empty when not grouped); `forEachNodeAfterFilter*` walk data rows only |
@@ -419,56 +423,7 @@ progress, so a cell renderer's `destroy` can tell the grid is going away. Calls 
 destroyed grid do not throw, but they reach a detached renderer; check `isDestroyed()`
 rather than relying on what they do.
 
-`filterChanged` is the canonical "effective filter changed" signal: it fires
-once for every column-filter model change (API, filter menu, dispatch), every
-quick-filter change (`source: "quickFilter"`, client-side row model only), and
-any columnDefs update that drops an active filter (`source: "columns"`) — no
-need to subscribe to both `columnsChanged {reason:"filter"}` and
-`modelUpdated {reason:"filter"}` (both still fire for back-compat). On the
-client-side row model the handler runs after the view is re-derived, so row
-counts and [`api.getPaginationInfo()`](#view-and-grouping) read post-filter state. The declarative
-`onFilterChanged` option callback wraps it.
-
-`quickFilterFindChanged` is the find behavior's counterpart to `filterChanged`:
-it fires when the search text or case setting changes (`reason: "query"`, which
-also covers switching behavior), when the user steps to another match
-(`"navigate"`), and when the rows or columns under the search move and the
-matches are re-counted (`"model"`). Its payload is the whole
-[`getFindState()`](#view-and-grouping) plus that reason, so an app can render
-its own "3 of 27" counter. A *filtering* quick filter never fires it — it
-reports through `filterChanged` (`source: "quickFilter"`) as before. The
-declarative option callback is `onQuickFilterFindChanged`.
-
-`historyChanged` fires whenever the undo/redo stacks move, with
-`{ reason, canUndo, canRedo, undoDepth, redoDepth }` — enough to drive toolbar
-button state without polling. It follows the write's own `cellValueChanged` /
-`cellsChanged` events, so a handler reading `getHistoryState()` sees the value
-and the history agree. Writes that never enter history — a vetoed commit, a
-commit that doesn't change the stored value, anything under `readOnlyEdit`,
-`applyTransaction`, or a write inside `withoutUndoHistory` — do not fire it,
-and a whole `withUndoGroup` scope fires once on exit. The declarative option
-callback is `onHistoryChanged`.
-
-`rowDoubleClicked` and `cellDoubleClicked` are the double-click counterparts of
-`rowClicked` and `cellClicked`, with the same payloads (`node`, `isGroup`, and a
-group cell's aggregate or label as `value`). Neither fires when the double-click
-opened the editor or ran the fill handle; otherwise both fire regardless of
-`cellSelection` / `editTrigger`. Like `cellClicked`, `cellDoubleClicked` skips
-the row-number and checkbox cells. The declarative option callbacks are
-`onRowDoubleClicked` and `onCellDoubleClicked`.
-
-`columnWidthsChanged` carries `changedColIds` (empty means every visible column)
-and a `final` flag. Dragging a resize handle emits one event per pointer move with
-`final: false`, so layout can follow live, then one trailing event with
-`final: true` naming every column the drag resized. A double-click autosize and
-every width change that is not a drag in progress are `final: true` from the
-start. Persist column state only on the final event:
-
-```ts
-api.on("columnWidthsChanged", (ev) => {
-  if (ev.final) saveColumnState(api.getColumnState());
-});
-```
+Every event, when it fires, and its payload are listed on the [Events](./events.mdx) page.
 
 ### Column identity in payloads and inputs
 

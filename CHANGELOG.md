@@ -3,6 +3,28 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## Unreleased
+
+### Documentation
+
+- **Events reference.** A new API → Events page lists every grid event: when it fires, its
+  callback, and each field of its payload. It replaces the per-event notes that were scattered
+  across the Grid API and Grid options pages.
+- **Complete option, column and API references.** The Grid options page now covers every option.
+  The 25 that were missing include `pinnedTopRowData` / `pinnedBottomRowData`, `isRowPinned`,
+  `isRowSelectable`, `groupColumnDef`, `groupSelectsChildren`, `onBeforeCellCommit`,
+  `readOnlyEdit`, `rowHover` / `columnHover` / `zebraRows`, `ariaLabel` / `ariaLabelledBy`,
+  `isFullWidthRow` / `fullWidthCellRenderer` and `autosizeColumnsOnDataChange`. The Column
+  definitions page gains the tooltip, ActionFrame and menu fields and `cellRendererParams` /
+  `cellEditorParams`. The Grid API page gains `getSetFilterTree`, `checkSetFilterPath` /
+  `uncheckSetFilterPath`, `dispatch` and `getCore`, the last marked internal.
+
+### Deprecations
+
+- `ColDef.sparklineType` and `ColDef.depth` are deprecated. Neither had any effect: a sparkline
+  column reads its type from `cellRendererParams.type`, and the grid computes a column's nesting
+  level itself. Both are still accepted.
+
 ## 1.19.1 — 2026-12-18
 
 ### Fixes

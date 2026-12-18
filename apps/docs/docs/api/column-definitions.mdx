@@ -1,6 +1,6 @@
 ---
 title: Column definitions
-sidebar_position: 3
+sidebar_position: 4
 ---
 
 # Column definitions
@@ -100,10 +100,42 @@ default. See [Floating filters](../examples/filtering.mdx#floating-filters).
 | `cellRenderer` / `cellEditor` | Cell presentation and editing; the renderer runs on group rows too (`isGroup: true`, `value` = the group cell value), except on label columns. `cellRenderer` also takes a built-in name: `"link"`, `"image"`, `"progress"`, `"rating"` (options in `cellRendererParams`, see [Built-in renderers](../examples/rendering.mdx#built-in-renderers)) or `"text"` (plain text, opting a boolean column out of its checkbox) |
 | `headerComponent` | Header content while retaining controls |
 | `headerCellComponent` | Entire header cell except resize handle |
+| `cellRendererParams` / `cellEditorParams` | Configuration handed to the column's renderer or editor (`{ values }` for the select editor, the built-in renderers' options, your own component's props) |
 | `tooltipComponent` / `headerTooltip` | Body and header floating content |
+| `tooltipComponentParams` | Extra params merged into the tooltip component's params |
 | `actionFrameComponent` | Persistent cell-attached form content |
+| `actionFrameComponentParams` | Extra params merged into the ActionFrame component's params |
 
-Each component slot has a companion params field where applicable.
+### Tooltips
+
+A body cell's tooltip content resolves in this order: `tooltipComponent`, then
+`tooltipValueGetter`, then `tooltipField`, then the built-in tooltip that shows a clipped cell's
+full text. Any of them can be set on `defaultColDef` as a grid-wide default. See
+[Tooltips](../examples/tooltips.mdx).
+
+| Field | Purpose |
+| --- | --- |
+| `tooltipField` | Show the string in another field of the row |
+| `tooltipValueGetter` | Compute the tooltip text for a body cell |
+| `tooltipOptions` | This column's `mode`, `placement`, `interactive` and `escapeRootClip`; each omitted field falls back to the grid's `tooltip` option |
+| `suppressAutoTooltip` | `true` turns off the clipped-text tooltip for this column |
+
+### ActionFrames
+
+| Field | Purpose |
+| --- | --- |
+| `actionFrameTrigger` | `"click"` opens the column's frame on a single cell click; `"none"` (default) leaves only the API and Shift+F2 |
+| `actionFrameOptions` | Popover `placement`, `offset` and `escapeRootClip`. The merge with `defaultColDef.actionFrameOptions` is shallow: an object here replaces the default's |
+
+See [ActionFrames](../examples/action-frames.mdx).
+
+### Menus
+
+| Field | Purpose |
+| --- | --- |
+| `columnMenu` | `false` removes the column menu entirely (the ⋮ button and the header right-click, overriding the two fields below), or a function that receives the built-in items each time the menu opens and returns the items to show. It runs only when the menu targets this column alone; set it on `defaultColDef` to customize every menu. See [Menus](../examples/menus.mdx) |
+| `showColumnMenu` | `true` (default) shows the ⋮ button; `false` hides it and leaves right-click |
+| `columnContextMenu` | `true` (default) opens the column menu on a header right-click; `false` leaves the browser's own menu |
 
 A header component is as tall as the header level it sits on: `leafHeaderHeight`
 for a leaf column, `parentHeaderHeight` for each group level (both default to
@@ -193,3 +225,12 @@ A definition with `children` is a column group. `openByDefault` sets its initial
 state; child leaves use `columnGroupShow` to appear only while open or closed.
 Give a group an explicit `colId`: `api.setColumnGroupState` addresses groups by
 it, and saved views restore their open/closed state by it.
+
+## Deprecated fields
+
+These are still accepted so existing definitions type-check, and have no effect:
+
+| Field | Instead |
+| --- | --- |
+| `sparklineType` | Set `cellRendererParams.type` on a sparkline column, or pass `sparklineType` to `api.addSparklineColumn` |
+| `depth` | Nothing: the grid computes a column's nesting level itself and overwrites the field |

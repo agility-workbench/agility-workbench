@@ -291,7 +291,8 @@ export interface ColDef<TData = any> {
    * alone and fits only the others. Captured by `api.getColumnState()` (`flex`).
    */
   flex?: number;
-  depth?: number;   // for hierarchical columns
+  /** @deprecated Has no effect: the grid computes a column's nesting level itself and overwrites it. */
+  depth?: number;
   /**
    * Computes this column's value on a leaf row. Receives the row NODE, not the row data object:
    * read the row off `node.data`. Never runs on a group row (see {@link groupValueGetter}).
@@ -381,6 +382,10 @@ export interface ColDef<TData = any> {
    * portion is not drawn on the non-spanning rows. This is a known limitation.
    */
   colSpan?: (params: CellClassParams<TData>) => number;
+  /**
+   * @deprecated Has no effect: a sparkline column reads its type from `cellRendererParams.type`, and
+   * `api.addSparklineColumn` takes `sparklineType` as a parameter.
+   */
   sparklineType?: "line" | "bar" | "area";
   type?: ColumnType;
   format?: string; // e.g., for date or currency formatting
