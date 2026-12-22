@@ -348,7 +348,7 @@ To persist column state without echoing your own restores back, see
 | `ariaLabel` | `string` | Accessible name of the grid (`aria-label` on the `role="grid"` element, which the grid creates inside your container — labelling the container does not name it). Updatable at runtime. See [Naming the grid](../accessibility.mdx#naming-the-grid) |
 | `ariaLabelledBy` | `string` | Space-separated ids of elements whose text names the grid (`aria-labelledby`), typically a visible heading; wins over `ariaLabel`. Updatable at runtime |
 | `allowExportAsCSV` / `allowExportAsExcel` | `boolean` | `true`. `false` removes that format from the toolbar's Export menu and the body and column menus (the toolbar button is disabled when both are off). The `api.exportDataAs*` methods are unaffected |
-| `toolbar` | `GridToolbarOptions` | Opt-in toolbar sections, plus `responsive` (see [Narrow bars](#narrow-bars)) |
+| `toolbar` | `GridToolbarOptions` | Opt-in toolbar sections, application buttons (`items: ToolbarItem[]`, see [Your own buttons](../examples/toolbar-and-views.mdx#your-own-buttons)), plus `responsive` (see [Narrow bars](#narrow-bars)) |
 | `savedViews` | `SavedViewsOptions` | Application-owned view persistence |
 | `sheets` | `SheetsOptions` | Spreadsheet-style footer tabs (Data + pivot sheets over one row model); application-owned list |
 | `suppressStyleInjection` | `boolean` | Use imported CSS instead |

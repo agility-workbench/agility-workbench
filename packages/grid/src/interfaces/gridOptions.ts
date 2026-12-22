@@ -1134,6 +1134,30 @@ export function resolveColumnPanelOptions(
  */
 export type BarResponsiveMode = "collapse" | "scroll" | false;
 
+/**
+ * An application button in the toolbar (`toolbar.items`). Items sit in the toolbar's right region,
+ * after the search box and before the built-in buttons, in array order. When the bar narrows they
+ * drop their captions with the built-ins (an item with an `icon` keeps it), and they are the first
+ * controls to move into the toolbar's overflow menu.
+ */
+export interface ToolbarItem {
+  /** Stable id: the button's `data-toolbar-item` and the overflow-menu entry's identity. */
+  id: string;
+  /** Button caption, and the item's accessible name. */
+  label: string;
+  /** CSS class(es) of an icon drawn before the caption — a built-in such as `"icon-export"`, or one
+   * of the application's own. Without one, the caption stays visible at every width. */
+  icon?: string;
+  /** Tooltip; also the button's description. */
+  tooltip?: string;
+  disabled?: boolean;
+  /** Called on click (or from the overflow menu). */
+  onClick?: () => void;
+  /** A dropdown instead of an action: menu items as in the column and body menus (`onClick` per
+   * item). */
+  subMenu?: MenuItem[];
+}
+
 export interface GridToolbarOptions {
   /** Row-grouping picker, ordered chips, and drop zone. */
   grouping?: boolean;
@@ -1151,6 +1175,8 @@ export interface GridToolbarOptions {
   export?: boolean;
   /** Pivot-mode indicator + toggle. Client-side row model only. */
   pivot?: boolean;
+  /** Application buttons (see {@link ToolbarItem}). Mount the toolbar on their own too. */
+  items?: ToolbarItem[];
   /** How the toolbar copes with a width its controls do not fit. Defaults to `"collapse"`. */
   responsive?: BarResponsiveMode;
 }
@@ -1162,6 +1188,7 @@ export interface ResolvedGridToolbarOptions {
   views: boolean;
   export: boolean;
   pivot: boolean;
+  items: ToolbarItem[];
   responsive: BarResponsiveMode;
 }
 
@@ -1175,6 +1202,9 @@ export function resolveGridToolbarOptions(
     views: options?.views === true,
     export: options?.export === true,
     pivot: options?.pivot === true,
+    items: Array.isArray(options?.items)
+      ? options!.items.filter(item => item && typeof item.id === "string" && typeof item.label === "string")
+      : [],
     responsive: resolveBarResponsiveMode(options?.responsive),
   };
 }

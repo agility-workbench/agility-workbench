@@ -1297,6 +1297,59 @@
   display: none;
 }
 
+/* Application toolbar items (`toolbar.items`): the built-in buttons' look; an item with an icon
+   folds to it on the captions rung, one without keeps its caption (it has nothing else to show). */
+.pte-grid-toolbar-item {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-inline-start: 1px solid var(--pte-frame-border-color);
+  border-radius: 0;
+  background: transparent;
+  color: var(--pte-muted-text-color);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pte-grid-toolbar-item:hover:not(:disabled) {
+  background: var(--pte-hover-bg-color);
+  color: var(--pte-text-color);
+}
+
+.pte-grid-toolbar-item:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.pte-grid-toolbar-item:focus-visible {
+  box-shadow: 0 0 0 2px var(--pte-selected-border-color);
+}
+
+.pte-grid-toolbar-item-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+.pte-grid-toolbar-compact .pte-grid-toolbar-item-has-icon {
+  min-width: 42px;
+  width: 42px;
+  padding: 0;
+}
+
+.pte-grid-toolbar-compact .pte-grid-toolbar-item-has-icon .pte-grid-toolbar-item-label {
+  display: none;
+}
+
 /* Displaced: the control is in the overflow menu, or (`hidden`) genuinely redundant. Not removed
    from the DOM — a fit pass resets every item to its richest stage before it measures, and moving
    nodes in and out on every resize would lose focus and event state for nothing. */

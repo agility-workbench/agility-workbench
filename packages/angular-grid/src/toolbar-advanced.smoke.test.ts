@@ -311,3 +311,21 @@ describe("AwbGrid toolbar (advanced)", () => {
     expect(host.api!.getCore()).toBe(core);
   });
 });
+
+describe("AwbGrid toolbar items (finding #116)", () => {
+  it("renders items and calls the latest input's onClick", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { fixture, host, gridEl } = await mountGridHost(AdvancedToolbarHost, 600, (instance) => {
+      instance.toolbar = { items: [{ id: "run", label: "Run", onClick: first }] };
+    });
+    const button = gridEl.querySelector<HTMLButtonElement>('[data-toolbar-item="run"]')!;
+    expect(button).not.toBeNull();
+    host.toolbar = { items: [{ id: "run", label: "Run", onClick: second }] };
+    await syncGridInputs(fixture);
+    expect(gridEl.querySelector('[data-toolbar-item="run"]')).toBe(button);
+    button.click();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+});

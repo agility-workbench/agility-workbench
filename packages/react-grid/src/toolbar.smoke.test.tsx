@@ -246,3 +246,29 @@ describe("toolbar options", () => {
     await unmountTestRoot(root);
   });
 });
+
+describe("toolbar items through React (finding #116)", () => {
+  it("calls the latest onClick of an inline item list without rebuilding the buttons", async () => {
+    const { container, root, render } = await mount();
+    const first = vi.fn();
+    const second = vi.fn();
+    const pick = vi.fn();
+    await render({ items: [{ id: "run", label: "Run", onClick: first }] });
+    const button = container.querySelector<HTMLButtonElement>('[data-toolbar-item="run"]')!;
+    expect(button).not.toBeNull();
+
+    // A re-render with a new closure: same button element, the new function runs.
+    await render({ items: [{ id: "run", label: "Run", onClick: second }] });
+    expect(container.querySelector('[data-toolbar-item="run"]')).toBe(button);
+    await act(async () => { button.click(); });
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+
+    // A sub-menu entry's action is bridged too.
+    await render({ items: [{ id: "run", label: "Run", subMenu: [{ id: "csv", label: "CSV", onClick: pick }] }] });
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-toolbar-item="run"]')!.click(); });
+    await act(async () => { container.querySelector<HTMLButtonElement>('.pte-menu-item[data-item-id="csv"]')!.click(); });
+    expect(pick).toHaveBeenCalledTimes(1);
+    await unmountTestRoot(root);
+  });
+});

@@ -69,6 +69,40 @@ Every section is independently opt-in. The toolbar observes the grid container
 and automatically collapses labels and moves secondary commands into an
 overflow menu as space shrinks — resize the demo's window to see it adapt.
 
+### Your own buttons
+
+`toolbar.items` adds application buttons, in array order, after the search
+box and before the built-in buttons. Items alone mount the toolbar too.
+
+```ts
+toolbar: {
+  quickFilter: true,
+  items: [
+    { id: "refresh", label: "Refresh", icon: "icon-export", onClick: () => reload() },
+    {
+      id: "reports",
+      label: "Reports",
+      tooltip: "Download a report",
+      subMenu: [
+        { id: "monthly", label: "Monthly", onClick: () => download("monthly") },
+        { id: "yearly", label: "Yearly", onClick: () => download("yearly") },
+      ],
+    },
+  ],
+},
+```
+
+Each item is `{ id, label, icon?, tooltip?, disabled?, onClick?, subMenu? }`:
+`label` is the caption and the button's accessible name, `icon` a CSS class
+drawn before it (a built-in such as `icon-export`, or your own), and `subMenu`
+turns the button into a dropdown of ordinary menu items. When the bar narrows,
+items drop their captions with the built-ins (an item without an `icon` keeps
+its caption) and are the first controls to move into the overflow menu, last
+item first; from there they work the same. Change the list through
+`updateGridOptions({ toolbar })`, the React prop or the Angular input; both
+bindings always run the latest `onClick` functions, even when the list is
+written inline.
+
 ## Application-owned saved views
 
 ```ts

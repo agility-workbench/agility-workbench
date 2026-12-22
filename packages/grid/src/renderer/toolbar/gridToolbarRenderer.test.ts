@@ -178,6 +178,9 @@ describe("GridToolbarRenderer", () => {
         const el = bar.querySelector<HTMLElement>(selector);
         if (el && visible(el)) total += captionsOff ? 42 : 110;
       }
+      for (const el of bar.querySelectorAll<HTMLElement>(".pte-grid-toolbar-item")) {
+        if (visible(el)) total += captionsOff && el.classList.contains("pte-grid-toolbar-item-has-icon") ? 42 : 110;
+      }
       if (bar.classList.contains("pte-grid-toolbar-has-overflow")) total += 42;
       return total;
     };
@@ -207,6 +210,45 @@ describe("GridToolbarRenderer", () => {
       if (originalScroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", originalScroll);
     }
   }
+
+  it("moves application items into the overflow menu before the built-ins, and runs them from there", () => {
+    withModelledLayout(setWidth => {
+      const core = makeCore();
+      const root = document.createElement("div");
+      document.body.appendChild(root);
+      const refresh = vi.fn();
+      new GridToolbarRenderer({
+        core,
+        api: new GridAPI(core),
+        root,
+        menuRenderer: new MenuRenderer(root),
+        options: {
+          export: true,
+          items: [
+            { id: "refresh", label: "Refresh", icon: "icon-export", onClick: refresh },
+            { id: "share", label: "Share", icon: "icon-export" },
+          ],
+        },
+        exportCSV: vi.fn(),
+        exportExcel: vi.fn(),
+      });
+      const item = root.querySelector<HTMLElement>('[data-toolbar-item="refresh"]')!;
+      const exportButton = root.querySelector<HTMLElement>(".pte-grid-toolbar-export-button")!;
+      const share = root.querySelector<HTMLElement>('[data-toolbar-item="share"]')!;
+      setWidth(1400);
+      expect(item.classList.contains("pte-bar-displaced")).toBe(false);
+      // Three 42px icons (126) do not fit in 100; the bar sheds the items — last one first — and
+      // keeps Export beside the overflow button (84).
+      setWidth(100);
+      expect(share.classList.contains("pte-bar-displaced")).toBe(true);
+      expect(item.classList.contains("pte-bar-displaced")).toBe(true);
+      expect(exportButton.classList.contains("pte-bar-displaced")).toBe(false);
+
+      root.querySelector<HTMLButtonElement>(".pte-grid-toolbar-more-button")!.click();
+      root.querySelector<HTMLButtonElement>('.pte-menu-item[data-item-id="toolbarItem:refresh"]')!.click();
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+  });
 
   it("gives way one rung at a time: captions, then chips, then summaries, then the overflow menu", () => {
     withModelledLayout(setWidth => {
@@ -1072,5 +1114,72 @@ describe("GridToolbarRenderer", () => {
 
     toolbar.destroy();
     root.remove();
+  });
+});
+
+describe("application toolbar items (finding #116)", () => {
+  function mount(items: import("../../interfaces/gridOptions").ToolbarItem[], extra: object = {}) {
+    const core = makeCore();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const toolbar = new GridToolbarRenderer({
+      core,
+      api: new GridAPI(core),
+      root,
+      menuRenderer: new MenuRenderer(root),
+      options: { items, ...extra },
+      exportCSV: vi.fn(),
+      exportExcel: vi.fn(),
+    });
+    return { root, toolbar };
+  }
+
+  it("mounts the toolbar for items alone and runs onClick, not while disabled", () => {
+    const run = vi.fn();
+    const skip = vi.fn();
+    const { root } = mount([
+      { id: "run", label: "Run", tooltip: "Run the report", onClick: run },
+      { id: "skip", label: "Skip", disabled: true, onClick: skip },
+    ]);
+    expect(root.querySelector(".pte-grid-toolbar")).not.toBeNull();
+    const runButton = root.querySelector<HTMLButtonElement>('[data-toolbar-item="run"]')!;
+    expect(runButton.getAttribute("aria-label")).toBe("Run");
+    expect(runButton.textContent).toBe("Run");
+    runButton.click();
+    root.querySelector<HTMLButtonElement>('[data-toolbar-item="skip"]')!.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(skip).not.toHaveBeenCalled();
+  });
+
+  it("sits after the search box and before the built-in buttons, in array order", () => {
+    const { root } = mount(
+      [{ id: "a", label: "A" }, { id: "b", label: "B" }],
+      { quickFilter: true, export: true },
+    );
+    const right = root.querySelector(".pte-grid-toolbar-right")!;
+    const order = controls(right).map(el =>
+      (el as HTMLElement).dataset.toolbarItem ?? el.className.split(" ")[0]);
+    expect(order).toEqual(["pte-grid-toolbar-quick-filter", "a", "b", "pte-grid-toolbar-export-button"]);
+  });
+
+  it("opens a dropdown for a subMenu and runs the chosen entry", () => {
+    const csv = vi.fn();
+    const { root } = mount([{
+      id: "more", label: "Reports", subMenu: [{ id: "csv", label: "Monthly CSV", onClick: csv }],
+    }]);
+    const button = root.querySelector<HTMLButtonElement>('[data-toolbar-item="more"]')!;
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+    button.click();
+    root.querySelector<HTMLButtonElement>('.pte-menu-item[data-item-id="csv"]')!.click();
+    expect(csv).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows new options: items replace the old ones, and none unmounts an otherwise empty toolbar", () => {
+    const { root, toolbar } = mount([{ id: "a", label: "A" }]);
+    toolbar.setOptions({ items: [{ id: "b", label: "B" }] });
+    expect(root.querySelector('[data-toolbar-item="a"]')).toBeNull();
+    expect(root.querySelector('[data-toolbar-item="b"]')).not.toBeNull();
+    toolbar.setOptions({ items: [] });
+    expect(root.querySelector(".pte-grid-toolbar")).toBeNull();
   });
 });

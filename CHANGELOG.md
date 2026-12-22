@@ -20,6 +20,13 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   has no row identity, so it cannot be clicked, selected or focused, and the real row paints in
   place when the block arrives. A block whose request failed stays as placeholders until it is
   requested again. (Finding #32.)
+- **Application buttons in the toolbar: `toolbar.items`.** Each `ToolbarItem` (`{ id, label, icon?,
+  tooltip?, disabled?, onClick?, subMenu? }`) renders after the search box and before the built-in
+  buttons; `subMenu` makes it a dropdown of ordinary menu items. Items take part in the responsive
+  ladder — they drop their captions with the built-ins and are the first controls to move into the
+  overflow menu, from where they still run. Items alone mount the toolbar. The React prop and the
+  Angular input always call the latest `onClick`, also for an inline list. `ToolbarItem` is
+  exported. (Finding #116, part one.)
 
 ## 1.21.0 — 2026-12-22
 

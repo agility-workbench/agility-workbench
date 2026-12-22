@@ -176,6 +176,7 @@ export type {
   ColumnPanelOptions,
   ColumnPanelTrigger,
   GridToolbarOptions,
+  ToolbarItem,
   InitialSortItem,
   SortingOrder,
   ShowSortPriority,
