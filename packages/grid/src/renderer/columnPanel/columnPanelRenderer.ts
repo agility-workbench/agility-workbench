@@ -372,12 +372,8 @@ export class ColumnPanelRenderer {
 
   private resetLayout(): void {
     if (!this.initialState?.length) return;
-    this.params.core.dispatch({
-      type: "columnStateSet",
-      source: "user",
-      state: this.initialState.map((item) => ({ ...item })),
-      defaultState: { hidden: true, pinned: null },
-    });
+    // The same reset as api.resetColumnState and the column menu's "Reset columns".
+    this.params.core.dispatch({ type: "columnStateReset", source: "user" });
     this.announce(this.t("columnLayoutReset"));
   }
 

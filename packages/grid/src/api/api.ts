@@ -793,6 +793,10 @@ export class GridAPI implements IGridAPI {
     this.applyColumnStateSort(state, opts?.defaultState);
   }
 
+  resetColumnState(): void {
+    this.dispatch({ type: "columnStateReset" });
+  }
+
   /**
    * The sort half of `applyColumnState`, as one sort-model replacement. Entries without a `sort`
    * field leave their column's sort alone; `defaultState.sort === null` clears every column the

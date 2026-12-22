@@ -21,6 +21,9 @@ type HeaderInteractionHandlerParams = {
   focusFloatingFilter?: (instanceID: string) => boolean;
 };
 
+/** How far one Alt+Arrow press resizes the header cursor's column. */
+const KEYBOARD_RESIZE_STEP_PX = 10;
+
 export class HeaderInteractionHandler {
   constructor(private params: HeaderInteractionHandlerParams) {}
 
@@ -122,6 +125,39 @@ export class HeaderInteractionHandler {
         scope: "headerCursor",
         label: core.getLocaleText("shortcutExtendColumnSelectionLast"),
         run: () => this.extendColumnSelection("end"),
+      },
+
+      // Alt+Left/Right resizes the cursor's column, Shift+Alt+Left/Right moves it one place: the
+      // keyboard's counterparts of the resize handle and the header drag. The arrow names a visual
+      // side, so in RTL Alt+ArrowLeft widens (the column's end edge is on its left) and
+      // Shift+Alt+ArrowLeft moves the column towards the end.
+      {
+        id: "narrowColumn",
+        chord: "alt+arrowleft",
+        scope: "headerCursor",
+        label: labelFor("shortcutNarrowColumn", "shortcutWidenColumn"),
+        run: () => this.resizeFocusedColumn(visual("left") === "right" ? 1 : -1),
+      },
+      {
+        id: "widenColumn",
+        chord: "alt+arrowright",
+        scope: "headerCursor",
+        label: labelFor("shortcutWidenColumn", "shortcutNarrowColumn"),
+        run: () => this.resizeFocusedColumn(visual("right") === "right" ? 1 : -1),
+      },
+      {
+        id: "moveColumnLeft",
+        chord: "shift+alt+arrowleft",
+        scope: "headerCursor",
+        label: labelFor("shortcutMoveColumnPrevious", "shortcutMoveColumnNext"),
+        run: () => this.moveFocusedColumn(visual("left") === "right" ? 1 : -1),
+      },
+      {
+        id: "moveColumnRight",
+        chord: "shift+alt+arrowright",
+        scope: "headerCursor",
+        label: labelFor("shortcutMoveColumnNext", "shortcutMoveColumnPrevious"),
+        run: () => this.moveFocusedColumn(visual("right") === "right" ? 1 : -1),
       },
 
       // Mod jumps to the row of columns' edge — the same stops Home/End use. Deliberately an edge
@@ -250,6 +286,45 @@ export class HeaderInteractionHandler {
         },
       },
     ];
+  }
+
+  /**
+   * Alt+Arrow: widen (+1) or narrow (-1) the cursor's column by one step, as a resize-handle drag
+   * would (min/max widths clamp it; a flex column becomes fixed). Columns that cannot be resized,
+   * and the utility columns, ignore it.
+   */
+  private resizeFocusedColumn(sign: 1 | -1): void {
+    const core = this.params.core;
+    const col = core.getHeaderFocusColumn();
+    if (!col || col.isInternal() || !col.resizable) return;
+    core.dispatch({
+      type: "columnResize",
+      source: "user",
+      colId: col.instanceID,
+      widthPx: Math.max(1, col.computedWidth + sign * KEYBOARD_RESIZE_STEP_PX),
+    });
+  }
+
+  /**
+   * Shift+Alt+Arrow: move the cursor's column one place towards the end (+1) or the start (-1)
+   * within its pinned section, as a header drag would, and keep the cursor on it. Locked,
+   * unmovable and internal columns stay put; so does a column already at its section's edge.
+   */
+  private moveFocusedColumn(step: 1 | -1): void {
+    const core = this.params.core;
+    const col = core.getHeaderFocusColumn();
+    if (!col || col.isInternal() || !col.movable || col.lockPosition != null) return;
+    const model = core.getColumnModel();
+    const section = col.pinned ?? "center";
+    const leaves = model.getLeavesBySection(section);
+    const at = leaves.findIndex(leaf => leaf.instanceID === col.instanceID);
+    if (at < 0) return;
+    // `toIndex` names the leaf the column lands BEFORE, in the order as it stands.
+    const toIndex = step > 0 ? at + 2 : at - 1;
+    if (toIndex < 0 || toIndex > leaves.length || (step > 0 && at === leaves.length - 1)) return;
+    core.dispatch({ type: "columnMove", source: "user", colId: col.instanceID, toIndex, toSection: section });
+    const next = model.getLeaves().findIndex(leaf => leaf.instanceID === col.instanceID);
+    if (next >= 0) core.setHeaderFocus(next, "keyboard");
   }
 
   /**

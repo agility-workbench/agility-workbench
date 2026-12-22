@@ -220,6 +220,9 @@ export class GridCore implements IGridCore {
   // One-time seeding of the filter model (ColDef.initialFilter + grid initialFilterModel) and of
   // the row-group model (ColDef.rowGroup / rowGroupIndex), like initialSortSeeded.
   private initialFilterSeeded = false;
+  // The column layout the latest column definitions produced (order, pinning, visibility, flex),
+  // the point api.resetColumnState / the menu's "Reset columns" / the column panel return to.
+  private columnStateBaseline: ColumnState[] | null = null;
   private initialRowGroupSeeded = false;
 
   // Quick-filter (global search) state. Resolved match-mode / case-sensitivity default from the
@@ -785,6 +788,12 @@ export class GridCore implements IGridCore {
       this.applyAggregateRequest("aggregateModel", "columns");
     }
     this.reconcileSelectionAfterColumnDefs(rangeSnapshot, activeComparatorChanged, filtersDropped);
+    // Only a change in the DECLARED layout moves the reset point: identical definitions re-sent by
+    // a wrapper re-render keep it, or a reset would return to the user's own layout.
+    if (this.columnStateBaseline == null || this.columnModel.didLastDefsChangeLayout()) {
+      const baseline = this.columnModel.getColumnState();
+      this.columnStateBaseline = baseline.length > 0 ? baseline : null;
+    }
     this.emitColumnsChanged({ reason: "defs" });
     if (seededRowGroups) this.emitColumnsChanged({ reason: "group" });
     if (seededFilterCols.length > 0) {
@@ -806,6 +815,30 @@ export class GridCore implements IGridCore {
       });
       this.emit("filterChanged", { source: "columns", changedColIds: pair.colIds, changedColInstanceIds: pair.colInstanceIds });
     }
+  }
+
+  /**
+   * Put the columns back the way the latest column definitions lay them out: order, pinning,
+   * visibility and flex from the baseline captured with them, and widths re-derived from the
+   * definitions (a declared width, else the content) — user resizes and flex overrides are dropped.
+   * Sort, filters and grouping are not column layout and are left alone.
+   */
+  resetColumnState(): void {
+    const baseline = this.columnStateBaseline;
+    if (!baseline?.length) return;
+    this.columnModel.walkColumns(col => {
+      col.resizedWidth = undefined;
+      col.flexOverride = undefined;
+    });
+    const state = baseline.map(({ colId, pinned, hidden, order }) => ({ colId, pinned, hidden, order }));
+    this.applyColumnState(state, { hidden: true, pinned: null });
+    const changed = this.autosizeColumns(false);
+    this.emit("columnWidthsChanged", this.widthsChangedPayload(changed));
+  }
+
+  /** The column layout {@link resetColumnState} returns to (a copy), or null before any columns. */
+  getColumnStateBaseline(): ColumnState[] | null {
+    return this.columnStateBaseline?.map(item => ({ ...item })) ?? null;
   }
 
   // Restore a captured column layout (widths / pinning / visibility / order) from getColumnState().
@@ -4763,6 +4796,9 @@ export class GridCore implements IGridCore {
         break;
       case "columnStateSet":
         this.applyColumnState(action.state, action.defaultState);
+        break;
+      case "columnStateReset":
+        this.resetColumnState();
         break;
       // Handle other action types as needed
       case "overlayShow":

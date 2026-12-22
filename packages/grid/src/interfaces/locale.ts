@@ -325,6 +325,10 @@ export interface GridLocaleText {
   hideColumnsMenu: string;
   pinColumnMenu: string;
   pinColumnsMenu: string;
+  autosizeColumnMenu: string;
+  autosizeColumnsMenu: string;
+  autosizeAllColumnsMenu: string;
+  resetColumnsMenu: string;
   pinLeft: string;
   pinRight: string;
   unpinColumn: string;
@@ -529,6 +533,10 @@ export interface GridLocaleText {
   shortcutPreviousSheet: string;
   shortcutOpenColumnMenu: string;
   shortcutOpenColumnFilter: string;
+  shortcutWidenColumn: string;
+  shortcutNarrowColumn: string;
+  shortcutMoveColumnPrevious: string;
+  shortcutMoveColumnNext: string;
   shortcutExtendColumnSelectionLeft: string;
   shortcutExtendColumnSelectionRight: string;
   shortcutExtendColumnSelectionFirst: string;
@@ -846,6 +854,10 @@ export const DEFAULT_LOCALE_TEXT: GridLocaleText = {
   hideColumnsMenu: "Hide Columns",
   pinColumnMenu: "Pin Column",
   pinColumnsMenu: "Pin Columns",
+  autosizeColumnMenu: "Autosize Column",
+  autosizeColumnsMenu: "Autosize Columns",
+  autosizeAllColumnsMenu: "Autosize All Columns",
+  resetColumnsMenu: "Reset Columns",
   pinLeft: "Pin Left",
   pinRight: "Pin Right",
   unpinColumn: "Unpin Column",
@@ -1022,6 +1034,10 @@ export const DEFAULT_LOCALE_TEXT: GridLocaleText = {
   shortcutPreviousSheet: "Previous sheet",
   shortcutOpenColumnMenu: "Open column menu",
   shortcutOpenColumnFilter: "Open column filter",
+  shortcutWidenColumn: "Widen column",
+  shortcutNarrowColumn: "Narrow column",
+  shortcutMoveColumnPrevious: "Move column back one place",
+  shortcutMoveColumnNext: "Move column forward one place",
   shortcutExtendColumnSelectionLeft: "Extend the column selection left",
   shortcutExtendColumnSelectionRight: "Extend the column selection right",
   shortcutExtendColumnSelectionFirst: "Extend the column selection to the first column",

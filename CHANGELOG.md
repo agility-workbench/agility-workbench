@@ -21,6 +21,14 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   navigation scrolls the page to keep the active row in view. Meant for small row counts.
   `paginationAutoPageSize` is ignored with a warning, and sticky group rows do not stick. Updatable
   at runtime, and a live prop/input in both wrappers. (Finding #33.)
+- **Resize and move columns from the keyboard; Autosize and Reset Columns in the column menu.** On
+  the header cursor, `Alt+ArrowLeft` / `Alt+ArrowRight` narrow and widen the column by 10px and
+  `Shift+Alt+ArrowLeft` / `Shift+Alt+ArrowRight` move it one place within its pinned section, the
+  cursor following it (both mirrored in RTL; `resizable: false`, `movable: false` and locked columns
+  stay put). The column menu gains **Autosize Column(s)**, **Autosize All Columns** and **Reset
+  Columns**. The reset is also `api.resetColumnState()`: order, pinning, visibility, flex and widths
+  back to what the current definitions declare, sort, filters and grouping untouched. The column
+  panel's reset button now runs the same reset, so it also drops resized widths. (Finding #47.)
 
 ## 1.22.0 — 2026-12-22
 

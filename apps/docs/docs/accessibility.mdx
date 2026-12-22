@@ -140,7 +140,12 @@ clipboard, menus (Shift+F10 / the menu key), filters, ActionFrames
 (Shift+F2), and the column panel with accessible Move up/down reordering
 controls. The header row is part of the navigable surface: ArrowUp from the
 first body row moves the cursor into the headers, where `Space` selects a
-column and `Enter` sorts.
+column and `Enter` sorts. `Alt+ArrowLeft` / `Alt+ArrowRight` narrow and widen
+the column under the header cursor by 10px, and `Shift+Alt+ArrowLeft` /
+`Shift+Alt+ArrowRight` move it one place (the cursor stays on it); both follow
+the visual direction, so they mirror in a right-to-left grid. The column menu's
+Autosize Column, Autosize All Columns and Reset Columns items cover the rest of
+the resize handle's work.
 
 The [sheet tab strip](./examples/sheets.mdx) is an ARIA `tablist` with roving
 tabindex — one tab stop, arrows move within it, Enter/Space activates, F2
