@@ -27,7 +27,7 @@ names are live.
 
 ### Creation-only
 
-`aggFuncs`, `allowExportAsCSV`, `allowExportAsExcel`, `cellFadeDuration`, `cellFlashDuration`, `clearSelectionOnBodyClick`, `clipboard`, `columnVirtualization`, `defaultColDef`, `doesExternalFilterPass`, `enableRtl`, `fillOperation`, `filterDebounceMs`, `fullWidthCellRenderer`, `getGroupChildCount`, `getLocaleText`, `getRowId`, `groupColumnDef`, `groupDefaultExpanded`, `initialSort`, `isExternalFilterPresent`, `isFullWidthRow`, `localeText`, `maxColumnWidth`, `maxPivotColumns`, `minResizeWidth`, `multiColumnMenu`, `overscanColumnCount`, `overscanRowCount`, `paginationUnknownTotalTooltip`, `pivotEmptyMessage`, `pivotNoValuesMessage`, `pivotResultColumnDef`, `reevaluateOnEdit`, `resetPageOn`, `rowDataMode`, `rowHeight`, `rowIdKey`, `rowModelType`, `rowNumbers`, `selectAllRowsOnHeaderClick`, `selectAllScope`, `selectionPersistence`, `serverSideBlockSize`, `serverSideMaxBlocks`, `showSortPriority`, `styleNonce`, `suppressStyleInjection`, `treeData`, `undoLimit`.
+`aggFuncs`, `allowExportAsCSV`, `allowExportAsExcel`, `cellFadeDuration`, `cellFlashDuration`, `clearSelectionOnBodyClick`, `clipboard`, `columnVirtualization`, `defaultColDef`, `doesExternalFilterPass`, `enableRtl`, `fillOperation`, `filterDebounceMs`, `fullWidthCellRenderer`, `getGroupChildCount`, `getLocaleText`, `getRowId`, `groupColumnDef`, `groupDefaultExpanded`, `initialFilterModel`, `initialSort`, `isExternalFilterPresent`, `isFullWidthRow`, `localeText`, `maxColumnWidth`, `maxPivotColumns`, `minResizeWidth`, `multiColumnMenu`, `overscanColumnCount`, `overscanRowCount`, `paginationUnknownTotalTooltip`, `pivotEmptyMessage`, `pivotNoValuesMessage`, `pivotResultColumnDef`, `reevaluateOnEdit`, `resetPageOn`, `rowDataMode`, `rowHeight`, `rowIdKey`, `rowModelType`, `rowNumbers`, `selectAllRowsOnHeaderClick`, `selectAllScope`, `selectionPersistence`, `serverSideBlockSize`, `serverSideMaxBlocks`, `showSortPriority`, `styleNonce`, `suppressStyleInjection`, `treeData`, `undoLimit`.
 
 Every `on*` callback is read at creation too, as are `onBeforeCellCommit`, `fillOperation`,
 `isExternalFilterPresent`, `doesExternalFilterPass` and `multiColumnMenu`. The React and Angular bindings bridge these, so passing a new function there
@@ -126,6 +126,7 @@ changing them does not remount the grid or replace its API instance.
 | Option | Type | Purpose |
 | --- | --- | --- |
 | `initialSort` | `{ colId, dir }[]` | Ordered initial client-side sort |
+| `initialFilterModel` | `{ colId, filters, join }[]` | Not set. A starting filter, in `setFilterModel`'s shape, applied once with the first column definitions. A column's own `ColDef.initialFilter` wins; unknown and `filter: false` columns are skipped. The server-side row model sends it with the first rows request |
 | `showSortPriority` | `multi \| always \| never` | Priority badge behavior |
 | `quickFilter` | `boolean \| QuickFilterOptions` | Global client-side search — filters rows, or highlights matching cells with `behavior: "find"` |
 | `filterDebounceMs` | `number` | Default column-filter debounce |

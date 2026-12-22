@@ -1,5 +1,5 @@
 import { HeaderHeightOptions, resolveHeaderHeights } from "./headerGeometry";
-import { FilterItem, FilterModel } from "../interfaces/filter";
+import { FilterDef, FilterItem, FilterModel } from "../interfaces/filter";
 import { IRowModel, IRowModelRequestParams, RowDataChangeReason, RowDataDiff, RowMoveResult, RowMoveTarget, RowTransaction, RowTransactionResult, ServerSideRefreshOptions } from "../interfaces/iRowModel";
 import { Column } from "../column/column";
 import { ClientSideRowModel } from "../csrm/clientSide";
@@ -216,6 +216,10 @@ export class GridCore implements IGridCore {
   // Guards one-time seeding of the initial sort (ColDef sort/sortIndex + grid initialSort) so later
   // columnDefs updates don't clobber the user's manual sorting.
   private initialSortSeeded = false;
+  // One-time seeding of the filter model (ColDef.initialFilter + grid initialFilterModel) and of
+  // the row-group model (ColDef.rowGroup / rowGroupIndex), like initialSortSeeded.
+  private initialFilterSeeded = false;
+  private initialRowGroupSeeded = false;
 
   // Quick-filter (global search) state. Resolved match-mode / case-sensitivity default from the
   // quickFilter grid option; the widget may override them at runtime. Client-side row model only.
@@ -609,6 +613,7 @@ export class GridCore implements IGridCore {
       commitOnBlur: options.commitOnBlur ?? true,
       showSortPriority: options.showSortPriority ?? "multi",
       initialSort: options.initialSort,
+      initialFilterModel: options.initialFilterModel,
       reevaluateOnEdit: options.reevaluateOnEdit ?? true,
       groupDisplayType: options.groupDisplayType ?? "singleColumn",
       groupColumnDef: options.groupColumnDef,
@@ -724,8 +729,10 @@ export class GridCore implements IGridCore {
     const changedSortColIds = this.reconcileSortModelColumns();
     const { droppedCols: droppedFilterCols } = this.reconcileFilterModelColumns();
     const filtersDropped = droppedFilterCols.length > 0;
+    const seededFilterCols = this.seedInitialFilter();
     this.reconcileAggregateModelColumns();
     this.reconcileGroupModelColumns();
+    const seededRowGroups = this.seedInitialRowGroups();
     this.reconcilePivotModelColumns();
     this.refreshPivotResultColumnDefs();
     // One-time: apply the initial pivot options now that columns exist to resolve against. The
@@ -748,7 +755,8 @@ export class GridCore implements IGridCore {
     // Dropping a filtered column changes the effective row set. A "filter" request re-runs both
     // filtering and sorting; a "sort" request deliberately skips filtering, which previously left
     // rows constrained by a filter that no longer existed until the next full model refresh.
-    if (filtersDropped) {
+    // A seeded filter or grouping changes the row set too, so it takes the same full re-derive.
+    if (filtersDropped || seededFilterCols.length > 0 || seededRowGroups) {
       const range = this.pageRangeFor("filter");
       this.applyRowModelRequest(() => this.createRowModelRequest(
         "filter",
@@ -776,6 +784,12 @@ export class GridCore implements IGridCore {
     }
     this.reconcileSelectionAfterColumnDefs(rangeSnapshot, activeComparatorChanged, filtersDropped);
     this.emitColumnsChanged({ reason: "defs" });
+    if (seededRowGroups) this.emitColumnsChanged({ reason: "group" });
+    if (seededFilterCols.length > 0) {
+      const pair = this.eventColIds(seededFilterCols);
+      this.emitColumnsChanged({ reason: "filter", changedColIds: pair.colIds, changedColInstanceIds: pair.colInstanceIds });
+      this.emit("filterChanged", { source: "columns", changedColIds: pair.colIds, changedColInstanceIds: pair.colInstanceIds });
+    }
     if (changedSortColIds.length > 0) {
       this.emitColumnsChanged({ reason: "sort", ...this.columnsChangedIds(changedSortColIds) });
     }
@@ -914,6 +928,65 @@ export class GridCore implements IGridCore {
     }
 
     return covered.size > 0;
+  }
+
+  /**
+   * Seed the filter model once, with the first column definitions that have any: `ColDef.initialFilter`
+   * first, then grid `initialFilterModel` for columns not covered that way. A column that already
+   * carries a filter (set through the API before the columns arrived) keeps it. Returns the
+   * columns that gained a filter.
+   */
+  private seedInitialFilter(): Column[] {
+    if (this.initialFilterSeeded) return [];
+    const leaves = this.columnModel.getLeaves().filter(c => !c.isInternal());
+    if (leaves.length === 0) return [];
+    this.initialFilterSeeded = true;
+    const covered = new Set(this.filters.items.map(item => item.col.instanceID));
+    const added: FilterItem[] = [];
+    const take = (col: Column | undefined, filters: FilterDef[] | undefined, join?: "and" | "or") => {
+      if (!col || col.isInternal() || col.filter === false || covered.has(col.instanceID)) return;
+      if (!Array.isArray(filters) || filters.length === 0) return;
+      covered.add(col.instanceID);
+      added.push({ col, key: col.key, filters: filters.map(f => ({ ...f })), ...(join ? { join } : {}) });
+    };
+    for (const col of leaves) take(col, col.initialFilter?.filters, col.initialFilter?.join);
+    for (const entry of this.options.initialFilterModel ?? []) {
+      take(this.resolveModelColumn({ key: entry.colId }), entry.filters, entry.join);
+    }
+    if (added.length === 0) return [];
+    this.filters.setItems([...this.filters.items, ...added]);
+    return added.map(item => item.col);
+  }
+
+  /**
+   * Seed the row-group model once from `ColDef.rowGroup` / `rowGroupIndex` (ordered by index, then
+   * definition order), with the first column definitions that have any. Skipped when grouping is
+   * already set (the API got there first) and, with a warning, under tree data. Returns whether
+   * it grouped.
+   */
+  private seedInitialRowGroups(): boolean {
+    if (this.initialRowGroupSeeded) return false;
+    const leaves = this.columnModel.getLeaves().filter(c => !c.isInternal());
+    if (leaves.length === 0) return false;
+    this.initialRowGroupSeeded = true;
+    const flagged = leaves.filter(c => c.initialRowGroup);
+    if (flagged.length === 0 || this.groupColumns.length > 0) return false;
+    if (this.options.treeData) {
+      console.warn("ColDef.rowGroup is ignored under tree data: column-value grouping cannot be combined with it.");
+      return false;
+    }
+    for (const col of flagged) {
+      if (!col.groupable) console.warn(`Column "${col.colId}" sets rowGroup but is not groupable; rowGroup is ignored.`);
+    }
+    const ordered = flagged
+      .map((c, i) => ({ c, order: c.initialRowGroupIndex ?? Number.MAX_SAFE_INTEGER, tie: i }))
+      .sort((a, b) => (a.order - b.order) || (a.tie - b.tie))
+      .map(({ c }) => c.colId);
+    const resolved = this.resolveRoleColumns(ordered, "group");
+    if (resolved.length === 0) return false;
+    this.groupColumns = resolved;
+    this.columnModel.setRowGroupColumns(resolved, this.options.groupDisplayType, false);
+    return true;
   }
 
   private reconcileSortModelColumns(): string[] {

@@ -513,6 +513,20 @@ api.setFilterModel([
 ]);
 ```
 
+To start filtered, pass the same items as `initialFilterModel`, or give one column its own
+`initialFilter: { filters, join }` (which wins for that column). Both are applied once, with the
+first column definitions; later filter changes are the user's to keep:
+
+```ts
+const options = {
+  initialFilterModel: [{ colId: "amount", filters: [{ type: FilterType.GTE, values: [100] }] }],
+  columnDefs: [
+    { colId: "status", key: "status", initialFilter: { filters: [{ type: FilterType.IN, values: ["open"] }] } },
+    { colId: "amount", key: "amount", type: ColumnType.NUMBER },
+  ],
+} satisfies GridOptions;
+```
+
 ## External filter
 
 A filter the application owns — a toolbar outside the grid, a route parameter,

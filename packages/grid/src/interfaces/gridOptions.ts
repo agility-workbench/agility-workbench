@@ -53,7 +53,7 @@ import type {
   GridEventTooltipParams,
   GridEventViewportChangedParams,
 } from "../events/events";
-import type { SavedViewsOptions, SheetsOptions } from "./gridView";
+import type { GridViewFilterState, SavedViewsOptions, SheetsOptions } from "./gridView";
 import { DEFAULT_LOCALE_TEXT, defaultLocaleText, type GetLocaleText, type GridLocaleText, type LocaleTextResolver } from "./locale";
 
 /**
@@ -2049,6 +2049,13 @@ export interface GridOptions<TData = any> {
    */
   initialSort?: InitialSortItem[];
   /**
+   * Initial filter applied once when the grid first sets up its columns — the same entries
+   * `api.setFilterModel` takes (`{ colId, filters, join }`). A column's own `ColDef.initialFilter`
+   * takes precedence; unknown columns and `filter: false` columns are skipped. Not kept in sync with
+   * later filter changes. The server-side row model sends it with the first rows request.
+   */
+  initialFilterModel?: GridViewFilterState[];
+  /**
    * When the multi-column sort priority number is shown on the sort icon: "multi" (default — only
    * when 2+ columns are sorted), "always" (whenever a column is sorted), or "never".
    */
@@ -2691,7 +2698,7 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   getGroupChildCount: true, groupChildCount: true, groupTotalRow: true, grandTotalRow: true,
   groupTotalRowLabel: true, pivotRowTotals: true, paginationUnknownTotalTooltip: true,
   autosizeColumnsOnDataChange: true, clearSelectionOnBodyClick: true, undoLimit: true,
-  editTrigger: true, readOnlyEdit: true, initialSort: true, showSortPriority: true,
+  editTrigger: true, readOnlyEdit: true, initialSort: true, initialFilterModel: true, showSortPriority: true,
   pinnedRowsEditable: true, rowPinningMenu: true, rowInsertionMenu: true,
   suppressKeyboardEdit: true, suppressTypeToEdit: true, moveAfterEdit: true, commitOnBlur: true,
   reevaluateOnEdit: true, groupDisplayType: true, groupColumnDef: true,

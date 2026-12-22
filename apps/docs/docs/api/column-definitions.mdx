@@ -93,6 +93,17 @@ and a custom `comparator`. `filter` selects a built-in panel or custom matcher
 (`GridOptions.floatingFilter`) empty; a column with a filter shows one there by
 default. See [Floating filters](../examples/filtering.mdx#floating-filters).
 
+| Field | Purpose |
+| --- | --- |
+| `initialFilter` | `{ filters: [{ type, values }], join }` — the column's starting filter, the shape of a `setFilterModel` entry without its `colId`. Applied once, with the first column definitions; wins over `GridOptions.initialFilterModel` for this column; ignored on a `filter: false` column. Later filter changes are not overwritten by a columnDefs update |
+
+## Row grouping
+
+| Field | Purpose |
+| --- | --- |
+| `rowGroup` | `true` groups rows by this column from the start, as if `setRowGroupColumns` had listed it. Applied once, with the first column definitions, so ungrouping afterwards sticks. Ignored, with a warning, on a `groupable: false` column and under tree data |
+| `rowGroupIndex` | The column's level in that initial grouping (lower = outer); implies `rowGroup`. Columns with `rowGroup` and no index follow the indexed ones, in definition order |
+
 ## Components
 
 | Field | Content |

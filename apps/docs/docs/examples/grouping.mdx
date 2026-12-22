@@ -33,6 +33,19 @@ api.setRowGroupColumns(["region", "country"]);
 api.setAllGroupsExpanded(true);
 ```
 
+To start grouped without an API call (handy for React props and Angular inputs), flag the columns
+on their definitions instead: `rowGroup: true`, with `rowGroupIndex` to order the levels. This is
+read once, with the first column definitions, so a user who ungroups stays ungrouped when the
+definitions change later:
+
+```ts
+columnDefs: [
+  { colId: "region", key: "region", label: "Region", rowGroupIndex: 0 },
+  { colId: "country", key: "country", label: "Country", rowGroupIndex: 1 },
+  { key: "revenue", label: "Revenue", type: ColumnType.CURRENCY, aggFunc: "sum" },
+],
+```
+
 Use `groupRowsSelectable: true` when generated group rows should participate in
 selection, navigation, and copying.
 

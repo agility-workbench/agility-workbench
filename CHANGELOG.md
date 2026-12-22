@@ -3,6 +3,19 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## Unreleased
+
+### Features
+
+- **Start grouped and filtered from the column definitions.** `ColDef.rowGroup` (with
+  `rowGroupIndex` to order the levels) groups rows from the start, as if `setRowGroupColumns` had
+  listed the column; `ColDef.initialFilter` and the grid-level `initialFilterModel` (the
+  `setFilterModel` shape, the column's own entry winning) start the grid filtered, and fire
+  `filterChanged` with `source: "columns"`. Like `ColDef.sort` and `aggFunc`, all three are read
+  once, with the first column definitions, so React props and Angular inputs can declare the
+  starting view and a user's later changes survive a columnDefs update. A `groupable: false`
+  column, tree data and `filter: false` columns are skipped. (Finding #46.)
+
 ## 1.22.0 — 2026-12-22
 
 ### Features

@@ -221,6 +221,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
   readonly showSortPriority = input<GridOptions["showSortPriority"]>();
 
   // --- filtering ---
+  readonly initialFilterModel = input<GridOptions["initialFilterModel"]>();
   readonly quickFilter = input<GridOptions["quickFilter"]>();
   readonly filterDebounceMs = input<GridOptions["filterDebounceMs"]>();
 
