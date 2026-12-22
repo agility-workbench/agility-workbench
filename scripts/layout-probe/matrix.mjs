@@ -31,6 +31,10 @@ export const CASES = [
   { name: "checkboxes-unpinned", config: { pinned: "left", checkboxes: "unpinned" } },
   { name: "aggregates", config: { pinned: "both", aggregates: true }, sequences: ["scrolled", "headerHeight"] },
   { name: "pagination", config: { pinned: "both", pagination: true } },
+  // domLayout "autoHeight": the root grows to its rows (60, more than the 320px height step holds),
+  // the body never scrolls vertically and every row is drawn; with pagination, a page of them.
+  { name: "dom-auto-height", config: { pinned: "both", rows: 60, domAutoHeight: true }, sequences: ["scrolled"] },
+  { name: "dom-auto-height-paged", config: { pinned: "both", rows: 300, pagination: true, domAutoHeight: true, toolbar: true } },
   // paginationAutoPageSize: at every width and height the page is exactly the rows that fit the
   // body — no vertical scrollbar, and less than one row of room left (auto-page-* checks).
   {

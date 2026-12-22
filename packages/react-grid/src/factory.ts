@@ -53,6 +53,7 @@ export function getGridOptions(props: GridProps): GridOptions {
   setIfDefined(options, "rowHover", props.rowHover);
   setIfDefined(options, "columnHover", props.columnHover);
   setIfDefined(options, "zebraRows", props.zebraRows);
+  setIfDefined(options, "domLayout", props.domLayout);
   setIfDefined(options, "getRowClass", props.getRowClass);
   setIfDefined(options, "getRowStyle", props.getRowStyle);
   setIfDefined(options, "getRowPresentation", adaptReactGetRowPresentation(props.getRowPresentation));

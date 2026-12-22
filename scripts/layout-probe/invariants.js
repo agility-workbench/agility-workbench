@@ -38,6 +38,9 @@
  *                                  `data-expect-auto-page-size`) the page's rows fit the body with
  *                                  no vertical scrolling, and less than a row of room is left over
  *                                  (the last page excepted)
+ *   auto-height-scroll / auto-height-undrawn   under domLayout "autoHeight" (host marked
+ *                                  `data-expect-dom-auto-height`) the body never scrolls vertically
+ *                                  and the drawn rows reach the bottom of the content
  *   flex-gap / flex-overflow       with ColDef.flex columns in the centre (host marked
  *                                  `data-flex-min-content`), whenever their mins fit, the centre's
  *                                  columns fill its viewport exactly: no gap, no overflow
@@ -747,6 +750,27 @@
               content: r2(bottom - top), body: bodyEl.clientHeight, rowHeight: r2(rowH),
             });
           }
+        }
+      }
+    }
+
+    /* ---- 12a. domLayout "autoHeight": the grid is as tall as its rows ---- */
+    if (root.closest("[data-expect-dom-auto-height]")) {
+      if (bodyEl.scrollHeight > bodyEl.clientHeight + 1) {
+        err("auto-height-scroll", "domLayout autoHeight: the body scrolls vertically", {
+          content: bodyEl.scrollHeight, body: bodyEl.clientHeight,
+        });
+      }
+      var drawn = list(body.center.querySelectorAll(".pte-row")).filter(present);
+      var spacerH = num(body.center.style.height);
+      if (drawn.length && spacerH > 0) {
+        var lowest = -Infinity;
+        drawn.forEach(function (row) { lowest = Math.max(lowest, box(row).bottom); });
+        var covered = lowest - box(body.center).top;
+        if (covered < spacerH - CELL_TOL) {
+          err("auto-height-undrawn", "domLayout autoHeight: rows below " + r2(covered) + "px of " + spacerH + "px are not drawn", {
+            drawnTo: r2(covered), content: spacerH, rows: drawn.length,
+          });
         }
       }
     }

@@ -2659,6 +2659,28 @@
   overflow-anchor: none;
 }
 
+/* domLayout "autoHeight": the grid is as tall as its rows. The root drops its container-filling
+   height, the body grows to the sections' content height and never scrolls vertically (the page
+   does), so the row window — sized from the body's height — covers every row. */
+.pte-root.pte-dom-auto-height {
+  height: auto;
+}
+
+.pte-root.pte-dom-auto-height .pte-body-frame {
+  flex: 0 0 auto;
+  height: auto;
+}
+
+.pte-root.pte-dom-auto-height .pte-body {
+  height: auto;
+  overflow-y: hidden;
+}
+
+/* With no rows to grow to, keep room for the empty / loading message. */
+.pte-root.pte-dom-auto-height:has(> .pte-norows-overlay:not(.hidden), > .pte-loading-overlay:not(.hidden)) .pte-body {
+  min-height: 120px;
+}
+
 /* Frozen application rows and mirrored group rows. Each band repeats the body's four horizontal
    sections so pinned columns remain pinned and the center follows the grid's horizontal scroll. */
 .pte-pinned-rows {

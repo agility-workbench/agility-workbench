@@ -259,6 +259,10 @@ export class GridRenderer {
     if (this.core.options.showColumnButtonsOnHover) {
       this.root.classList.add("pte-column-buttons-on-hover");
     }
+    // domLayout "autoHeight": the root grows to its rows (CSS); the body's ResizeObserver then
+    // sizes the pool to every row, so the window covers the whole page.
+    this.root.classList.toggle("pte-dom-auto-height", this.core.options.domLayout === "autoHeight");
+    this._warnAutoHeightConflicts();
     this._rootAttachmentRenderer = new RootAttachmentRenderer(this.root);
     this._iconRenderer = new IconRenderer(this.root, this.core.id);
     this._themeRenderer = new ThemeRenderer(this.root);
@@ -903,7 +907,10 @@ export class GridRenderer {
         // paginationAutoPageSize sizes pages from the body's height (the strip has just settled
         // it). The footer's own height does not depend on the page size, so re-paging here cannot
         // feed back into another resize; the core re-pages only when the row count that fits moves.
-        this.core.setPageViewportHeight(bodyWrapper.body.clientHeight);
+        // Under domLayout "autoHeight" the body's height FOLLOWS the page size, so it cannot decide it.
+        if (this.core.options.domLayout !== "autoHeight") {
+          this.core.setPageViewportHeight(bodyWrapper.body.clientHeight);
+        }
         this._bodyViewportRenderer.recomputeView();
         // Before the core's first viewportChanged there is no pool to resize; that event sizes it.
         if (this._poolSize > 0) this._maybeUpdatePoolSize();
@@ -1233,6 +1240,27 @@ export class GridRenderer {
     });
   }
 
+  /** Switch between the two `domLayout` modes on a live grid. */
+  private _applyDomLayout(): void {
+    const autoHeight = this.core.options.domLayout === "autoHeight";
+    this.root.classList.toggle("pte-dom-auto-height", autoHeight);
+    this._warnAutoHeightConflicts();
+    // The body stops (or starts) scrolling: the window restarts at the top and the pool resizes
+    // to the new body height (the ResizeObserver follows up once the layout settles).
+    const body = this._bodyViewportRenderer?.getRefs().body;
+    if (autoHeight && body) body.scrollTop = 0;
+    this._bodyViewportRenderer?.recomputeView();
+    if (this._poolSize > 0) this._maybeUpdatePoolSize();
+  }
+
+  private _autoHeightWarned = false;
+  private _warnAutoHeightConflicts(): void {
+    if (this._autoHeightWarned || this.core.options.domLayout !== "autoHeight") return;
+    if (!this.core.isPaginationAutoPageSize()) return;
+    this._autoHeightWarned = true;
+    console.warn("paginationAutoPageSize is ignored under domLayout \"autoHeight\": the grid's height follows its rows, so it cannot decide the page size.");
+  }
+
   _maybeUpdatePoolSize(params?: GridEventViewportChangedParams) {
     const rowHeightPx = params?.rowHeightPx ?? this.core.getOptions().rowHeight ?? this.rowHeight;
     const overscanRowCount = params?.overscanRowCount ?? this.core.getOptions().overscanRowCount ?? 0;
@@ -1428,6 +1456,7 @@ export class GridRenderer {
 
     this.root.classList.toggle("pte-text-selection", options.cellSelection === "text");
     this.root.classList.toggle("pte-column-buttons-on-hover", options.showColumnButtonsOnHover);
+    if (previous.domLayout !== this.core.options.domLayout) this._applyDomLayout();
 
     if (previous.ariaLabel !== options.ariaLabel || previous.ariaLabelledBy !== options.ariaLabelledBy) {
       this._applyGridLabel();
@@ -2303,6 +2332,16 @@ export class GridRenderer {
     }
 
     const refs = this._bodyViewportRenderer.getRefs();
+    // Under domLayout "autoHeight" the body does not scroll and every row is drawn: the page (or
+    // whichever ancestor scrolls) brings the row into view instead.
+    if (this.core.options.domLayout === "autoHeight") {
+      const rowEl = refs.centerViewport.querySelector<HTMLElement>(`[data-view-idx="${viewIdx}"]`);
+      rowEl?.scrollIntoView?.({
+        block: position === "auto" ? "nearest" : position === "top" ? "start" : position === "bottom" ? "end" : "center",
+        inline: "nearest",
+      });
+      return;
+    }
     // Body positions are compacted for application-pinned model rows, and the effective viewport top
     // is inset by the sticky ancestor chain that will dock above the row — otherwise the row would
     // technically be in view but sitting hidden underneath the overlay.

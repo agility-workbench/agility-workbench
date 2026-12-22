@@ -47,6 +47,7 @@ export function getGridOptions(grid: AwbGrid, adapters: NgAdapters): GridOptions
   setIfDefined(options, "rowHover", grid.rowHover());
   setIfDefined(options, "columnHover", grid.columnHover());
   setIfDefined(options, "zebraRows", grid.zebraRows());
+  setIfDefined(options, "domLayout", grid.domLayout());
   setIfDefined(options, "getRowClass", grid.getRowClass());
   setIfDefined(options, "getRowStyle", grid.getRowStyle());
   setIfDefined(

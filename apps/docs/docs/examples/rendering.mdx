@@ -32,6 +32,25 @@ Virtualization is automatic: the renderer maintains a small reusable row pool
 and slides it over the current viewport. Left, center, and right column
 sections stay synchronized without additional configuration.
 
+## Growing to fit the rows
+
+By default the grid fills its container, which needs a height, and the body scrolls. With
+`domLayout: "autoHeight"` the grid is as tall as its rows instead: give the container no height,
+and the page scrolls. With pagination the grid is as tall as one page.
+
+```ts
+const options = {
+  domLayout: "autoHeight",
+  pagination: true,
+  pageSize: 25,
+} satisfies GridOptions;
+```
+
+Every row is drawn (there is no vertical virtualization to do), so use it for tens or a few hundred
+rows, not for large data. `paginationAutoPageSize` is ignored, with a warning, because the height
+now follows the page instead of choosing it; sticky group rows do not stick, since the body no
+longer scrolls. Switch between the two at runtime with `updateGridOptions({ domLayout })`.
+
 ## Row heights per row
 
 ```ts

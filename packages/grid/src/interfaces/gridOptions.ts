@@ -522,6 +522,9 @@ export type QuickFilterMatchMode = "substring" | "multiTerm" | "wholeCell";
 export type QuickFilterBehavior = "filter" | "find";
 
 /** One entry of a grid-level initial sort: a column id and its direction, in priority order. */
+/** `GridOptions.domLayout`: whether the grid fills its container ("normal") or grows to its rows. */
+export type DomLayout = "normal" | "autoHeight";
+
 export interface InitialSortItem {
   colId: string;
   dir: "asc" | "desc";
@@ -1407,6 +1410,15 @@ export interface GridOptions<TData = any> {
    * (`--pte-row-alt-bg-color`) for zebra striping. Defaults to false.
    */
   zebraRows?: boolean;
+  /**
+   * How the grid takes its height. "normal" (default): the grid fills its container's height and
+   * the body scrolls. "autoHeight": the grid is as tall as its rows — every row (of the page, with
+   * pagination) is drawn, the body never scrolls vertically and the page scrolls instead; give the
+   * container no fixed height. Meant for small row counts: nothing is virtualized vertically.
+   * `paginationAutoPageSize` is ignored (with a warning) and sticky group rows do not stick.
+   * Updatable at runtime.
+   */
+  domLayout?: DomLayout;
   /**
    * Conditional per-row CSS class(es). Called for each rendered row; return a class name, a
    * space-separated string, an array, or nothing. Applied on top of the grid's own row classes and
@@ -2433,6 +2445,7 @@ export interface InternalGridOptions extends GridOptions {
   rowHover: boolean;
   columnHover: boolean;
   zebraRows: boolean;
+  domLayout: DomLayout;
   ariaLabel?: string;
   ariaLabelledBy?: string;
   highlightActiveCell: boolean;
@@ -2530,6 +2543,7 @@ export const RUNTIME_OPTION_KEYS = [
   "rowHover",
   "columnHover",
   "zebraRows",
+  "domLayout",
   "getRowClass",
   "getRowStyle",
   "getRowPresentation",
@@ -2671,7 +2685,7 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   columnVirtualization: true, overscanColumnCount: true, enableRtl: true,
   maxColumnWidth: true, allowExportAsCSV: true, allowExportAsExcel: true, pagination: true,
   paginationControls: true, rowNumbers: true, rowHover: true, columnHover: true, zebraRows: true,
-  getRowClass: true, getRowStyle: true, getRowPresentation: true, onCellClicked: true,
+  domLayout: true, getRowClass: true, getRowStyle: true, getRowPresentation: true, onCellClicked: true,
   onRowClicked: true, onCellDoubleClicked: true, onRowDoubleClicked: true,
   onBeforeCellCommit: true, isExternalFilterPresent: true, doesExternalFilterPass: true,
   fillOperation: true, onCellValueChanged: true,

@@ -493,6 +493,7 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
         rowDragMultiRow: props.rowDragMultiRow ?? false,
         isRowDraggable: props.isRowDraggable,
         autosizeColumnsOnDataChange: props.autosizeColumnsOnDataChange,
+        domLayout: props.domLayout,
       });
     }, [
       props.rowHover,
@@ -528,6 +529,7 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
       props.rowDragMultiRow,
       props.isRowDraggable,
       props.autosizeColumnsOnDataChange,
+      props.domLayout,
     ]);
 
     useLayoutEffect(() => {

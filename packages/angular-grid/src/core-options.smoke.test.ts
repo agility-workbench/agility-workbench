@@ -15,6 +15,7 @@ import { mountGridHost, syncGridInputs } from "./test-utils";
       [columnDefs]="cols"
       rowIdKey="id"
       [autosizeColumnsOnDataChange]="autosize"
+      [domLayout]="domLayout"
       [clearSelectionOnBodyClick]="clearOnBodyClick"
       [selectionPersistence]="selectionPersistence"
       [selectAllScope]="selectAllScope"
@@ -26,6 +27,7 @@ import { mountGridHost, syncGridInputs } from "./test-utils";
 class CoreOptionsHost {
   api: IGridAPI | null = null;
   autosize = false;
+  domLayout: GridOptions["domLayout"];
   clearOnBodyClick = true;
   selectionPersistence: GridOptions["selectionPersistence"];
   selectAllScope: GridOptions["selectAllScope"];
@@ -135,6 +137,18 @@ describe("AwbGrid core option forwarding", () => {
     host.rows = [{ id: "1", name: "An even longer value than the last one, which would widen the column again" }];
     await syncGridInputs(fixture);
     expect(column.computedWidth).toBe(widened);
+  });
+
+  it("switches domLayout on a mounted grid (finding #33)", async () => {
+    const { fixture, host } = await mountGridHost(CoreOptionsHost);
+    const gridRoot = () => (fixture.nativeElement as HTMLElement).querySelector(".pte-root")!;
+    expect(gridRoot().classList.contains("pte-dom-auto-height")).toBe(false);
+    host.domLayout = "autoHeight";
+    await syncGridInputs(fixture);
+    expect(gridRoot().classList.contains("pte-dom-auto-height")).toBe(true);
+    host.domLayout = undefined;
+    await syncGridInputs(fixture);
+    expect(gridRoot().classList.contains("pte-dom-auto-height")).toBe(false);
   });
 
   it("preserves computed widths after data changes when autosizeColumnsOnDataChange is disabled", async () => {

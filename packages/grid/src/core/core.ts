@@ -25,6 +25,7 @@ import {
   RowPresentation,
   RowPresentationParams,
   RuntimeGridOptions,
+  DomLayout,
   TreeDataKeyboardNavigationMode,
   resolvePaginationControlsOptions,
   resolveQuickFilterOptions,
@@ -509,6 +510,7 @@ export class GridCore implements IGridCore {
       rowHover: options.rowHover ?? true,
       columnHover: isTrue(options.columnHover),
       zebraRows: isTrue(options.zebraRows),
+      domLayout: resolveDomLayout(options.domLayout),
       getRowClass: options.getRowClass,
       getRowStyle: options.getRowStyle,
       getRowPresentation: options.getRowPresentation,
@@ -2970,6 +2972,7 @@ export class GridCore implements IGridCore {
       rowDragMultiRow: isTrue(options.rowDragMultiRow),
       // Unset falls back to the construction default, which depends on the row model.
       autosizeColumnsOnDataChange: options.autosizeColumnsOnDataChange ?? (this.rowModel.getType() === "serverSide"),
+      domLayout: resolveDomLayout(options.domLayout),
     });
 
     if (cellSelectionBecameDisabled || columnSelectionBecameDisabled) {
@@ -5770,4 +5773,9 @@ export class GridCore implements IGridCore {
     this.flushAsyncTransactions();
   }
 
+}
+
+/** `GridOptions.domLayout`, with anything but "autoHeight" meaning the default. */
+function resolveDomLayout(value: unknown): DomLayout {
+  return value === "autoHeight" ? "autoHeight" : "normal";
 }

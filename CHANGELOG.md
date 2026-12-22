@@ -15,6 +15,12 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   once, with the first column definitions, so React props and Angular inputs can declare the
   starting view and a user's later changes survive a columnDefs update. A `groupable: false`
   column, tree data and `filter: false` columns are skipped. (Finding #46.)
+- **`domLayout: "autoHeight"`: the grid grows to fit its rows.** The grid is as tall as its rows
+  (one page of them with pagination) instead of filling its container: give the container no
+  height and the page scrolls. Every row is drawn, the body never scrolls vertically, and keyboard
+  navigation scrolls the page to keep the active row in view. Meant for small row counts.
+  `paginationAutoPageSize` is ignored with a warning, and sticky group rows do not stick. Updatable
+  at runtime, and a live prop/input in both wrappers. (Finding #33.)
 
 ## 1.22.0 — 2026-12-22
 

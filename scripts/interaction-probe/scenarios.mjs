@@ -209,6 +209,45 @@ export const SCENARIOS = [
     },
   },
 
+  {
+    // domLayout "autoHeight": the body never scrolls, so moving the cursor below the window has to
+    // scroll the PAGE to keep the active row in view (ensureRowVisible → scrollIntoView).
+    name: "auto-height-keyboard",
+    directions: ["ltr"],
+    config: { pinned: "both", rows: 80, domAutoHeight: true },
+    async run(t) {
+      await t.step("click-first-row", async () => {
+        await t.page.evaluate("window.scrollTo(0, 0)");
+        await t.settle();
+        const p = await t.q("cellPoint", 0, 2);
+        t.expect(p && p.clipped > 4, "the first row's cell is visible", { p });
+        await t.page.click(p);
+        const a = await t.q("activeCell");
+        t.expectEqual(a.viewIdx, 0, "click makes row 0 active");
+      });
+      for (let i = 1; i <= 60; i++) {
+        await t.step(`ArrowDown#${i}`, async () => {
+          await t.page.press("ArrowDown");
+          await t.settle();
+          const a = await t.q("activeCell");
+          t.expectEqual([a.exists, a.viewIdx], [true, i], `ArrowDown moves to row ${i}`);
+          const inWindow = await t.page.evaluate(`(() => {
+            const el = document.getElementById(${JSON.stringify(a.id)});
+            const r = el.getBoundingClientRect();
+            return r.top >= -0.6 && r.bottom <= window.innerHeight + 0.6;
+          })()`);
+          t.expect(inWindow, "the active row is inside the browser window", { rect: a.rect });
+          const bodyScroll = await t.page.evaluate(`document.querySelector(".pte-body").scrollTop`);
+          t.expectEqual(bodyScroll, 0, "the body itself never scrolls");
+        });
+      }
+      await t.step("page-scrolled", async () => {
+        const y = await t.page.evaluate("window.scrollY");
+        t.expect(y > 0, "the page scrolled to follow the cursor", { y });
+      });
+    },
+  },
+
   /* -------------------------------------------------------------- editing ------------------ */
   {
     name: "editing-scroll-out",
