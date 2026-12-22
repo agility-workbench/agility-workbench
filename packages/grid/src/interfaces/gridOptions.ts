@@ -1915,7 +1915,9 @@ export interface GridOptions<TData = any> {
    * When true, every data refresh (after the first) recomputes column widths
    * from the new data and updates affected widths in place. When false, column
    * widths are computed only on the first data load and stay fixed thereafter.
-   * Defaults to true for server-side row models, false for client-side.
+   * Defaults to true for server-side row models, false for client-side. Updatable: a change takes
+   * effect from the next data refresh, and unset returns to that default. `api.autoSizeColumns`
+   * re-measures on demand.
    */
   autosizeColumnsOnDataChange?: boolean;
   /**
@@ -2442,6 +2444,7 @@ export const RUNTIME_OPTION_KEYS = [
   "rowDragManaged",
   "rowDragMultiRow",
   "isRowDraggable",
+  "autosizeColumnsOnDataChange",
 ] as const;
 
 /**

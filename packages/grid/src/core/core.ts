@@ -2820,6 +2820,8 @@ export class GridCore implements IGridCore {
       asyncTransactionWaitMs: resolveAsyncTransactionWaitMs(options.asyncTransactionWaitMs),
       rowDragManaged: isTrue(options.rowDragManaged),
       rowDragMultiRow: isTrue(options.rowDragMultiRow),
+      // Unset falls back to the construction default, which depends on the row model.
+      autosizeColumnsOnDataChange: options.autosizeColumnsOnDataChange ?? (this.rowModel.getType() === "serverSide"),
     });
 
     if (cellSelectionBecameDisabled || columnSelectionBecameDisabled) {

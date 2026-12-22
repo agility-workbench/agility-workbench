@@ -668,6 +668,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
         rowDragManaged: this.rowDragManaged() ?? false,
         rowDragMultiRow: this.rowDragMultiRow() ?? false,
         isRowDraggable: this.isRowDraggable(),
+        autosizeColumnsOnDataChange: this.autosizeColumnsOnDataChange(),
       };
       return () => api.updateGridOptions(opts);
     });

@@ -13,6 +13,10 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   Angular `(sortChanged)` output) now bridges this event, so its payload gains `sortModel`; the
   other fields are unchanged. `GridEventSortChangedParams` is exported, and `SortChangedParams` is
   now an alias of it. (Finding #70.)
+- **`autosizeColumnsOnDataChange` can change on a mounted grid.** `updateGridOptions`, a changed
+  React prop and a changed Angular input now apply it from the next data refresh; unset returns to
+  the row model's default (on for server-side, off for client-side). `api.autoSizeColumns` /
+  `autoSizeAllColumns` remain the one-shot form. (Finding #27.)
 
 ### Fixes
 

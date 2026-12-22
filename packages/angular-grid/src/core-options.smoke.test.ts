@@ -48,6 +48,26 @@ describe("AwbGrid core option forwarding", () => {
     expect(column.computedWidth).toBeGreaterThan(initialWidth);
   });
 
+  it("turns autosizeColumnsOnDataChange on and off on a mounted grid (finding #27)", async () => {
+    const { fixture, host } = await mountGridHost(CoreOptionsHost);
+    const column = host.api!.getColumnModel().getByColId("name")!;
+    const initialWidth = column.computedWidth;
+
+    // The option applies from the next data refresh: flip it, then change the data.
+    host.autosize = true;
+    await syncGridInputs(fixture);
+    host.rows = [{ id: "1", name: "A much longer value that requires a wider column" }];
+    await syncGridInputs(fixture);
+    const widened = column.computedWidth;
+    expect(widened).toBeGreaterThan(initialWidth);
+
+    host.autosize = false;
+    await syncGridInputs(fixture);
+    host.rows = [{ id: "1", name: "An even longer value than the last one, which would widen the column again" }];
+    await syncGridInputs(fixture);
+    expect(column.computedWidth).toBe(widened);
+  });
+
   it("preserves computed widths after data changes when autosizeColumnsOnDataChange is disabled", async () => {
     const { fixture, host } = await mountGridHost(CoreOptionsHost);
     const column = host.api!.getColumnModel().getByColId("name")!;
