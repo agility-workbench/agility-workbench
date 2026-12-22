@@ -15,6 +15,7 @@ import type { ColDef, DefaultColDef, GroupValueGetterParams } from "./column";
 import type {
   CellValueChangeSource,
   ColumnChangeSource,
+  GridEventSortChangedParams,
   GridEventCellClickedParams,
   GridEventColumnsChangedParams,
   GridEventErrorParams,
@@ -141,18 +142,8 @@ export type ResetPageTrigger = "filter" | "sort" | "quickFilter";
 /** How a replacement `rowData` array is applied. See {@link GridOptions.rowDataMode}. */
 export type RowDataMode = "auto" | "reset" | "diff";
 
-/** Payload for the `onSortChanged` option. */
-export interface SortChangedParams {
-  /** Public ColDef colIds whose sort state changed (when known). */
-  changedColIds?: string[];
-  /** Internal instance ids of those columns. */
-  changedColInstanceIds?: string[];
-  /**
-   * `"user"` for a sort made through the grid's UI (header click or keyboard, column menu, toolbar
-   * sort panel); `"api"` for `setSortModel`, view restores and `columnDefs` changes.
-   */
-  source: ColumnChangeSource;
-}
+/** Payload for the `onSortChanged` option: the `sortChanged` event's payload. */
+export type SortChangedParams = GridEventSortChangedParams;
 
 /** Context passed to the row-level styling callbacks (`getRowClass` / `getRowStyle`). */
 export interface RowClassParams<TData = any> {
@@ -1425,8 +1416,8 @@ export interface GridOptions<TData = any> {
    */
   onSelectionChanged?: (params: GridEventSelectionChangedParams) => void;
   /**
-   * Called when the sort changes (a column is sorted, re-sorted, or cleared). Convenience wrapper
-   * over the `columnsChanged` event with reason "sort".
+   * Called when the sort changes (a column is sorted, re-sorted, or cleared), with the new sort
+   * model. Convenience wrapper over the `sortChanged` event.
    */
   onSortChanged?: (params: SortChangedParams) => void;
   /**

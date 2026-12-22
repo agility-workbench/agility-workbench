@@ -226,13 +226,26 @@ changes nothing, anything under `readOnlyEdit`, `applyTransaction`, a write insi
 ### `columnsChanged`
 
 Columns changed: definitions, a state restore, pinning, visibility, order, sort, filter, grouping
-or pivot. Callback: `onColumnsChanged`. The `onSortChanged` option is called for the
-`reason: "sort"` events only, with `{ changedColIds, changedColInstanceIds, source }`.
+or pivot. Callback: `onColumnsChanged`. A `reason: "sort"` event is followed by
+[`sortChanged`](#sortchanged), which carries the new sort model.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `reason` | `"defs" \| "state" \| "pin" \| "visibility" \| "order" \| "sort" \| "filter" \| "group" \| "pivot" \| "add"` | What changed |
 | `changedColIds` / `changedColInstanceIds` | `string[]` | Optional: the columns affected |
+| `source` | `"user" \| "api"` | See [Telling user changes from your own](#telling-user-changes-from-your-own) |
+
+### `sortChanged`
+
+The sort changed: a column was sorted, re-sorted or cleared, through the header, the column menu,
+the toolbar sort panel, `setSortModel`, a view restore or a `columnDefs` change. Fires right after
+the matching `columnsChanged { reason: "sort" }`, once the rows are re-sorted. Callback:
+`onSortChanged`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `sortModel` | `SortModelItem[]` | The sort model after the change, in priority order — what `api.getSortModel()` returns |
+| `changedColIds` / `changedColInstanceIds` | `string[]` | Optional: the columns whose sort changed |
 | `source` | `"user" \| "api"` | See [Telling user changes from your own](#telling-user-changes-from-your-own) |
 
 ### `columnWidthsChanged`

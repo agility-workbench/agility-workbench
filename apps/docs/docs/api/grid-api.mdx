@@ -173,7 +173,7 @@ api.setSortModel([{ colId: "region", dir: "asc" }, { colId: "revenue", dir: "des
 ```
 
 A model equal to the current one does nothing; otherwise `setSortModel` behaves
-like a header-click sort (`columnsChanged` with `reason: "sort"`, `onSortChanged`,
+like a header-click sort (`sortChanged`, `columnsChanged` with `reason: "sort"`, `onSortChanged`,
 `resetPageOn`, `selectionPersistence`). See
 [Sorting](../examples/sorting.mdx#set-or-toggle-sorting-through-the-api).
 

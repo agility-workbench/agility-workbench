@@ -6,6 +6,7 @@ import type { IRowNode } from "../interfaces/iRowNode";
 import { QuickFilterFindState } from "../interfaces/find";
 import { CellRef, SelectionSnapshot } from "../interfaces/selection";
 import { TreeDataKeyboardNavigationMode } from "../interfaces/gridOptions";
+import type { SortModelItem } from "../interfaces/iGridAPI";
 
 export type GridEventName =
   | "overlayShow"
@@ -44,7 +45,8 @@ export type GridEventName =
   | "rowDragStart"
   | "rowDragMove"
   | "rowDragEnd"
-  | "rowDragCancel";
+  | "rowDragCancel"
+  | "sortChanged";
 
 export type Unsubscribe = () => void;
 
@@ -105,6 +107,25 @@ export type GridEventViewportChangedParams = {
  * application's own restores back into storage.
  */
 export type ColumnChangeSource = "user" | "api";
+
+/**
+ * The sort changed: a column was sorted, re-sorted or cleared, through the UI, `setSortModel`, a
+ * view restore or a `columnDefs` change. Emitted with every `columnsChanged { reason: "sort" }`,
+ * after it; carries the whole new sort model.
+ */
+export type GridEventSortChangedParams = {
+  /** The sort model after the change, in priority order — what `api.getSortModel()` returns. */
+  sortModel: SortModelItem[];
+  /** Public ColDef colIds whose sort state changed (when known). */
+  changedColIds?: string[];
+  /** Internal instance ids of those columns. */
+  changedColInstanceIds?: string[];
+  /**
+   * `"user"` for a sort made through the grid's UI (header click or keyboard, column menu, toolbar
+   * sort panel); `"api"` for `setSortModel`, view restores and `columnDefs` changes.
+   */
+  source: ColumnChangeSource;
+};
 
 export type GridEventColumnsChangedParams = {
   reason: "defs" | "state" | "pin" | "visibility" | "order" | "sort" | "filter" | "group" | "pivot" | "add";
@@ -648,6 +669,7 @@ export interface GridEventMap<TData = any> {
   rowDragEnd: GridEventRowDragEndParams;
   /** A row drag ended without a drop. */
   rowDragCancel: GridEventRowDragCancelParams;
+  sortChanged: GridEventSortChangedParams;
 }
 
 export type GridEventHandler<E extends GridEventName> = (ev: GridEventMap[E]) => void;

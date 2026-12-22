@@ -5,7 +5,7 @@
  *  - onSelectionChanged            → selectionChanged
  *  - onCellValueChanged            → cellValueChanged (every write path that changes the stored
  *                                    value; colId = public colId)
- *  - onSortChanged                 → columnsChanged (reason "sort")
+ *  - onSortChanged                 → sortChanged (with every columnsChanged reason "sort")
  *  - onFilterChanged               → filterChanged (canonical: column filters + quick filter)
  * Consumers can use either the option callback or api.on(...) interchangeably.
  */
@@ -102,6 +102,32 @@ describe("declarative on* callbacks", () => {
     const core = makeGrid({ onSortChanged });
     core.dispatch({ type: "headerAction", action: "toggleSort", colId: colId(core, "qty") });
     expect(onSortChanged).toHaveBeenCalled();
+  });
+
+  it("sortChanged carries the whole new sort model, after columnsChanged", () => {
+    const core = makeGrid();
+    const order: string[] = [];
+    const events: unknown[] = [];
+    core.on("columnsChanged", ev => { if (ev.reason === "sort") order.push("columnsChanged"); });
+    core.on("sortChanged", ev => { order.push("sortChanged"); events.push(ev); });
+    core.dispatch({ type: "sortModelSet", sortItems: [{ key: "qty", dir: "desc" }, { key: "name", dir: "asc" }] });
+    expect(order).toEqual(["columnsChanged", "sortChanged"]);
+    expect(events.at(-1)).toMatchObject({
+      sortModel: [{ colId: "qty", dir: "desc" }, { colId: "name", dir: "asc" }],
+      source: "api",
+    });
+    core.dispatch({ type: "sortModelSet", sortItems: [{ key: "qty", dir: null }] });
+    expect(events.at(-1)).toMatchObject({ sortModel: [{ colId: "name", dir: "asc" }], changedColIds: ["qty"] });
+  });
+
+  it("onSortChanged reports a header sort as a user sort with the model", () => {
+    const onSortChanged = vi.fn();
+    const core = makeGrid({ onSortChanged });
+    core.dispatch({ type: "headerAction", action: "toggleSort", colId: colId(core, "qty"), source: "user" } as never);
+    expect(onSortChanged.mock.calls.at(-1)![0]).toMatchObject({
+      sortModel: [{ colId: "qty", dir: "asc" }],
+      changedColIds: ["qty"],
+    });
   });
 
   it("onFilterChanged fires for column-filter changes with public colIds, and legacy events still fire", () => {

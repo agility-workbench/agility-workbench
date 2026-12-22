@@ -417,16 +417,8 @@ export class GridCore implements IGridCore {
         source: ev.source,
       });
     });
-    this.on("columnsChanged", (ev) => {
-      if (ev.reason === "sort") {
-        o.onSortChanged?.({
-          changedColIds: ev.changedColIds,
-          changedColInstanceIds: ev.changedColInstanceIds,
-          source: ev.source,
-        });
-      }
-      o.onColumnsChanged?.(ev);
-    });
+    this.on("sortChanged", (ev) => o.onSortChanged?.(ev));
+    this.on("columnsChanged", (ev) => o.onColumnsChanged?.(ev));
     this.on("paginationChanged", (ev) => o.onPaginationChanged?.(ev));
     this.on("error", (ev) => o.onError?.(ev));
     this.on("filterChanged", (ev) => o.onFilterChanged?.(ev));
@@ -4122,6 +4114,14 @@ export class GridCore implements IGridCore {
   private emitColumnsChanged(params: Omit<GridEventColumnsChangedParams, "source">): void {
     const flexed = this.columnModel.applyFlexLayout();
     this.emit("columnsChanged", { ...params, source: this.columnChangeSource });
+    if (params.reason === "sort") {
+      this.emit("sortChanged", {
+        sortModel: this.getSortModel().items.map(item => ({ colId: item.col.colId, dir: item.dir })),
+        changedColIds: params.changedColIds,
+        changedColInstanceIds: params.changedColInstanceIds,
+        source: this.columnChangeSource,
+      });
+    }
     if (flexed.length > 0) this.emit("columnWidthsChanged", this.widthsChangedPayload(flexed));
   }
 

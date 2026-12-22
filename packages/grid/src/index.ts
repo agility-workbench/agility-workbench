@@ -312,6 +312,7 @@ export type {
   GridEventRowDragMoveParams,
   GridEventRowDragEndParams,
   GridEventRowDragCancelParams,
+  GridEventSortChangedParams,
   RowDragTarget,
   Unsubscribe,
 } from "./events/events";

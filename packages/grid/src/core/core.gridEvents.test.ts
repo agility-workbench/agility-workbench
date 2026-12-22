@@ -52,6 +52,7 @@ const ALL_EVENTS: { readonly [E in GridEventName]: true } = {
   error: true, rowGroupOpened: true, columnGroupOpened: true, firstDataRendered: true,
   rowDataUpdated: true, bodyScroll: true,
   rowDragStart: true, rowDragMove: true, rowDragEnd: true, rowDragCancel: true,
+  sortChanged: true,
 };
 
 const optionFor = (event: GridEventName) =>

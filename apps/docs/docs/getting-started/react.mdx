@@ -175,7 +175,7 @@ inputs the same way.
   onRowDoubleClicked={(event) => console.log(event.rowId)}
   onCellValueChanged={(event) => saveChange(event)}
   onSelectionChanged={(event) => console.log(event.snapshot)}
-  onSortChanged={(event) => console.log(event.changedColIds)}
+  onSortChanged={(event) => console.log(event.sortModel)}
   onFilterChanged={(event) => console.log(event.source, event.changedColIds)}
   onColumnsChanged={(event) => {
     if (event.source === "user") saveLayout(apiRef.current?.getColumnState());

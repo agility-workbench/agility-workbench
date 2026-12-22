@@ -23,17 +23,16 @@ const ALL_EVENTS: Record<GridEventName, true> = {
   keyboardNavigationModeChanged: true, pivotChanged: true, pivotColumnLimitReached: true, error: true,
   rowGroupOpened: true, columnGroupOpened: true, firstDataRendered: true, rowDataUpdated: true,
   bodyScroll: true, rowDragStart: true, rowDragMove: true, rowDragEnd: true, rowDragCancel: true,
+  sortChanged: true,
 };
 
 /** [core option callback, output name]. Outputs are named like the event, except `error`, which is
- * `gridError` (an `(error)` binding would also catch native DOM error events on the host).
- * `onSortChanged` is not an event of its own but is bridged to `(sortChanged)` the same way. */
+ * `gridError` (an `(error)` binding would also catch native DOM error events on the host). */
 const BRIDGES: [string, string][] = [
   ...Object.keys(ALL_EVENTS).map((e): [string, string] => [
     `on${e[0].toUpperCase()}${e.slice(1)}`,
     e === "error" ? "gridError" : e,
   ]),
-  ["onSortChanged", "sortChanged"],
 ];
 
 const COLS: NgColDef[] = [{ colId: "id", key: "id", label: "ID" }];

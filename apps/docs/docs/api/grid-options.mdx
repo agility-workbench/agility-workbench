@@ -290,7 +290,7 @@ Each `on*` option is a convenience over one core event — passing it is the sam
 | `onCellDoubleClicked` / `onRowDoubleClicked` | `cellDoubleClicked` / `rowDoubleClicked` | A body cell or row is double-clicked (not when it opened the editor) |
 | `onCellValueChanged` | `cellValueChanged` | A cell's stored value changes, on any write path |
 | `onSelectionChanged` | `selectionChanged` | The selection changes |
-| `onSortChanged` | `columnsChanged` (reason `"sort"`) | The sort changes |
+| `onSortChanged` | `sortChanged` | The sort changes (the payload carries the new sort model) |
 | `onFilterChanged` | `filterChanged` | The effective row filter changes |
 | `onQuickFilterFindChanged` | `quickFilterFindChanged` | The find match count or active match changes |
 | `onHistoryChanged` | `historyChanged` | The undo/redo stacks move |

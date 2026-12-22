@@ -5,6 +5,15 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 
 ## Unreleased
 
+### Features
+
+- **New `sortChanged` event carries the whole sort model.** It fires after every
+  `columnsChanged { reason: "sort" }` with `{ sortModel, changedColIds, changedColInstanceIds,
+  source }`, `sortModel` being what `api.getSortModel()` returns. `onSortChanged` (React prop,
+  Angular `(sortChanged)` output) now bridges this event, so its payload gains `sortModel`; the
+  other fields are unchanged. `GridEventSortChangedParams` is exported, and `SortChangedParams` is
+  now an alias of it. (Finding #70.)
+
 ### Fixes
 
 - **`modelUpdated` (and `onModelUpdated`) now fires for every re-derivation of the view.** It used
