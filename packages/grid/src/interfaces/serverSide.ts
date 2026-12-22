@@ -75,6 +75,14 @@ export interface IServerSidePivot {
   /** The grid shows at most this many generated value columns and drops the rest past it, in
    * header order. A server may use it to stop enumerating pivot values early. */
   maxPivotColumns: number;
+  /**
+   * `pivotRowTotals` is on: besides the pivot value fields, declare one total field per measure —
+   * `pivotKeys: []`, the measure over every pivot value (including values past `maxPivotColumns`)
+   * — and stamp it on the group rows like any field. The grid places those columns before or after
+   * the pivot columns. Absent when the option is off, and never sent while `pivotBy` is empty (the
+   * root fields already are the totals then).
+   */
+  rowTotals?: "before" | "after";
 }
 
 /**
@@ -87,7 +95,8 @@ export interface IServerSidePivotField {
    * response; it is also the `key` a sort on this column is sent with. */
   field: string;
   /** The raw pivot values, one per `pivotBy` key in order (null for the blank value) — the same
-   * raw-value convention as `groupKeys`. Empty when `pivotBy` is empty. */
+   * raw-value convention as `groupKeys`. Empty when `pivotBy` is empty, and for a total field
+   * (requested by `pivot.rowTotals`). */
   pivotKeys: any[];
   /** Key of the source value column (one of `pivot.values[].key`). */
   valueKey: string;
@@ -151,7 +160,8 @@ export interface IServerSideResult {
    * Read on root-listing responses (no `groupKeys`); return it on each one. The grid orders the
    * header itself (`pivotComparator`, else the pivot column's comparator, blanks last), so array
    * order does not matter. Fields naming a measure that was not requested, or with the wrong
-   * number of `pivotKeys`, are ignored. */
+   * number of `pivotKeys` (empty is right for a total field while `pivot.rowTotals` is set), are
+   * ignored. */
   pivotFields?: IServerSidePivotField[];
 }
 

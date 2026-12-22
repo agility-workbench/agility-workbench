@@ -266,6 +266,13 @@ const serverSideDataSource: IServerSideDataSource = {
   never asks for leaf rows while pivoting. With no row groups at all
   (`groupBy: []`), the request is for the grand total: return exactly one row,
   which the grid shows as **Total**.
+- **Total columns.** With [`pivotRowTotals`](./pivot.mdx#totals) on and at least
+  one pivot column, the request carries `pivot.rowTotals: "before" | "after"`.
+  Declare one more field per measure with `pivotKeys: []` — the measure over
+  every pivot value, including values past `maxPivotColumns` — and stamp it on
+  the group rows like any field; the grid places those columns. Without
+  `rowTotals` on the request, a `pivotKeys: []` field is ignored as malformed.
+  Turning the option on or off refetches.
 - **Sorting.** A sort on a generated column arrives with its pivot `field` as
   the `key`. Order the group rows by that value. A sort on a row-group column
   orders the groups as it does without pivot.

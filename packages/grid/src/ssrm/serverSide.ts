@@ -568,6 +568,8 @@ export class ServerSideRowModel<Row extends object = any> implements IRowModel<R
       pivot.columns.map(col => col.key),
       pivot.valueEntries.map(entry => [entry.column.key, entry.colId, entry.type]),
       pivot.maxPivotColumns,
+      // Total columns change the fields the server returns, so toggling them reloads.
+      pivot.columns.length > 0 ? pivot.rowTotals ?? null : null,
     ]);
   }
 

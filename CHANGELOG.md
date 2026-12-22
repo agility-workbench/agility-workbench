@@ -48,6 +48,12 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   `pv:|<valueColId>|<aggregate>`. Ignored without pivot columns. Live through `updateGridOptions`,
   the React prop and the Angular input. `PivotRowTotalsPosition` is exported. (Finding #80, part
   two.)
+- **Server-side pivots get total columns too.** With `pivotRowTotals` on and pivot columns present,
+  the request's `pivot` block (and the aggregation request's) carries `rowTotals: "before" |
+  "after"`; the server declares one total field per measure with `pivotKeys: []` and stamps it on
+  the group rows. Total columns sort by their field and are totalled in the footer through
+  `getAggregates`. Turning the option on or off refetches. `groupTotalRow` / `grandTotalRow` stay
+  client-side only. (Finding #80, part three.)
 
 ### Fixes
 
