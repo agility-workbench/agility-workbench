@@ -371,6 +371,7 @@ export class GridAPI implements IGridAPI {
       this.core.setGroupTotalRows(footers);
     }
     if (has("groupTotalRowLabel")) this.core.setGroupTotalRowLabel(options.groupTotalRowLabel);
+    if (has("pivotRowTotals")) this.core.setPivotRowTotals(options.pivotRowTotals);
     if (has("isRowSelectable")) this.core.setIsRowSelectable(options.isRowSelectable);
     if (has("getRowHeight")) this.core.setGetRowHeight(options.getRowHeight);
 

@@ -17,6 +17,8 @@ export interface BuildPivotResultColDefsParams {
   // headers are structural and take no overlay. Identity/behavior keys are forced afterwards, so
   // the overlay can never make a generated column editable, movable, or filterable.
   pivotResultColumnDef?: Partial<ColDef>;
+  // Label prefix of the total columns (`pivotRowTotals`): the locale's "Total".
+  totalLabel?: string;
 }
 
 // Forced parts lack `label` (composed at the call site), so they satisfy ColDef minus label.
@@ -130,7 +132,7 @@ function groupLabel(col: Column | undefined, node: PivotPathNode): string {
  * aggregate type), so reconciliation can reuse live Column instances across re-discoveries.
  */
 export function buildPivotResultColDefs(params: BuildPivotResultColDefsParams): ColDef[] {
-  const { discovery, pivotColumns, pivotResultColumnDef } = params;
+  const { discovery, pivotColumns, pivotResultColumnDef, totalLabel = "Total" } = params;
   const { valueEntries } = discovery;
   if (valueEntries.length === 0) return [];
 
@@ -161,5 +163,10 @@ export function buildPivotResultColDefs(params: BuildPivotResultColDefsParams): 
     };
   };
 
-  return discovery.roots.map(r => walk(r, 0, ""));
+  const pivoted = discovery.roots.map(r => walk(r, 0, ""));
+  if (!discovery.rowTotals) return pivoted;
+  // Total columns: the root-path leaves (the measure over every pivot value), top-level so each
+  // spans the whole header depth, labelled "Total <measure>".
+  const totals = leafDefs("").map(def => ({ ...def, label: `${totalLabel} ${def.label}` }));
+  return discovery.rowTotals === "before" ? [...totals, ...pivoted] : [...pivoted, ...totals];
 }

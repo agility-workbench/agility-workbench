@@ -237,6 +237,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
   readonly groupTotalRow = input<GridOptions["groupTotalRow"]>();
   readonly grandTotalRow = input<GridOptions["grandTotalRow"]>();
   readonly groupTotalRowLabel = input<GridOptions<TData>["groupTotalRowLabel"]>();
+  readonly pivotRowTotals = input<GridOptions["pivotRowTotals"]>();
   readonly treeData = input<GridOptions<TData>["treeData"]>();
 
   // --- pinned rows ---
@@ -575,6 +576,11 @@ export class AwbGrid<TData = any> implements OnDestroy {
     this.syncEffect(() => {
       const v = this.groupTotalRowLabel();
       return () => api.updateGridOptions({ groupTotalRowLabel: v });
+    });
+
+    this.syncEffect(() => {
+      const v = this.pivotRowTotals();
+      return () => api.updateGridOptions({ pivotRowTotals: v });
     });
 
     // Header heights resolve against each other (an unset level height follows headerHeight), so

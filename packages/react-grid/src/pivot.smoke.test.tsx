@@ -76,6 +76,41 @@ describe("pivot props end-to-end via Grid", () => {
     container.remove();
   });
 
+  it("applies pivotRowTotals at mount and live (finding #80)", async () => {
+    const container = createContainer();
+    const root = createRoot(container);
+    const apiRef = React.createRef<IGridAPI | null>();
+    const render = (pivotRowTotals?: "before" | "after") => act(async () => {
+      root.render(
+        <Grid
+          apiRef={apiRef}
+          data={ROWS}
+          columnDefs={COLUMN_DEFS}
+          rowIdKey="id"
+          pivotMode
+          pivotColumns={["quarter"]}
+          pivotRowTotals={pivotRowTotals}
+          onGridReady={(api) => {
+            api.setRowGroupColumns(["region"]);
+            api.setAggregates([{ colId: "revenue", type: AggregateType.SUM }]);
+          }}
+        />,
+      );
+    });
+
+    await render("after");
+    expect(leafColIds(apiRef.current!)).toEqual([
+      "__pte_group__", "pv:Q1|revenue|sum", "pv:Q2|revenue|sum", "pv:|revenue|sum",
+    ]);
+    await render("before");
+    expect(leafColIds(apiRef.current!)[1]).toBe("pv:|revenue|sum");
+    await render(undefined);
+    expect(leafColIds(apiRef.current!)).not.toContain("pv:|revenue|sum");
+
+    await unmountTestRoot(root);
+    container.remove();
+  });
+
   it("reconciles pivotMode and pivotColumns when the props change", async () => {
     const container = createContainer();
     const root = createRoot(container);

@@ -361,6 +361,10 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
       instanceRef.current?.api.updateGridOptions({ groupTotalRowLabel: props.groupTotalRowLabel });
     }, [props.groupTotalRowLabel]);
 
+    useLayoutEffect(() => {
+      instanceRef.current?.api.updateGridOptions({ pivotRowTotals: props.pivotRowTotals });
+    }, [props.pivotRowTotals]);
+
     // Header heights resolve against each other (an unset level height follows headerHeight), so
     // all three are restated together; an undefined prop falls back. Unchanged heights are a no-op.
     useLayoutEffect(() => {

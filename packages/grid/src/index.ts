@@ -211,6 +211,7 @@ export type {
   PivotPathNode,
   PivotResolution,
   PivotResultColumnDescriptor,
+  PivotRowTotalsPosition,
   PivotValueEntry,
 } from "./interfaces/pivot";
 export type { GridIconMap, GridIconName, GridIconSource } from "./theme/icons";

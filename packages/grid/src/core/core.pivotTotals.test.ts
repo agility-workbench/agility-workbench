@@ -95,3 +95,74 @@ describe("pivot total rows", () => {
     expect(pivotCell(core, nodes[0], "Q1")).toBe(26);
   });
 });
+
+describe("pivotRowTotals (total columns)", () => {
+  const generatedIds = (core: GridCore) =>
+    core.getColumnModel().getLeaves().filter(c => c.isPivotResultColumn()).map(c => c.colId);
+
+  it("adds a total column per measure after the pivot columns, summing every pivot value", () => {
+    const core = makePivotGrid({ pivotRowTotals: "after" });
+    expect(generatedIds(core)).toEqual([
+      pivotLeafColIdFromKey("Q1", "revenue", "sum"),
+      pivotLeafColIdFromKey("Q2", "revenue", "sum"),
+      pivotLeafColIdFromKey("", "revenue", "sum"),
+    ]);
+    const emea = viewNodes(core).find(n => n.groupKey === "EMEA")!;
+    expect(pivotCell(core, emea, "")).toBe(33);
+    const total = core.getColumnModel().getLeaves().find(c => c.colId === pivotLeafColIdFromKey("", "revenue", "sum"))!;
+    expect(total.label).toBe("Total Revenue");
+  });
+
+  it("places them before the pivot columns with \"before\"", () => {
+    const core = makePivotGrid({ pivotRowTotals: "before" });
+    expect(generatedIds(core)[0]).toBe(pivotLeafColIdFromKey("", "revenue", "sum"));
+  });
+
+  it("totals averages from source rows, not as an average of the pivot cells", () => {
+    const core = makePivotGrid({ pivotRowTotals: "after" });
+    core.dispatch({ type: "aggregateModelSet", aggregateModels: [{ key: "revenue", type: AggregateType.AVG }] });
+    core.applyTransaction({ add: [{ id: "7", region: "EMEA", country: "UK", quarter: "Q1", revenue: 30 }] });
+    const emea = viewNodes(core).find(n => n.groupKey === "EMEA")!;
+    // EMEA: Q1 = avg(20, 1, 30) = 17, Q2 = avg(10, 2) = 6; the total is avg(10, 20, 1, 2, 30) = 12.6,
+    // not the 11.5 an average of the two cells would give.
+    expect(pivotCell(core, emea, "Q1", AggregateType.AVG)).toBe(17);
+    expect(pivotCell(core, emea, "", AggregateType.AVG)).toBeCloseTo(12.6);
+  });
+
+  it("includes the pivot values maxPivotColumns dropped, and is not counted against it", () => {
+    const core = makePivotGrid({ pivotRowTotals: "after", maxPivotColumns: 1 });
+    expect(generatedIds(core)).toEqual([
+      pivotLeafColIdFromKey("Q1", "revenue", "sum"),
+      pivotLeafColIdFromKey("", "revenue", "sum"),
+    ]);
+    const emea = viewNodes(core).find(n => n.groupKey === "EMEA")!;
+    expect(pivotCell(core, emea, "")).toBe(33);
+  });
+
+  it("feeds the footer aggregate row and grandTotalRow, and sorts the groups", () => {
+    const core = makePivotGrid({ pivotRowTotals: "after", grandTotalRow: "bottom" });
+    const total = core.getColumnModel().getLeaves().find(c => c.colId === pivotLeafColIdFromKey("", "revenue", "sum"))!;
+    expect(core.getRowModel().getAggregateValues().get(total.instanceID)).toBe(78);
+    expect(pivotCell(core, viewNodes(core).at(-1)!, "")).toBe(78);
+    core.dispatch({ type: "sortModelSet", sortItems: [{ key: total.colId, dir: "desc" }] });
+    expect(viewNodes(core).filter(n => !n.footer).map(n => n.groupKey)).toEqual(["APAC", "EMEA"]);
+  });
+
+  it("can be turned on, moved and off while pivoted", () => {
+    const core = makePivotGrid();
+    const totalId = pivotLeafColIdFromKey("", "revenue", "sum");
+    expect(generatedIds(core)).not.toContain(totalId);
+    core.setPivotRowTotals("before");
+    expect(generatedIds(core)[0]).toBe(totalId);
+    core.setPivotRowTotals("after");
+    expect(generatedIds(core).at(-1)).toBe(totalId);
+    core.setPivotRowTotals(undefined);
+    expect(generatedIds(core)).not.toContain(totalId);
+  });
+
+  it("is ignored without pivot columns, where the generated columns already are the totals", () => {
+    const core = makePivotGrid({ pivotRowTotals: "after" });
+    core.dispatch({ type: "pivotColumnsSet", colIds: [] });
+    expect(generatedIds(core)).toEqual([pivotLeafColIdFromKey("", "revenue", "sum")]);
+  });
+});

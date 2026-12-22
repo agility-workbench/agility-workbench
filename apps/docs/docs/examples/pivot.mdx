@@ -257,8 +257,26 @@ indented), with real numbers in the aggregate cells.
 
 ## Totals
 
-The footer aggregate row always shows a grand total per generated column. Inside
-the table, the grouping footers work while pivoted too (client-side row model):
+The footer aggregate row always shows a grand total per generated column.
+`pivotRowTotals` adds a total *column* per measure — the measure over every
+pivot value — before or after the generated columns:
+
+```ts
+pivotMode: true,
+pivotRowTotals: "after",   // "Total Revenue" after the Q1 … Q4 columns
+```
+
+A total is computed from source rows, like every generated cell (an average
+total is the average of the row's source rows), includes the pivot values
+`maxPivotColumns` dropped, and is not counted against that cap. Total columns
+sort like generated columns, and the footer aggregate row and `grandTotalRow`
+total them too. Without pivot columns the option does nothing — the generated
+columns already are the totals. It is live (`updateGridOptions`, React prop,
+Angular input). On the server-side row model the request asks the server for
+the total fields (see [Server-side pivot](#server-side-pivot)).
+
+Inside the table, the grouping footers work while pivoted too (client-side row
+model):
 
 ```ts
 pivotMode: true,

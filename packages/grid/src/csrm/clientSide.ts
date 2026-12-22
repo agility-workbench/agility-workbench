@@ -437,6 +437,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
         pivotColumns: pivot.columns,
         valueEntries: pivot.valueEntries,
         maxPivotColumns: pivot.maxPivotColumns,
+        rowTotals: pivot.rowTotals,
       });
       const resolution = this.listener.onPivotResult
         ? this.listener.onPivotResult(this.currentRequestId, discovery)
@@ -451,6 +452,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
         valueColumns,
         resolution,
         calculator: this.aggregateCalculator,
+        rowTotals: discovery.rowTotals != null,
       });
     }
     const computeAggregates = (groupLeaves: IRowNode<Row>[]) => this.pivotStamper!(groupLeaves);

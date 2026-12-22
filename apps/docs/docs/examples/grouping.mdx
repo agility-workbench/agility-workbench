@@ -306,7 +306,9 @@ api.setAggregates([{ colId: "units", type: AggregateType.SUM }]);
   `groupSelectsChildren` subtrees, select-all and `getSelectedRows()` skip them),
   never editable, never docked by `groupRowsSticky` — though a docked header is
   pushed out by its footer, the last row of its block — and never exported: the
-  Excel export writes its own `SUBTOTAL` rows, CSV writes leaf rows only.
+  Excel export writes its own `SUBTOTAL` rows, CSV writes leaf rows only. (A
+  pivot export is the exception: it writes the pivot table as shown, footers
+  included.)
 - **Styling.** Footer rows carry `pte-row-footer` (and the grand total also
   `pte-row-grand-total`) on every section row, besides `pte-group-row`; the theme
   draws a rule along their top. `IRowNode.footer`, `grandTotal` and `groupNode`

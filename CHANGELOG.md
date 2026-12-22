@@ -40,6 +40,14 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   generated cells computed from source rows (a grand-total average is the average of every filtered
   row). An ungrouped pivot adds nothing: its Total row already is the grand total. CSV and Excel
   pivot exports write the footer rows where the screen shows them. (Finding #80, part one.)
+- **`pivotRowTotals: "before" | "after"` adds total columns to a pivot.** One "Total <measure>"
+  column per measure aggregates it over every pivot value, from source rows (an average total is
+  the average of the row's source rows), including the values `maxPivotColumns` dropped and not
+  counted against that cap. Total columns sort like generated columns, and the footer aggregate
+  row and `grandTotalRow` total them too. Their colId is the root-path form
+  `pv:|<valueColId>|<aggregate>`. Ignored without pivot columns. Live through `updateGridOptions`,
+  the React prop and the Angular input. `PivotRowTotalsPosition` is exported. (Finding #80, part
+  two.)
 
 ### Fixes
 

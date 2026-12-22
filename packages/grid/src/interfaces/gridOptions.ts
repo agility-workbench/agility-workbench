@@ -9,6 +9,7 @@ import type { BodyMenuContext } from "../menu/bodyContext";
 import type { ColumnMenuContext } from "../menu/context";
 import type { Column } from "../column/column";
 import type { IRowNode } from "./iRowNode";
+import type { PivotRowTotalsPosition } from "./pivot";
 import type { CellRenderer } from "../renderer/renderer";
 import type { TooltipComponent } from "../renderer/tooltip/tooltipComponent";
 import type { ColDef, DefaultColDef, GroupValueGetterParams } from "./column";
@@ -2098,6 +2099,17 @@ export interface GridOptions<TData = any> {
    */
   maxPivotColumns?: number;
   /**
+   * Total columns while pivoted: one per measure, aggregating it over every pivot value (from
+   * source rows, so an average total is the average of the row's source rows), placed `"before"` or
+   * `"after"` the generated pivot columns and labelled "Total <measure>". Not counted against
+   * `maxPivotColumns`, and a total includes the pivot values the cap dropped. Sortable like any
+   * generated column; the footer aggregate row and `grandTotalRow` total them too. Ignored without
+   * pivot columns (the generated columns already are the totals). On the server-side row model the
+   * request's `pivot.rowTotals` asks the server for the total fields (see `IServerSidePivotField`).
+   * Live: `updateGridOptions({ pivotRowTotals })`.
+   */
+  pivotRowTotals?: PivotRowTotalsPosition;
+  /**
    * What dragging a generated pivot value column in the header does (default `"measures"`).
    *
    * - `"measures"` — a drop reorders the MEASURES (the aggregate model): every generated group
@@ -2510,6 +2522,7 @@ export const WIDGET_OPTION_KEYS = [
   "grandTotalRow",
   "groupTotalRowLabel",
   "pivotColumnMoveMode",
+  "pivotRowTotals",
   "isRowSelectable",
   "getRowHeight",
   "serverSideDataSource",
@@ -2595,7 +2608,7 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   serverSideMaxBlocks: true, aggFuncs: true, groupSelectsChildren: true,
   rowModelType: true, serverSideDataSource: true, serverSideAggregationSource: true,
   getGroupChildCount: true, groupChildCount: true, groupTotalRow: true, grandTotalRow: true,
-  groupTotalRowLabel: true, paginationUnknownTotalTooltip: true,
+  groupTotalRowLabel: true, pivotRowTotals: true, paginationUnknownTotalTooltip: true,
   autosizeColumnsOnDataChange: true, clearSelectionOnBodyClick: true, undoLimit: true,
   editTrigger: true, readOnlyEdit: true, initialSort: true, showSortPriority: true,
   pinnedRowsEditable: true, rowPinningMenu: true, rowInsertionMenu: true,

@@ -5,6 +5,7 @@ import {
   PivotDiscovery,
   PivotPathNode,
   PivotResolution,
+  PivotRowTotalsPosition,
   PivotValueEntry,
   appendPivotPathKey,
   pivotLeafColIdFromKey,
@@ -20,6 +21,8 @@ export interface DiscoverPivotParams<Row = any> {
   // Cap on generated leaf columns. Truncation keeps the first ⌊max / valueEntries⌋ paths (at
   // least one) in header order and prunes the rest.
   maxPivotColumns: number;
+  // `pivotRowTotals`: also generate a total column per value entry (see PivotDiscovery.rowTotals).
+  rowTotals?: PivotRowTotalsPosition;
 }
 
 export interface DiscoverPivotResult {
@@ -36,7 +39,7 @@ export interface DiscoverPivotResult {
 // set-filter blank policy). Runs before the group tree is built so the core can reconcile the
 // generated columns first (see IRowModelListener.onPivotResult).
 export function discoverPivot<Row = any>(params: DiscoverPivotParams<Row>): DiscoverPivotResult {
-  const { leaves, pivotColumns, valueEntries, maxPivotColumns } = params;
+  const { leaves, pivotColumns, valueEntries, maxPivotColumns, rowTotals } = params;
   const leafPathKeys = new Map<string, string>();
   const emptyDiscovery = (): PivotDiscovery => ({
     roots: [],
@@ -80,6 +83,7 @@ export function discoverPivot<Row = any>(params: DiscoverPivotParams<Row>): Disc
     pivotColumns,
     valueEntries,
     maxPivotColumns,
+    rowTotals,
   });
   return { discovery, leafPathKeys, includedPaths };
 }
@@ -106,8 +110,9 @@ export function finishPivotDiscovery(params: {
   pivotColumns: Column[];
   valueEntries: PivotValueEntry[];
   maxPivotColumns: number;
+  rowTotals?: PivotRowTotalsPosition;
 }): { discovery: PivotDiscovery; includedPaths: string[] } {
-  const { rootChildren, pivotColumns, valueEntries, maxPivotColumns } = params;
+  const { rootChildren, pivotColumns, valueEntries, maxPivotColumns, rowTotals } = params;
   const flat = (includedPaths: string[]) => ({
     discovery: { roots: [], valueEntries, pivotColumnCount: pivotColumns.length, truncatedLeafCount: 0 },
     includedPaths,
@@ -172,7 +177,14 @@ export function finishPivotDiscovery(params: {
   }
 
   return {
-    discovery: { roots, valueEntries, pivotColumnCount: pivotColumns.length, truncatedLeafCount },
+    discovery: {
+      roots,
+      valueEntries,
+      pivotColumnCount: pivotColumns.length,
+      truncatedLeafCount,
+      // Totals only mean something across pivot values; with none discovered there is nothing to sum.
+      ...(rowTotals && roots.length > 0 ? { rowTotals } : {}),
+    },
     includedPaths,
   };
 }
@@ -193,7 +205,10 @@ export function enumeratePivotLeafColIds(discovery: PivotDiscovery): string[] {
     if (node.children.length === 0) emit(key);
     else node.children.forEach(c => walk(c, key));
   };
+  // Total columns are the root-path leaves, before or after the pivot paths.
+  if (discovery.rowTotals === "before") emit("");
   discovery.roots.forEach(r => walk(r, ""));
+  if (discovery.rowTotals === "after") emit("");
   return out;
 }
 
@@ -213,6 +228,8 @@ export interface PivotStamperParams {
   valueColumns: Map<string, Column>;
   resolution: PivotResolution;
   calculator: AggregateCalculator;
+  // Stamp the total columns (root path) over every leaf of a bucket that has a pivot path.
+  rowTotals?: boolean;
 }
 
 export type PivotValueStamper = (bucketLeaves: IRowNode[]) => { [key: string]: any };
@@ -224,12 +241,14 @@ export type PivotValueStamper = (bucketLeaves: IRowNode[]) => { [key: string]: a
 // rows — never child aggregates — so avg/median stay correct at every level. A path absent from
 // a bucket produces no entry (the cell renders blank).
 export function createPivotValueStamper(params: PivotStamperParams): PivotValueStamper {
-  const { leafPathKeys, includedPaths, valueEntries, valueColumns, resolution, calculator } = params;
+  const { leafPathKeys, includedPaths, valueEntries, valueColumns, resolution, calculator, rowTotals } = params;
   const included = new Set(includedPaths);
+  // The total columns' address is the root path, which no leaf has while pivot columns exist.
+  const totals = rowTotals === true && !included.has("");
 
   // Resolve each (path × value entry) to its stamping key and source column once, up front.
   const cellsByPath = new Map<string, { stampKey: string; col: Column; type: PivotValueEntry["type"] }[]>();
-  for (const pathKey of includedPaths) {
+  for (const pathKey of totals ? [...includedPaths, ""] : includedPaths) {
     const cells: { stampKey: string; col: Column; type: PivotValueEntry["type"] }[] = [];
     for (const entry of valueEntries) {
       const col = valueColumns.get(entry.instanceID);
@@ -242,13 +261,18 @@ export function createPivotValueStamper(params: PivotStamperParams): PivotValueS
 
   return (bucketLeaves: IRowNode[]) => {
     const byPath = new Map<string, IRowNode[]>();
+    const all: IRowNode[] = [];
     for (const leaf of bucketLeaves) {
       const key = leafPathKeys.get(leaf.id);
-      if (key == null || !included.has(key)) continue;
+      if (key == null) continue;
+      // Totals run over every pivot value, truncated ones included: a total is the bucket's.
+      if (totals) all.push(leaf);
+      if (!included.has(key)) continue;
       let rows = byPath.get(key);
       if (!rows) byPath.set(key, rows = []);
       rows.push(leaf);
     }
+    if (totals && all.length > 0) byPath.set("", all);
     const out: { [key: string]: any } = {};
     for (const [pathKey, rows] of byPath) {
       for (const cell of cellsByPath.get(pathKey)!) {

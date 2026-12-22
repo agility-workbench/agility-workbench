@@ -218,6 +218,8 @@ export interface IGridCore {
   getRowGroupColumns(): Column[];
   /** Expand the group nodes above `level` (-1 = all) and collapse the rest, as one mutation. */
   setGroupsExpandedToLevel(level: number, source?: "user" | "api"): void;
+  /** Turn the pivot's total columns on, off, or move them (`pivotRowTotals`). */
+  setPivotRowTotals(position: GridOptions["pivotRowTotals"]): void;
   /** Re-run the filter after the application's external filter changed. */
   refreshExternalFilter(): void;
   /**

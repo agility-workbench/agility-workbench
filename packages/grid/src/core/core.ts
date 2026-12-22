@@ -626,6 +626,7 @@ export class GridCore implements IGridCore {
       groupRowsSelectable: options.groupRowsSelectable ?? false,
       groupSelectsChildren: options.groupSelectsChildren ?? false,
       groupTotalRow: resolveGroupTotalRowPosition(options.groupTotalRow),
+      pivotRowTotals: options.pivotRowTotals === "before" || options.pivotRowTotals === "after" ? options.pivotRowTotals : undefined,
       grandTotalRow: resolveGroupTotalRowPosition(options.grandTotalRow),
       groupTotalRowLabel: options.groupTotalRowLabel,
       isRowSelectable: options.isRowSelectable,
@@ -1286,6 +1287,7 @@ export class GridCore implements IGridCore {
             columns: this.pivotColumns.slice(),
             valueEntries: this.buildPivotValueEntries(),
             maxPivotColumns: this.options.maxPivotColumns,
+            rowTotals: this.options.pivotRowTotals,
           }
         : undefined,
       // While the pivot layout is displayed, the visible leaves are generated columns with no
@@ -2488,6 +2490,17 @@ export class GridCore implements IGridCore {
   // Shared re-derive tail for pivot state changes: one model request (whose onPivotResult call
   // reconciles the generated columns), then autosize + repaint bookkeeping, mirroring
   // setRowGroupModel.
+  /**
+   * Turn the pivot's total columns on, off or to the other side (`pivotRowTotals`). While pivoted
+   * this re-derives the pivot (the generated columns change); otherwise it is stored for later.
+   */
+  setPivotRowTotals(position: GridOptions["pivotRowTotals"]): void {
+    const next = position === "before" || position === "after" ? position : undefined;
+    if (next === this.options.pivotRowTotals) return;
+    this.options.pivotRowTotals = next;
+    if (this.pivotMode) this.refreshPivotView();
+  }
+
   private refreshPivotView(): void {
     this.applyRowModelRequest(() => this.createRowModelRequest("pivot", this.resetPageBlocks(), this.getInitialServerSideLoadRange()));
     const changedColIds = this.autosizeColumns();
@@ -5591,6 +5604,7 @@ export class GridCore implements IGridCore {
       discovery,
       pivotColumns: this.pivotColumns,
       pivotResultColumnDef: this.options.pivotResultColumnDef,
+      totalLabel: resolveLocaleText(this.options, "pivotTotal"),
     });
     const { resolution, changed } = this.columnModel.setPivotResultColumns(defs, force);
     if (changed) {
