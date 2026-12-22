@@ -409,7 +409,9 @@ export interface ColDef<TData = any> {
   /**
    * Custom sort comparator for this column: `(a, b, nodeA, nodeB) => number` (negative if a<b).
    * `a`/`b` are the two cell values; the row nodes are provided for value-getter or cross-field
-   * comparisons. When omitted, a comparator is auto-derived from the column `type`.
+   * comparisons. When omitted, a comparator is auto-derived from the column `type`. When a sort on
+   * an aggregated column orders the groups, `a`/`b` are the two groups' aggregates and the nodes a
+   * representative row of each group.
    */
   comparator?: ComparatorFn<TData>;
   /**

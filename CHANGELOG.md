@@ -3,6 +3,18 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## Unreleased
+
+### Features
+
+- **Sorting an aggregated column orders the groups by the aggregate.** Sort Revenue descending
+  while grouped and the group with the largest total comes first, at every level; the rows inside
+  each group still sort by their own values, and groups with no value go last. This applied only to
+  generated pivot columns before; outside pivot the groups kept their key order (or the sorted
+  leaves' first-seen order under `groupSortMode: "global"`). A grouping-column sort still competes
+  by sort-model position, and a `ColDef.comparator` compares the two aggregates. Behaviour change
+  for grids that sort aggregated columns while grouped. (Finding #69.)
+
 ## 1.21.0 — 2026-12-22
 
 ### Features

@@ -172,12 +172,27 @@ export function buildGroupTree<Row = any>(params: BuildGroupTreeParams<Row>): Gr
     // A sort on the synthesized auto-group column ("singleColumn" display mode) has no leaf values
     // of its own — it means "order the group buckets", and controls every grouping level at once.
     const groupSort = sortModel?.items.find(item => item.col.isAutoGroupColumn() || matchesColumn(item, col));
-    // A sort on a generated pivot column means "order the buckets by their aggregate at that
-    // cell", at every level (each level's bucket carries its own aggregate for it). It competes
-    // with a group-column sort by sort-model position: whichever the user sorted first wins.
-    const pivotSort = sortModel?.items.find(item => item.dir !== null && item.col.isPivotResultColumn());
-    const usePivotSort = pivotSort != null && computeAggregates != null
-      && (!groupSort || sortModel!.items.indexOf(pivotSort) < sortModel!.items.indexOf(groupSort));
+    // Per-bucket aggregate values, computed before bucket ordering so an aggregate sort can order
+    // buckets by them. Same work as computing at node creation, just earlier.
+    const valuesByKey = computeAggregates
+      ? new Map(order.map(key => [key, computeAggregates(buckets.get(key)!.nodes)]))
+      : undefined;
+    // A sort on an aggregated column means "order the buckets by their aggregate for it", at every
+    // level (each level's bucket carries its own aggregate). That covers generated pivot columns
+    // and, outside pivot, any column with an aggregate on the group rows — the leaves under each
+    // group still sort by their own values. It competes with a group-column sort by sort-model
+    // position: whichever the user sorted first wins.
+    let aggregatedIds: Set<string> | undefined;
+    const isAggregated = (candidate: Column) => {
+      if (candidate.isPivotResultColumn()) return true;
+      if (!valuesByKey) return false;
+      aggregatedIds ??= new Set([...valuesByKey.values()].flatMap(values => Object.keys(values ?? {})));
+      return aggregatedIds.has(candidate.instanceID);
+    };
+    const aggregateSort = sortModel?.items.find(item => item.dir !== null && !item.col.isAutoGroupColumn()
+      && !groupColumns.some(groupCol => matchesColumn(item, groupCol)) && isAggregated(item.col));
+    const useAggregateSort = aggregateSort != null && valuesByKey != null
+      && (!groupSort || sortModel!.items.indexOf(aggregateSort) < sortModel!.items.indexOf(groupSort));
     const hasDescendantGroupSort = sortModel?.items.some(item =>
       groupColumns.slice(level + 1).some(groupCol => matchesColumn(item, groupCol))
     ) ?? false;
@@ -186,32 +201,34 @@ export function buildGroupTree<Row = any>(params: BuildGroupTreeParams<Row>): Gr
     // that order upward: hierarchy mode does so only for a sorted descendant grouping level, while
     // global mode does so for any active non-current-level sort.
     const preserveGlobalLeafOrder =
-      !groupSort && (
+      !groupSort && !useAggregateSort && (
         (groupSortMode === "hierarchy" && hasDescendantGroupSort)
         || (groupSortMode === "global" && (sortModel?.items.length ?? 0) > 0)
       );
 
-    // Per-bucket aggregate values, computed before bucket ordering so a pivot-column sort can
-    // order buckets by them. Same work as computing at node creation, just earlier.
-    const valuesByKey = computeAggregates
-      ? new Map(order.map(key => [key, computeAggregates(buckets.get(key)!.nodes)]))
-      : undefined;
-
-    if (usePivotSort) {
-      const pivotDirection = pivotSort!.dir === "desc" ? -1 : 1;
-      const valueComparator = pivotSort!.col.getComparator();
+    if (useAggregateSort) {
+      const aggregateDirection = aggregateSort!.dir === "desc" ? -1 : 1;
+      const sortCol = aggregateSort!.col;
+      // The values compared are the aggregates, not leaf values: a ColDef comparator gets them with a
+      // representative row of each group (as the pivot header order does); the inferred comparator
+      // gets them with no node, so it compares the values handed in instead of reading the leaf's.
+      const userComparator = sortCol.userComparator;
+      const inferredComparator = userComparator ? null : sortCol.getComparator();
       order.sort((a, b) => {
-        const va = valuesByKey!.get(a)?.[pivotSort!.col.instanceID];
-        const vb = valuesByKey!.get(b)?.[pivotSort!.col.instanceID];
-        // Buckets with no rows at the sorted pivot cell go last regardless of direction.
+        const va = valuesByKey!.get(a)?.[sortCol.instanceID];
+        const vb = valuesByKey!.get(b)?.[sortCol.instanceID];
+        // Buckets with no value for the sorted column go last regardless of direction.
         if (va == null && vb == null) return 0;
         if (va == null) return 1;
         if (vb == null) return -1;
-        if (valueComparator) {
-          return valueComparator(va, vb, buckets.get(a)!.nodes[0], buckets.get(b)!.nodes[0]) * pivotDirection;
+        if (userComparator) {
+          return userComparator(va, vb, buckets.get(a)!.nodes[0], buckets.get(b)!.nodes[0]) * aggregateDirection;
         }
-        if (typeof va === "number" && typeof vb === "number") return (va - vb) * pivotDirection;
-        return collator.compare(String(va), String(vb)) * pivotDirection;
+        if (inferredComparator) {
+          return inferredComparator(va, vb, undefined as unknown as IRowNode, undefined as unknown as IRowNode) * aggregateDirection;
+        }
+        if (typeof va === "number" && typeof vb === "number") return (va - vb) * aggregateDirection;
+        return collator.compare(String(va), String(vb)) * aggregateDirection;
       });
     } else if (!preserveGlobalLeafOrder) {
       order.sort((a, b) => {
