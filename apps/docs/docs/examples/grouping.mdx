@@ -311,9 +311,9 @@ api.setAggregates([{ colId: "units", type: AggregateType.SUM }]);
   `pte-row-grand-total`) on every section row, besides `pte-group-row`; the theme
   draws a rule along their top. `IRowNode.footer`, `grandTotal` and `groupNode`
   identify them in `getRowClass` and other callbacks.
-- **Scope.** Row grouping on the client-side row model only: tree data and pivot
-  mode ignore both options, and the server-side row model warns once and ignores
-  them. All three options are live (`api.updateGridOptions`, and props/inputs in
+- **Scope.** Row grouping on the client-side row model, pivoted or not (see
+  [Pivot → Totals](./pivot.mdx#totals)): tree data ignores both options, and the
+  server-side row model warns once and ignores them. All three options are live (`api.updateGridOptions`, and props/inputs in
   both wrappers); changing a position rebuilds the groups, keeping expansion and
   the row selection.
 

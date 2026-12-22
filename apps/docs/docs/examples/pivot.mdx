@@ -255,6 +255,24 @@ Exporting while pivoted (toolbar or API, CSV and Excel) writes the pivot table
 itself: the nested generated header over one row per group node (every level,
 indented), with real numbers in the aggregate cells.
 
+## Totals
+
+The footer aggregate row always shows a grand total per generated column. Inside
+the table, the grouping footers work while pivoted too (client-side row model):
+
+```ts
+pivotMode: true,
+groupTotalRow: "bottom",   // a subtotal row under each expanded group
+grandTotalRow: "bottom",   // one grand-total row, first ("top") or last
+```
+
+Their generated cells are computed from source rows like the group rows' — a
+grand-total average is the average of every filtered row, never an average of
+averages. A group footer only appears under a group that expands, so the
+deepest group level (whose rows are the pivot's own subtotals) has none, and an
+ungrouped pivot adds nothing: its single Total row already is the grand total.
+Exports write the footer rows where the screen shows them.
+
 ## Server-side pivot
 
 On the [server-side row model](./server-side-data.mdx#pivot-requests) the

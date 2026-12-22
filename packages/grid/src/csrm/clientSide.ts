@@ -462,6 +462,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
     if (this.isPivotUnconfigured) {
       this.groupRoots = [];
       this.groupNodesMap = new Map();
+      this.rebuildFooterNodes(undefined);
       return;
     }
 
@@ -469,6 +470,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
       const root = buildPivotTotalRoot(leaves, computeAggregates(leaves), this.pivotTotalLabel);
       this.groupRoots = [root];
       this.groupNodesMap = new Map([[root.id, root]]);
+      this.rebuildFooterNodes(undefined);
       return;
     }
 
@@ -486,6 +488,9 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
     });
     this.groupRoots = result.roots;
     this.groupNodesMap = result.groupNodesById;
+    // Footers carry the pivot stamper's values: a group footer repeats its group's generated cells,
+    // the grand total stamps every filtered leaf (true grand aggregates, as the footer row does).
+    this.rebuildFooterNodes(computeAggregates);
     if (this.groupExpansion.size > 0) {
       for (const id of Array.from(this.groupExpansion.keys())) {
         if (!result.groupNodesById.has(id)) this.groupExpansion.delete(id);
@@ -504,16 +509,18 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
     return new Map(order.map((i, rank) => [this.nodes[i].id, rank]));
   }
 
-  // Footer rows for the tree just built. Row grouping only: tree data has no per-parent footers (a
-  // tree parent carries its aggregates on its own row) and pivot mode has its own Total root. The grand total is
-  // computed over every filtered leaf — the footer aggregate row's "all" row set, whatever the
-  // page — with the same per-column rule as the group rows (configured aggregates only).
+  // Footer rows for the tree just built. Row grouping, pivoted or not: tree data has no per-parent
+  // footers (a tree parent carries its aggregates on its own row), and an ungrouped pivot's single
+  // Total root already is the grand total. The grand total is computed over every filtered leaf —
+  // the footer aggregate row's "all" row set, whatever the page — with the same per-column rule as
+  // the group rows (configured aggregates, or the pivot stamper's generated cells).
   private rebuildFooterNodes(
     computeAggregates: ((leaves: IRowNode<Row>[]) => { [key: string]: any } | undefined) | undefined,
   ) {
     this.footerNodesMap = new Map();
     this.grandTotalNode = null;
-    if (this.treeData || this.pivot || this.groupRoots.length === 0) return;
+    if (this.treeData || this.groupRoots.length === 0) return;
+    if (this.pivot && (this.groupColumns.length === 0 || !computeAggregates)) return;
     if (this.groupTotalRow) {
       for (const group of this.groupNodesMap.values()) {
         const footer = createGroupFooterNode(group);

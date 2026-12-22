@@ -35,6 +35,11 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   band, and the range or fill target keeps following the cells the scroll brings in; past the body's
   edge, the drag tracks the edge row or column. The shared scroll-while-dragging helper the row drag
   introduced in 1.19.0 gained the horizontal axis. (Finding #94, first item.)
+- **`groupTotalRow` and `grandTotalRow` work while pivoted.** On the client-side row model, a pivot
+  grouped by rows gets a subtotal row under each expanded group and a grand-total row, their
+  generated cells computed from source rows (a grand-total average is the average of every filtered
+  row). An ungrouped pivot adds nothing: its Total row already is the grand total. CSV and Excel
+  pivot exports write the footer rows where the screen shows them. (Finding #80, part one.)
 
 ### Fixes
 
