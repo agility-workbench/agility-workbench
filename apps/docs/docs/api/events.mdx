@@ -136,14 +136,18 @@ fire it; neither does a transaction that changes nothing. Callback: `onRowDataUp
 
 ### `modelUpdated`
 
-The row model re-derived its view. Fires for every re-derivation — data, filter, sort, grouping,
-pivot, column and option changes — so prefer the specific event when there is one
-(`rowDataUpdated`, `filterChanged`, `columnsChanged`). Callback: `onModelUpdated`.
+The row model re-derived its view: new data, a transaction, a column or quick filter, a sort,
+grouping or group expansion, pivot, a page change, or an aggregate change. It fires once per
+mutation, after the view has settled, so `rowCount` and `api.getDisplayedRowCount()` read in the
+handler are current. Prefer the specific event when there is one (`rowDataUpdated`,
+`filterChanged`, `columnsChanged`). A server-side block loading for the scrolled-to range is not a
+re-derivation; those rows report through `rowsChanged`. Callback: `onModelUpdated`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `reason` | `"init" \| "rowData" \| "transaction" \| "filter" \| "sort" \| "group" \| "pivot" \| "columns" \| "viewport" \| "options" \| "api"` | What made the model re-derive |
-| `step` | `"filter" \| "sort" \| "group" \| "pivot" \| "all"` | Optional hint from the row model: the stage of its pipeline involved |
+| `reason` | `"init" \| "rowData" \| "transaction" \| "filter" \| "sort" \| "group" \| "pivot" \| "pagination" \| "aggregates" \| "columns" \| "viewport" \| "options" \| "api"` | What made the model re-derive. `"filter"` covers column filters and the quick filter, `"group"` grouping and expansion. `"columns"`, `"viewport"`, `"options"` and `"api"` are not emitted today |
+| `step` | `"filter" \| "sort" \| "group" \| "pivot" \| "all"` | Optional: the pipeline stage involved |
+| `rowCount` | `number` | Rows in the view after the change, across all pages. On the server-side row model, the count known when the request was made |
 
 ### `rowsChanged`
 

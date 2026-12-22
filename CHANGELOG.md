@@ -3,6 +3,19 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## Unreleased
+
+### Fixes
+
+- **`modelUpdated` (and `onModelUpdated`) now fires for every re-derivation of the view.** It used
+  to fire only at init, for the quick filter, `setServerSideDataSource` and `setAggregateScope`,
+  although its documentation promised data, filter, sort, grouping and pivot changes. It now fires
+  for new row data, transactions, column and quick filters, sorts, grouping and group expansion,
+  pivot, page changes and aggregate changes, once per mutation and after the view has settled. The
+  payload gains `rowCount` (rows in the view across all pages) and the reasons `"pagination"` and
+  `"aggregates"`; `setServerSideDataSource` now reports `"rowData"` and `setAggregateScope`
+  `"aggregates"` instead of `"api"`. (Finding #64.)
+
 ## 1.20.0 — 2026-12-18
 
 ### Fixes

@@ -55,7 +55,7 @@ import { IServerSideDataSource } from "../interfaces/serverSide";
 import { SelectionModel, SubtreeSelectionState } from "./selectionModel";
 import { CellEdit, cellStep, GridHistoryState, HistoryEntry, HistoryModel, HistorySortItem, HistoryStep } from "./historyModel";
 import { CellPos, CellRef, RowSelectionState, SelectionRange, SelectionSnapshot } from "../interfaces/selection";
-import { ColumnChangeSource, GridEventColumnsChangedParams, GridEventFocusChangedParams, GridEventRowDragEndParams, RowDataUpdatedReason } from "../events/events";
+import { ColumnChangeSource, GridEventColumnsChangedParams, GridEventFocusChangedParams, GridEventModelUpdatedParams, GridEventRowDragEndParams, RowDataUpdatedReason } from "../events/events";
 import { SparklineParams, SparklineRenderer } from "../cellRenderers/sparklineRenderer";
 import { getFormatterByType } from "../column/formatters";
 import { resolveThemeHeaderHeightPx, resolveThemeRowHeightPx } from "../theme/theme";
@@ -152,6 +152,24 @@ interface RangeColumnSnapshot {
 // their values or the searched columns may all have changed. `modelUpdated` covers filter/sort/
 // group/pivot/data, `rowsChanged` a transaction, `cellsChanged` an edit, and `columnsChanged` a
 // visibility or definition change.
+// Row-model request reasons → `modelUpdated` payloads. `viewport` is deliberately absent: a
+// server-side block request for the scrolled-to range loads rows, it does not re-derive the view
+// (the rows report through `rowsChanged`).
+const MODEL_UPDATED_REASONS: Partial<Record<RowDataChangeReason, Omit<GridEventModelUpdatedParams, "rowCount">>> = {
+  init: { reason: "init", step: "all" },
+  refresh: { reason: "rowData", step: "all" },
+  transaction: { reason: "transaction", step: "all" },
+  filter: { reason: "filter", step: "filter" },
+  quickFilter: { reason: "filter", step: "filter" },
+  sort: { reason: "sort", step: "sort" },
+  group: { reason: "group", step: "group" },
+  pivot: { reason: "pivot", step: "pivot" },
+  pagination: { reason: "pagination", step: "all" },
+  page: { reason: "pagination", step: "all" },
+  aggregateScope: { reason: "aggregates", step: "all" },
+  aggregateModel: { reason: "aggregates", step: "all" },
+};
+
 const FIND_INVALIDATING_EVENTS = new Set<GridEventName>([
   "modelUpdated",
   "rowsChanged",
@@ -1294,9 +1312,31 @@ export class GridCore implements IGridCore {
     // including the paths that never touch refreshPivotView (aggregate edits, view-state
     // restores, colDef replacements that re-resolve roles). A no-op unless the split flipped.
     this.syncPivotConfigured();
-    this.rowModel.applyRequest(createRequest());
+    const request = createRequest();
+    this.rowModel.applyRequest(request);
     this.clearHistoryOnServerSideStoreReset();
+    this.queueModelUpdated(request.reason);
   }
+
+  // One `modelUpdated` per mutation: the first reason of a dispatch names it (a mutation that
+  // re-derives several times — regroup then re-sort — reports what started it), and the payload is
+  // read when it fires, so `rowCount` is the settled count. Outside a dispatch `afterDispatch` runs
+  // at once, i.e. right after the row model applied the request.
+  private pendingModelUpdated: Omit<GridEventModelUpdatedParams, "rowCount"> | null = null;
+
+  private queueModelUpdated(reason: RowDataChangeReason): void {
+    const mapped = MODEL_UPDATED_REASONS[reason];
+    if (!mapped) return;
+    this.pendingModelUpdated ??= mapped;
+    this.afterDispatch(this.emitModelUpdatedAfterDispatch);
+  }
+
+  private readonly emitModelUpdatedAfterDispatch = (): void => {
+    const pending = this.pendingModelUpdated;
+    if (!pending) return;
+    this.pendingModelUpdated = null;
+    this.emit("modelUpdated", { ...pending, rowCount: this.rowModel.getViewTotalCount() });
+  };
 
   /**
    * The server-side model replaces its rows wholesale on a structural reload or a purge refresh;
@@ -1321,7 +1361,6 @@ export class GridCore implements IGridCore {
     this.warnIfFindUnavailableServerSide();
     const range = this.resetPageBlocks();
     this.applyRowModelRequest(() => this.createRowModelRequest("init", range, this.getInitialServerSideLoadRange()));
-    this.emit("modelUpdated", { reason: "init", step: "all" });
   }
 
   setRowData(rows: RowData[]): void {
@@ -1871,7 +1910,6 @@ export class GridCore implements IGridCore {
     this.selectionModel.clearRange();
     this.clearRowSelectionForFilterChange();
     this.emitSelectionChanged("model");
-    this.emit("modelUpdated", { reason: "filter", step: "all" });
     this.emit("filterChanged", { source: "quickFilter", changedColIds: [], changedColInstanceIds: [] });
   }
 
@@ -3115,7 +3153,6 @@ export class GridCore implements IGridCore {
     // A new data source is a new dataset: a select-all over the old one means nothing here.
     if (this.selectionModel.leaveSelectAll()) this.emitSelectionChanged("model");
     this.refreshRows("refresh");
-    this.emit("modelUpdated", { reason: "api", step: "all" });
   }
 
   // Re-invoke the server-side data source because the server's data changed — distinct from
@@ -3149,7 +3186,6 @@ export class GridCore implements IGridCore {
     this.aggregateScope = scope;
     this.rowModel.setAggregateScope(scope);
     this.applyAggregateRequest("aggregateScope", "scope");
-    this.emit("modelUpdated", { reason: "api", step: "all" });
   }
 
   setAggregateModel(aggregates: AggregateModel[]) {

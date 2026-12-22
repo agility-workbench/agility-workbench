@@ -53,6 +53,12 @@ export type GridEventOverlayShowParams = {
 };
 
 export type GridEventModelUpdatedParams = {
+  /**
+   * What made the row model re-derive its view. `"filter"` covers column filters and the quick
+   * filter; `"group"` covers grouping changes and group expansion; `"pagination"` a page or page-size
+   * change; `"aggregates"` an aggregate-model or aggregate-scope change. `"columns"`, `"viewport"`,
+   * `"options"` and `"api"` are not emitted by the grid today and stay in the union for compatibility.
+   */
   reason:
     | "init"
     | "rowData"
@@ -61,12 +67,20 @@ export type GridEventModelUpdatedParams = {
     | "sort"
     | "group"
     | "pivot"
+    | "pagination"
+    | "aggregates"
     | "columns"
     | "viewport"
     | "options"
     | "api";
-  // row-model specific step hints (optional)
+  /** The pipeline stage involved: the stage itself for filter/sort/group/pivot, otherwise `"all"`. */
   step?: "filter" | "sort" | "group" | "pivot" | "all";
+  /**
+   * Rows in the view after the change, across all pages (as `rowDataUpdated.rowCount` and
+   * `api.getDisplayedRowCount()` summed over pages). On the server-side row model this is the count
+   * known when the request was made; rows that arrive later report through `rowsChanged`.
+   */
+  rowCount: number;
 };
 
 export type GridEventViewportChangedParams = {
