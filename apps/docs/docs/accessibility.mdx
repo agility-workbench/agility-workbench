@@ -156,6 +156,15 @@ The active shortcut set is a queryable registry — `api.getKeyboardShortcuts()`
 returns it, and applications can register their own shortcuts without
 colliding with the grid's reserved keys.
 
+## Contrast themes and reduced motion
+
+Under `forced-colors: active` (Windows contrast themes and similar), where the browser replaces the
+page's colours with the user's palette and drops box-shadows, the grid restates its state cues in
+system colours: selected cells, rows and column headers paint `Highlight` / `HighlightText`, find
+matches `Mark`, and focus rings, the current match, the selected sheet tab and the current page
+become outlines. Under `prefers-reduced-motion: reduce` its transitions are instant, the loading
+spinner stands still and server-side placeholder rows stop pulsing.
+
 ## Current boundaries
 
 Two known limitations apply; both are tracked work:

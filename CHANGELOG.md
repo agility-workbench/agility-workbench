@@ -29,6 +29,18 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   Columns**. The reset is also `api.resetColumnState()`: order, pinning, visibility, flex and widths
   back to what the current definitions declare, sort, filters and grouping untouched. The column
   panel's reset button now runs the same reset, so it also drops resized widths. (Finding #47.)
+- **Contrast themes and reduced motion.** Under `forced-colors: active`, which drops box-shadows
+  and replaces author colours, selected cells, rows and headers paint `Highlight` /
+  `HighlightText`, find matches `Mark`, and focus rings, the current find match, the selected sheet
+  tab, the current page and drop targets become outlines; the header checkbox's dash stays visible.
+  Under `prefers-reduced-motion: reduce` every grid transition is instant and the loading spinner
+  stops turning (the placeholder rows already stopped pulsing). (Finding #119.)
+
+### Documentation
+
+- The limitations page no longer lists features that have shipped: placeholder rows while a
+  server-side block loads, the external filter, group ordering by an aggregate, toolbar items and
+  the status bar, a grid that grows to its rows, and the two media features.
 
 ## 1.22.0 — 2026-12-22
 
