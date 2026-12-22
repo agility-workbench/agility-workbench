@@ -261,6 +261,27 @@ for (const eventSymbol of checker.getPropertiesOfType(eventMap)) {
   }
 }
 
+// MDX parses a bare `<word>` in prose or a table as a JSX tag, so "Total <measure>" outside backticks
+// fails the Docusaurus build (and nothing else catches it). Flag every lowercase tag outside code
+// spans and fenced blocks that is not real HTML.
+const HTML_TAGS = new Set(["a", "b", "br", "code", "details", "div", "em", "hr", "i", "img", "kbd", "li", "ol",
+  "p", "pre", "span", "strong", "sub", "summary", "sup", "table", "tbody", "td", "th", "thead", "tr", "ul"]);
+(function walk(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) { walk(full); continue; }
+    if (!entry.name.endsWith(".mdx")) continue;
+    const text = fs.readFileSync(full, "utf8")
+      .replace(/^(```|~~~)[\s\S]*?^\1.*$/gm, (block) => block.replace(/[^\n]/g, " "));
+    text.split("\n").forEach((line, i) => {
+      for (const match of line.replace(/`[^`]*`/g, "").matchAll(/<\/?([a-z][\w.-]*)/g)) {
+        if (HTML_TAGS.has(match[1])) continue;
+        problems.push(`${path.relative(docsRoot, full)}:${i + 1}: bare <${match[1]}> outside backticks parses as a JSX tag and breaks the MDX build — wrap it in backticks`);
+      }
+    });
+  }
+})(docsRoot);
+
 if (problems.length > 0) {
   console.error(`check:docs — ${problems.length} undocumented item(s):`);
   for (const p of problems) console.error(`  ${p}`);

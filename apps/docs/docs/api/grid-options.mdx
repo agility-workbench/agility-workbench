@@ -269,7 +269,7 @@ hosted in the [toolbar](#narrow-bars) is laid out by the bar instead.
 | `pivotResultColumnDef` | `Partial<ColDef>` | Overlay for every generated pivot value column |
 | `maxPivotColumns` | `number` | Cap on generated pivot columns (default 200; truncates + fires `pivotColumnLimitReached`). A target, not an exact ceiling — truncation is per pivot value, so the count can land under or over it |
 | `pivotColumnMoveMode` | `"measures" \| "free"` | What dragging a generated pivot column does: reorder the measures everywhere (default) or arrange leaves freely, splitting groups (updatable at runtime) |
-| `pivotRowTotals` | `"before" \| "after"` | Total columns while pivoted: one per measure, aggregating it over every pivot value from source rows, before or after the generated pivot columns, labelled "Total <measure>". Not counted against `maxPivotColumns` (a total includes the values the cap dropped); sortable; ignored without pivot columns. Live. On the server-side row model the server supplies the total fields. See [Pivot → Totals](../examples/pivot.mdx#totals) |
+| `pivotRowTotals` | `"before" \| "after"` | Total columns while pivoted: one per measure, aggregating it over every pivot value from source rows, before or after the generated pivot columns, labelled `Total <measure>`. Not counted against `maxPivotColumns` (a total includes the values the cap dropped); sortable; ignored without pivot columns. Live. On the server-side row model the server supplies the total fields. See [Pivot → Totals](../examples/pivot.mdx#totals) |
 
 ## Pinned and full-width rows
 
