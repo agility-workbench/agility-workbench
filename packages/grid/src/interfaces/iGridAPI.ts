@@ -376,6 +376,14 @@ export interface IGridAPI<TData = any> {
    * (`reason: "state"`, then `reason: "sort"`).
    */
   applyColumnState(state: ColumnState[], opts?: { defaultState?: Partial<ColumnState> }): void;
+  /**
+   * Put the columns back the way the current column definitions lay them out: their order,
+   * pinning, visibility and flex, and widths from the definitions again (a declared `width`, else
+   * fitted to the content) — every resize, move, pin and hide since is undone. Sort, filters and
+   * grouping are left alone. The column menu's "Reset columns" item and the column panel's reset
+   * button do the same. Emits `columnsChanged` (`reason: "state"`) and `columnWidthsChanged`.
+   */
+  resetColumnState(): void;
 
   /* ----- Sorting ----- */
   /**

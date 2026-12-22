@@ -84,6 +84,9 @@ export interface LayoutMatrixConfig {
   flex?: boolean;
   /** `ColDef.rowDrag` on the first column with `rowDragManaged`: the grip, drag and keyboard move. */
   rowDrag?: boolean;
+  /** `domLayout: "autoHeight"`: the grid grows to its rows. The host is marked so the invariants
+   * check the body never scrolls vertically and every row of the page is drawn. */
+  domAutoHeight?: boolean;
 }
 
 export const LAYOUT_MATRIX_DEFAULTS: Required<LayoutMatrixConfig> = {
@@ -107,6 +110,7 @@ export const LAYOUT_MATRIX_DEFAULTS: Required<LayoutMatrixConfig> = {
   rtl: false,
   editing: false,
   columnVirtualization: true,
+  domAutoHeight: false,
   floatingFilter: false,
   variableRows: false,
   autoHeight: false,
@@ -340,6 +344,7 @@ function buildOptions(config: Required<LayoutMatrixConfig>, rows: Row[]): Create
   };
   if (config.rtl) options.enableRtl = true;
   if (config.autoPageSize) options.paginationAutoPageSize = true;
+  if (config.domAutoHeight) options.domLayout = "autoHeight";
   if (config.floatingFilter) options.floatingFilter = true;
   if (config.headerHeight > 0) options.headerHeight = config.headerHeight;
   if (config.rowHeight > 0) options.rowHeight = config.rowHeight;
@@ -422,6 +427,8 @@ async function mount(
   const rows = buildRows(current.rows, extraColumnCount(current.columns), current.autoHeight);
   if (current.rtl) rows.forEach((row, i) => { row.owner = RTL_OWNERS[i % RTL_OWNERS.length]; });
   host.toggleAttribute("data-expect-auto-page-size", current.autoPageSize);
+  host.toggleAttribute("data-expect-dom-auto-height", current.domAutoHeight);
+  frame.classList.toggle("lm-auto-height", current.domAutoHeight);
   api = createGrid(host, buildOptions(current, rows));
   if (current.aggregates) {
     api.setAggregates([
@@ -675,6 +682,7 @@ const FIELDS: FieldSpec[] = [
   { key: "rtl", label: "Right-to-left", kind: "bool" },
   { key: "editing", label: "Editable", kind: "bool" },
   { key: "rowDrag", label: "Row drag", kind: "bool" },
+  { key: "domAutoHeight", label: "domLayout autoHeight", kind: "bool" },
   { key: "columnVirtualization", label: "Column virtualization", kind: "bool" },
   { key: "floatingFilter", label: "Floating filters", kind: "bool" },
   { key: "variableRows", label: "Variable row heights", kind: "bool" },
@@ -689,6 +697,9 @@ style.textContent = `
   .lm-panel input[type=number] { width: 64px; }
   .lm-frame { width: 100%; height: 600px; flex: 0 0 auto; resize: both; overflow: hidden; box-sizing: border-box; border: 1px dashed #9ca3af; }
   .lm-host { width: 100%; height: 100%; }
+  /* domLayout "autoHeight": the grid sets its own height, so the frame follows it and the page scrolls. */
+  .lm-frame.lm-auto-height { height: auto !important; overflow: visible; }
+  .lm-frame.lm-auto-height .lm-host { height: auto; }
   .lm-report { font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; margin: 0; max-height: 32vh; overflow: auto; }
   .lm-report.lm-fail { color: #b91c1c; }
   .lm-report.lm-ok { color: #047857; }

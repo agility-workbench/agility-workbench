@@ -230,7 +230,7 @@ export type { InjectGridStylesOptions } from "./theme/inject";
 export type { MultiColumnMenuItemsGetter } from "./interfaces/gridOptions";
 export { ColumnType, NON_DEFAULTABLE_COLDEF_KEYS } from "./interfaces/column";
 export type {
-  CellRendererAlias, ColDef, ColumnMenuItemsGetter, DefaultColDef, GroupValueGetterParams,
+  CellRendererAlias, ColDef, ColumnInitialFilter, ColumnMenuItemsGetter, DefaultColDef, GroupValueGetterParams,
   EditableCallbackParams, RowDragCallbackParams, ValueSetterParams,
 } from "./interfaces/column";
 export { AggregateType } from "./interfaces/aggregate";

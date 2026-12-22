@@ -12,7 +12,7 @@ import type { TooltipColumnOptions, ActionFrameOptions, RowPresentation } from "
 import { CellEditor } from "../renderer/editing/cellEditor";
 import { IRowNode } from "../interfaces/iRowNode";
 import type { AggregateKind } from "../interfaces/aggregate";
-import { CellClass, CellClassParams, CellStyle, ColDef, ColumnMenuItemsGetter, ColumnType, EditableCallbackParams, GroupValueGetterParams, ValueSetterParams } from "../interfaces/column";
+import { CellClass, CellClassParams, CellStyle, ColDef, ColumnInitialFilter, ColumnMenuItemsGetter, ColumnType, EditableCallbackParams, GroupValueGetterParams, ValueSetterParams } from "../interfaces/column";
 import { ComparatorFn, Filter, FilterParams } from "../interfaces/filter";
 import type { SortDir } from "../interfaces/sort";
 import type { SortingOrder, SortIconVisibility } from "../interfaces/gridOptions";
@@ -139,6 +139,11 @@ export class Column {
   // Initial sort seeded from the ColDef (`sort` / `sortIndex`), applied once at first column setup.
   initialSort?: SortDir;
   initialSortIndex?: number;
+  // Initial grouping and filter seeded from the ColDef (`rowGroup` / `rowGroupIndex`,
+  // `initialFilter`), applied once at first column setup like the initial sort.
+  initialRowGroup: boolean = false;
+  initialRowGroupIndex?: number;
+  initialFilter?: ColumnInitialFilter;
   // Per-column overrides for sort-cycle order and resting neutral-icon visibility. Undefined = fall
   // back to the grid-level option; resolved at the point of use (cycle computation / icon render).
   sortingOrder?: SortingOrder;
@@ -241,6 +246,9 @@ export class Column {
     this.userComparator = col.comparator;
     this.initialSort = col.sort;
     this.initialSortIndex = col.sortIndex;
+    this.initialRowGroupIndex = typeof col.rowGroupIndex === "number" ? col.rowGroupIndex : undefined;
+    this.initialRowGroup = isTrue(col.rowGroup) || this.initialRowGroupIndex !== undefined;
+    this.initialFilter = col.initialFilter;
     this.sortingOrder = col.sortingOrder;
     this.sortIconVisibility = col.sortIconVisibility;
     this.filter = col.filter;

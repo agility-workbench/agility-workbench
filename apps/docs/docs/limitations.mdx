@@ -28,28 +28,21 @@ evaluated before adoption.
   presentational; leaf headers are full `columnheader`s)
 - An in-grid contextual keyboard-shortcut reference
 - Row spanning: cells span columns (`colSpan`) but not rows
-- A grid that grows with its rows instead of scrolling, and a print layout: the grid
-  always needs a height from its container
+- A print layout (`domLayout: "autoHeight"` grows the grid to its rows, but there is no
+  print-specific layout)
 - Custom loading and no-rows overlay components: the overlays show text
   (`loadingMessage`, `noRowsMessage`)
-- Placeholder rows while a server-side block loads: its rows stay blank until the block
-  arrives
 - Popup editors and full-row editing: an editor takes the place of the cell's content, so
   a tall editor is cut off at the row height, and one cell is edited at a time. The select
   editor is the browser's own `<select>`, without search
 - Customizing Tab: in the body Tab moves focus out of the grid, and in an editor it commits
   and moves one cell, without wrapping to the next row
-- An external filter (an application predicate run beside the column filters), and
-  filtering on group rows or their aggregates: filters and the quick filter test data rows
-- Ordering groups by an aggregate column outside pivot mode: sorting an aggregated column
-  orders the rows within each group, not the groups
+- Filtering on group rows or their aggregates: filters, the quick filter and the external
+  filter test data rows
 - Several cell ranges at once (Ctrl+click): the selection is one rectangle, and cell,
   row and column selection replace one another
-- Custom toolbar items and a status bar (row count, selected count, sum of the selected
-  range)
 - Excel export: the workbook has one sheet, hidden columns cannot be exported, and styling
   covers number formats, bold and alignment only
-- Support for the `forced-colors` and `prefers-reduced-motion` media features
 - Pages that keep groups whole: pagination slices the displayed rows, so group rows count
   toward the page size and a group's rows can continue on the next page (see
   [Pagination](./examples/pagination.mdx))

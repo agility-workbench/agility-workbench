@@ -51,6 +51,12 @@ export type GridActionColumnDefsSet = {
   defs: ColDef[];
 };
 
+/** Put the columns back as their definitions lay them out (`api.resetColumnState`). */
+export type GridActionColumnStateReset = {
+  type: "columnStateReset";
+  source?: ColumnChangeSource;
+};
+
 export type GridActionColumnStateSet = {
   type: "columnStateSet";
   /** Who made the change, stamped on the column events it causes; omitted = `"api"`. */
@@ -501,7 +507,8 @@ export type GridAction =
   | GridActionKeyboardNavigate
   | GridActionNavigateCorner
   | GridActionSelectAll
-  | GridActionColumnGroupStateSet;
+  | GridActionColumnGroupStateSet
+  | GridActionColumnStateReset;
 
 /**
  * The actions that can change columns and so carry an optional `source`, stamped on the
@@ -512,6 +519,7 @@ export type GridAction =
  */
 export const COLUMN_CHANGE_ACTION_TYPES: ReadonlySet<GridAction["type"]> = new Set<GridAction["type"]>([
   "columnStateSet",
+  "columnStateReset",
   "columnAutosize",
   "columnResize",
   "columnPin",

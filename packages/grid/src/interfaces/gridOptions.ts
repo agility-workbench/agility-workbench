@@ -53,7 +53,7 @@ import type {
   GridEventTooltipParams,
   GridEventViewportChangedParams,
 } from "../events/events";
-import type { SavedViewsOptions, SheetsOptions } from "./gridView";
+import type { GridViewFilterState, SavedViewsOptions, SheetsOptions } from "./gridView";
 import { DEFAULT_LOCALE_TEXT, defaultLocaleText, type GetLocaleText, type GridLocaleText, type LocaleTextResolver } from "./locale";
 
 /**
@@ -522,6 +522,9 @@ export type QuickFilterMatchMode = "substring" | "multiTerm" | "wholeCell";
 export type QuickFilterBehavior = "filter" | "find";
 
 /** One entry of a grid-level initial sort: a column id and its direction, in priority order. */
+/** `GridOptions.domLayout`: whether the grid fills its container ("normal") or grows to its rows. */
+export type DomLayout = "normal" | "autoHeight";
+
 export interface InitialSortItem {
   colId: string;
   dir: "asc" | "desc";
@@ -1408,6 +1411,15 @@ export interface GridOptions<TData = any> {
    */
   zebraRows?: boolean;
   /**
+   * How the grid takes its height. "normal" (default): the grid fills its container's height and
+   * the body scrolls. "autoHeight": the grid is as tall as its rows — every row (of the page, with
+   * pagination) is drawn, the body never scrolls vertically and the page scrolls instead; give the
+   * container no fixed height. Meant for small row counts: nothing is virtualized vertically.
+   * `paginationAutoPageSize` is ignored (with a warning) and sticky group rows do not stick.
+   * Updatable at runtime.
+   */
+  domLayout?: DomLayout;
+  /**
    * Conditional per-row CSS class(es). Called for each rendered row; return a class name, a
    * space-separated string, an array, or nothing. Applied on top of the grid's own row classes and
    * recomputed as rows scroll into view. Use for state-driven styling (e.g. flag error rows).
@@ -2049,6 +2061,13 @@ export interface GridOptions<TData = any> {
    */
   initialSort?: InitialSortItem[];
   /**
+   * Initial filter applied once when the grid first sets up its columns — the same entries
+   * `api.setFilterModel` takes (`{ colId, filters, join }`). A column's own `ColDef.initialFilter`
+   * takes precedence; unknown columns and `filter: false` columns are skipped. Not kept in sync with
+   * later filter changes. The server-side row model sends it with the first rows request.
+   */
+  initialFilterModel?: GridViewFilterState[];
+  /**
    * When the multi-column sort priority number is shown on the sort icon: "multi" (default — only
    * when 2+ columns are sorted), "always" (whenever a column is sorted), or "never".
    */
@@ -2426,6 +2445,7 @@ export interface InternalGridOptions extends GridOptions {
   rowHover: boolean;
   columnHover: boolean;
   zebraRows: boolean;
+  domLayout: DomLayout;
   ariaLabel?: string;
   ariaLabelledBy?: string;
   highlightActiveCell: boolean;
@@ -2523,6 +2543,7 @@ export const RUNTIME_OPTION_KEYS = [
   "rowHover",
   "columnHover",
   "zebraRows",
+  "domLayout",
   "getRowClass",
   "getRowStyle",
   "getRowPresentation",
@@ -2664,7 +2685,7 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   columnVirtualization: true, overscanColumnCount: true, enableRtl: true,
   maxColumnWidth: true, allowExportAsCSV: true, allowExportAsExcel: true, pagination: true,
   paginationControls: true, rowNumbers: true, rowHover: true, columnHover: true, zebraRows: true,
-  getRowClass: true, getRowStyle: true, getRowPresentation: true, onCellClicked: true,
+  domLayout: true, getRowClass: true, getRowStyle: true, getRowPresentation: true, onCellClicked: true,
   onRowClicked: true, onCellDoubleClicked: true, onRowDoubleClicked: true,
   onBeforeCellCommit: true, isExternalFilterPresent: true, doesExternalFilterPass: true,
   fillOperation: true, onCellValueChanged: true,
@@ -2691,7 +2712,7 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   getGroupChildCount: true, groupChildCount: true, groupTotalRow: true, grandTotalRow: true,
   groupTotalRowLabel: true, pivotRowTotals: true, paginationUnknownTotalTooltip: true,
   autosizeColumnsOnDataChange: true, clearSelectionOnBodyClick: true, undoLimit: true,
-  editTrigger: true, readOnlyEdit: true, initialSort: true, showSortPriority: true,
+  editTrigger: true, readOnlyEdit: true, initialSort: true, initialFilterModel: true, showSortPriority: true,
   pinnedRowsEditable: true, rowPinningMenu: true, rowInsertionMenu: true,
   suppressKeyboardEdit: true, suppressTypeToEdit: true, moveAfterEdit: true, commitOnBlur: true,
   reevaluateOnEdit: true, groupDisplayType: true, groupColumnDef: true,

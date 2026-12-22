@@ -143,6 +143,7 @@ describe("vertical scrollbar compensation", () => {
     const root = element();
     const core = {
       rowHeights: { totalHeight: () => rowCount * 40 },
+      options: { domLayout: "normal" },
     } as unknown as GridCore;
     const viewport = new BodyViewportRenderer({
       core,

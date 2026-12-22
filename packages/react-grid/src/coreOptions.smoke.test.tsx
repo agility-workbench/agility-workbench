@@ -194,6 +194,17 @@ describe("core option forwarding (live grid)", () => {
     await unmountTestRoot(root);
   });
 
+  it("switches domLayout on a mounted grid (finding #33)", async () => {
+    const { container, root, render } = await mount({ rowData: [{ id: "1", name: "A" }] });
+    const gridRoot = () => container.querySelector(".pte-root")!;
+    expect(gridRoot().classList.contains("pte-dom-auto-height")).toBe(false);
+    await render({ rowData: [{ id: "1", name: "A" }], domLayout: "autoHeight" });
+    expect(gridRoot().classList.contains("pte-dom-auto-height")).toBe(true);
+    await render({ rowData: [{ id: "1", name: "A" }] });
+    expect(gridRoot().classList.contains("pte-dom-auto-height")).toBe(false);
+    await unmountTestRoot(root);
+  });
+
   it("bridges the external filter props: the latest pair decides on refreshExternalFilter (finding #62)", async () => {
     const rows = [{ id: "1", name: "A" }, { id: "2", name: "B" }];
     const { apiRef, root, render } = await mount({

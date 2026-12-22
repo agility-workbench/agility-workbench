@@ -20,6 +20,7 @@ type CapSummary = {
   pivotable: boolean;
   hideable: boolean;
   pinnable: boolean;
+  resizable: boolean;
   pinning: "left" | "right" | "mixed" | null;
   sortDir: "asc" | "desc" | "mixed" | null;
   aggType: string;
@@ -134,6 +135,18 @@ export class ColumnMenuService {
       }
       items.push({ id: "pinning", label: s("pinColumnMenu", "pinColumnsMenu"), left: "icon-pin", subMenu: pinMenus });
     }
+    // Sizing and layout: fit the column(s) — or every column — to their content, or undo every
+    // resize, move, pin and hide since the column definitions arrived.
+    const sizing: MenuItem[] = [];
+    if (cap.resizable) {
+      sizing.push({ id: "autosizeColumns", label: s("autosizeColumnMenu", "autosizeColumnsMenu"), command: "column.autosizeMany", payload: { colIDs } });
+    }
+    sizing.push(
+      { id: "autosizeAllColumns", label: this.t("autosizeAllColumnsMenu"), command: "column.autosizeAll" },
+      { id: "resetColumns", label: this.t("resetColumnsMenu"), command: "column.resetState" },
+    );
+    if (items.length > 0 && !items[items.length - 1].isSeparator) items.push({ isSeparator: true });
+    items.push(...sizing);
     if (cap.exportable) {
       const exportItems = this.getExportMenuItems(colIDs);
       if (exportItems.length > 0) {
@@ -298,6 +311,19 @@ export class ColumnMenuService {
         });
       case "columnPanel.open":
         return this.columnPanelTarget?.openColumnPanel();
+      case "column.autosizeMany":
+        for (const colId of item.payload.colIDs as string[]) {
+          this.core.dispatch({ type: "columnAutosize", source: "user", colId });
+        }
+        return;
+      case "column.autosizeAll":
+        for (const col of this.core.getColumnModel().getLeaves()) {
+          if (col.isLeadingUtilityColumn() || col.hidden || !col.resizable) continue;
+          this.core.dispatch({ type: "columnAutosize", source: "user", colId: col.instanceID });
+        }
+        return;
+      case "column.resetState":
+        return this.core.dispatch({ type: "columnStateReset", source: "user" });
       // filter.open / filter.clear / pin / hide etc
       case "aggregate.setMany":
         return this.core.dispatch({
@@ -372,6 +398,7 @@ export class ColumnMenuService {
     let pivotable = true;
     let hideable = true;
     let pinnable = true;
+    let resizable = true;
     let colTypes: ColumnType | "mixed" | null = null;
     let sortDir: "asc" | "desc" | "mixed" | null = null;
     let pinning: "left" | "right" | "mixed" | null = null;
@@ -394,6 +421,7 @@ export class ColumnMenuService {
       if (!col.pivotable) pivotable = false;
       if (!col.hideable) hideable = false;
       if (!col.pinnable) pinnable = false;
+      if (!col.resizable) resizable = false;
       if (col.children.length == 0) {
         const colType = col.type || ColumnType.STRING;
         if (!colTypes) {
@@ -436,6 +464,7 @@ export class ColumnMenuService {
       sortDir,
       hideable,
       pinnable,
+      resizable,
       pinning,
       aggType,
       aggregated,

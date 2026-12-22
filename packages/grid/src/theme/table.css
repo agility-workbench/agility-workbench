@@ -2659,6 +2659,28 @@
   overflow-anchor: none;
 }
 
+/* domLayout "autoHeight": the grid is as tall as its rows. The root drops its container-filling
+   height, the body grows to the sections' content height and never scrolls vertically (the page
+   does), so the row window — sized from the body's height — covers every row. */
+.pte-root.pte-dom-auto-height {
+  height: auto;
+}
+
+.pte-root.pte-dom-auto-height .pte-body-frame {
+  flex: 0 0 auto;
+  height: auto;
+}
+
+.pte-root.pte-dom-auto-height .pte-body {
+  height: auto;
+  overflow-y: hidden;
+}
+
+/* With no rows to grow to, keep room for the empty / loading message. */
+.pte-root.pte-dom-auto-height:has(> .pte-norows-overlay:not(.hidden), > .pte-loading-overlay:not(.hidden)) .pte-body {
+  min-height: 120px;
+}
+
 /* Frozen application rows and mirrored group rows. Each band repeats the body's four horizontal
    sections so pinned columns remain pinned and the center follows the grid's horizontal scroll. */
 .pte-pinned-rows {
@@ -6103,4 +6125,114 @@
 .pte-root[dir="rtl"] .pte-cell.pte-action-frame-indicator::after {
   border-width: 0 0 6px 6px;
   border-color: transparent transparent transparent var(--pte-action-frame-border-color);
+}
+
+/* ---------------------------------------------------------------------------------------------
+   prefers-reduced-motion: no movement the user did not ask for. Transitions (the column panel
+   sliding, overlays and flashes fading, the drag ghost growing) become instant, the spinner stops
+   turning, and the loading placeholders stop pulsing. State still changes; it just does not move.
+   Scoped to the grid's own elements, including the menus and popovers it mounts outside the root.
+   --------------------------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .pte-root,
+  .pte-root *,
+  .pte-root *::before,
+  .pte-root *::after,
+  .pte-menu,
+  .pte-menu *,
+  .pte-column-drag-ghost {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+
+  .pte-loading-spinner {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+   forced-colors (Windows High Contrast and similar): the browser replaces author colours with the
+   user's system palette and drops every box-shadow. The grid draws selection with background tints
+   and its focus rings and several edges with inset box-shadows, so without this block a selection,
+   a focused control or a find match would simply vanish. Each state is restated with system
+   colours (Highlight / HighlightText for selection, Mark for find matches) and outlines.
+   --------------------------------------------------------------------------------------------- */
+@media (forced-colors: active) {
+  /* Focused controls: the inset box-shadow ring becomes an outline. */
+  .pte-root button:focus-visible,
+  .pte-root select:focus-visible,
+  .pte-root input:focus-visible,
+  .pte-root textarea:focus-visible,
+  .pte-root [tabindex]:not([tabindex="-1"]):not(.pte-root):focus-visible,
+  .pte-menu button:focus-visible:not(.pte-menu-item),
+  .pte-menu select:focus-visible,
+  .pte-menu input:focus-visible,
+  .pte-quick-filter-field:has(.pte-quick-filter-input:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* The active cell and the row-number / checkbox cursor. */
+  .pte-cell.pte-active-cell,
+  .pte-row-number-cell.pte-row-number-cell-focused,
+  .pte-checkbox-cell.pte-checkbox-cell-focused {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* Selected cells, rows, checkbox cells and column headers. */
+  .pte-cell.selected,
+  .pte-row-hover .pte-cell.selected,
+  .pte-cell.pte-find-match.selected,
+  .pte-checkbox-cell.selected,
+  .pte-hcell.selected,
+  .pte-hcell.selected .pte-hcell-container {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  /* Find matches: the system "mark" colours; the current match also gets an outline. */
+  .pte-cell.pte-find-match {
+    forced-color-adjust: none;
+    background-color: Mark;
+    color: MarkText;
+  }
+
+  .pte-cell.pte-find-match-active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* The current menu item. */
+  .pte-menu-item:focus {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  /* The header checkbox's dash is drawn with a background, which forced colours would erase. */
+  .pte-checkbox.pte-checkbox-indeterminate::after {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  /* The selected sheet tab and the current page: their accent was a tint or an inset shadow. */
+  .pte-sheet-tab[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+
+  .pte-pagination-page-btn-current,
+  .pte-pagination-page-btn-current:disabled {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* Drop targets while a header or chip is dragged over them. */
+  .pte-grid-toolbar-group-dropzone.drag-over,
+  .pte-grid-toolbar-sort-section.drag-over {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+  }
 }

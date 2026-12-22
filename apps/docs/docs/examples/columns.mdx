@@ -323,6 +323,15 @@ Column state carries each column's sort too (`sort`, `null` when unsorted, and
 It also carries `flex` (`null` for a fixed-width column): a number restores a
 [flex column](#flex-proportional-widths), `null` fixes one at `widthPx`.
 
+`api.resetColumnState()` puts the columns back the way the current definitions lay them out —
+order, pinning, visibility and flex, with widths from the definitions again (a declared `width`,
+else fitted to the content) — and leaves sort, filters and grouping alone. Re-sending identical
+definitions (a React re-render) does not move that point; definitions that change the declared
+layout do. The column menu's **Reset Columns** item and the column panel's reset button do the
+same, and the menu's **Autosize Column** / **Autosize All Columns** items fit columns to their
+content. From the keyboard, `Alt+ArrowLeft` / `Alt+ArrowRight` on a header resize the column and
+`Shift+Alt+ArrowLeft` / `Shift+Alt+ArrowRight` move it.
+
 ## Add or replace definitions at runtime
 
 ```ts

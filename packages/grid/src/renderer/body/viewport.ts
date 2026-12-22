@@ -34,7 +34,9 @@ export class BodyViewportRenderer {
     }
     // The body owns the scrollbar now, so its presence follows directly from whether the sections
     // outgrow it. The gutter it consumes is measured rather than assumed — see columnLayout.
-    const hasVerticalScrollbar = verticalSize > this.elements.body.clientHeight;
+    // Under domLayout "autoHeight" the body grows to the sections and never scrolls vertically.
+    const hasVerticalScrollbar = this.params.core.options.domLayout !== "autoHeight"
+      && verticalSize > this.elements.body.clientHeight;
     this.params.onVerticalScrollbarVisibilityChanged?.(hasVerticalScrollbar);
   }
 

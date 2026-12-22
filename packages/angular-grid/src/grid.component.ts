@@ -151,6 +151,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
   readonly maxPivotColumns = input<GridOptions["maxPivotColumns"]>();
   readonly pivotColumnMoveMode = input<GridOptions["pivotColumnMoveMode"]>();
   readonly autosizeColumnsOnDataChange = input<GridOptions["autosizeColumnsOnDataChange"]>();
+  readonly domLayout = input<GridOptions["domLayout"]>();
 
   // --- row identity ---
   readonly getRowId = input<GridOptions<TData>["getRowId"]>();
@@ -221,6 +222,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
   readonly showSortPriority = input<GridOptions["showSortPriority"]>();
 
   // --- filtering ---
+  readonly initialFilterModel = input<GridOptions["initialFilterModel"]>();
   readonly quickFilter = input<GridOptions["quickFilter"]>();
   readonly filterDebounceMs = input<GridOptions["filterDebounceMs"]>();
 
@@ -691,6 +693,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
         rowDragMultiRow: this.rowDragMultiRow() ?? false,
         isRowDraggable: this.isRowDraggable(),
         autosizeColumnsOnDataChange: this.autosizeColumnsOnDataChange(),
+        domLayout: this.domLayout(),
       };
       return () => api.updateGridOptions(opts);
     });

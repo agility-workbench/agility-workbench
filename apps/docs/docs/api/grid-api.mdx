@@ -77,6 +77,7 @@ which run before the adapter.
 | `flushAsyncTransactions()` | Immediately finalize pending asynchronous transactions |
 | `setColumnDefs(defs)` | Replace column definitions (claims caller ownership of the schema — see below) |
 | `getColumnState()` | Capture width, flex (`flex`, `null` for a fixed width), order, pinning, visibility, and sort (`sort` / `sortIndex`, `null` when unsorted) |
+| `resetColumnState()` | Put the columns back as the current definitions lay them out: order, pinning, visibility, flex and widths (declared, else fitted). Sort, filters and grouping are left alone. The column menu's Reset Columns item and the column panel's reset do the same |
 | `applyColumnState(state, options?)` | Merge or exactly restore state; entries with a `sort` field set (or, with `null`, clear) that column's sort; a numeric `flex` makes the column flex (its `widthPx` is then ignored), `flex: null` fixes it at `widthPx` or its current width |
 | `autoSizeColumns(colIds)` / `autoSizeAllColumns()` | Fit columns to their content, dropping user widths (and `flex`), with one `columnWidthsChanged` for the batch |
 | `setColumnWidth(colId, widthPx)` / `setColumnWidths(widths)` | Set widths as a resize drag would (clamped to the column's bounds, kept across autosizes; a flex column becomes fixed); one event per call |

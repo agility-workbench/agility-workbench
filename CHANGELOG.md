@@ -3,6 +3,45 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## 1.23.0 — 2026-12-22
+
+### Features
+
+- **Start grouped and filtered from the column definitions.** `ColDef.rowGroup` (with
+  `rowGroupIndex` to order the levels) groups rows from the start, as if `setRowGroupColumns` had
+  listed the column; `ColDef.initialFilter` and the grid-level `initialFilterModel` (the
+  `setFilterModel` shape, the column's own entry winning) start the grid filtered, and fire
+  `filterChanged` with `source: "columns"`. Like `ColDef.sort` and `aggFunc`, all three are read
+  once, with the first column definitions, so React props and Angular inputs can declare the
+  starting view and a user's later changes survive a columnDefs update. A `groupable: false`
+  column, tree data and `filter: false` columns are skipped. (Finding #46.)
+- **`domLayout: "autoHeight"`: the grid grows to fit its rows.** The grid is as tall as its rows
+  (one page of them with pagination) instead of filling its container: give the container no
+  height and the page scrolls. Every row is drawn, the body never scrolls vertically, and keyboard
+  navigation scrolls the page to keep the active row in view. Meant for small row counts.
+  `paginationAutoPageSize` is ignored with a warning, and sticky group rows do not stick. Updatable
+  at runtime, and a live prop/input in both wrappers. (Finding #33.)
+- **Resize and move columns from the keyboard; Autosize and Reset Columns in the column menu.** On
+  the header cursor, `Alt+ArrowLeft` / `Alt+ArrowRight` narrow and widen the column by 10px and
+  `Shift+Alt+ArrowLeft` / `Shift+Alt+ArrowRight` move it one place within its pinned section, the
+  cursor following it (both mirrored in RTL; `resizable: false`, `movable: false` and locked columns
+  stay put). The column menu gains **Autosize Column(s)**, **Autosize All Columns** and **Reset
+  Columns**. The reset is also `api.resetColumnState()`: order, pinning, visibility, flex and widths
+  back to what the current definitions declare, sort, filters and grouping untouched. The column
+  panel's reset button now runs the same reset, so it also drops resized widths. (Finding #47.)
+- **Contrast themes and reduced motion.** Under `forced-colors: active`, which drops box-shadows
+  and replaces author colours, selected cells, rows and headers paint `Highlight` /
+  `HighlightText`, find matches `Mark`, and focus rings, the current find match, the selected sheet
+  tab, the current page and drop targets become outlines; the header checkbox's dash stays visible.
+  Under `prefers-reduced-motion: reduce` every grid transition is instant and the loading spinner
+  stops turning (the placeholder rows already stopped pulsing). (Finding #119.)
+
+### Documentation
+
+- The limitations page no longer lists features that have shipped: placeholder rows while a
+  server-side block loads, the external filter, group ordering by an aggregate, toolbar items and
+  the status bar, a grid that grows to its rows, and the two media features.
+
 ## 1.22.0 — 2026-12-22
 
 ### Features

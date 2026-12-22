@@ -209,6 +209,108 @@ export const SCENARIOS = [
     },
   },
 
+  {
+    // domLayout "autoHeight": the body never scrolls, so moving the cursor below the window has to
+    // scroll the PAGE to keep the active row in view (ensureRowVisible → scrollIntoView).
+    name: "auto-height-keyboard",
+    directions: ["ltr"],
+    config: { pinned: "both", rows: 80, domAutoHeight: true },
+    async run(t) {
+      await t.step("click-first-row", async () => {
+        await t.page.evaluate("window.scrollTo(0, 0)");
+        await t.settle();
+        const p = await t.q("cellPoint", 0, 2);
+        t.expect(p && p.clipped > 4, "the first row's cell is visible", { p });
+        await t.page.click(p);
+        const a = await t.q("activeCell");
+        t.expectEqual(a.viewIdx, 0, "click makes row 0 active");
+      });
+      for (let i = 1; i <= 60; i++) {
+        await t.step(`ArrowDown#${i}`, async () => {
+          await t.page.press("ArrowDown");
+          await t.settle();
+          const a = await t.q("activeCell");
+          t.expectEqual([a.exists, a.viewIdx], [true, i], `ArrowDown moves to row ${i}`);
+          const inWindow = await t.page.evaluate(`(() => {
+            const el = document.getElementById(${JSON.stringify(a.id)});
+            const r = el.getBoundingClientRect();
+            return r.top >= -0.6 && r.bottom <= window.innerHeight + 0.6;
+          })()`);
+          t.expect(inWindow, "the active row is inside the browser window", { rect: a.rect });
+          const bodyScroll = await t.page.evaluate(`document.querySelector(".pte-body").scrollTop`);
+          t.expectEqual(bodyScroll, 0, "the body itself never scrolls");
+        });
+      }
+      await t.step("page-scrolled", async () => {
+        const y = await t.page.evaluate("window.scrollY");
+        t.expect(y > 0, "the page scrolled to follow the cursor", { y });
+      });
+    },
+  },
+
+  {
+    // Media features the grid restyles for (finding #119), emulated over CDP. forced-colors drops
+    // every box-shadow and replaces author colours, so the selection and the focus ring must be
+    // restated with system colours and outlines; reduced motion makes transitions instant and stops
+    // the spinner. Emulation is reset afterwards so later scenarios run unaffected.
+    name: "media-forced-colors-reduced-motion",
+    directions: ["ltr"],
+    config: { pinned: "both", rows: 40 },
+    async run(t) {
+      const style = (selector, props) => t.page.evaluate(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)});
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        return Object.fromEntries(${JSON.stringify(props)}.map(p => [p, cs.getPropertyValue(p)]));
+      })()`);
+      const emulate = features => t.page.send("Emulation.setEmulatedMedia", { features });
+      try {
+        await t.step("select-a-range", async () => {
+          await t.page.click(await t.q("cellPoint", 2, 2));
+          await t.page.press("ArrowDown", { modifiers: ["Shift"] });
+          await t.page.press("ArrowRight", { modifiers: ["Shift"] });
+          await t.settle();
+          t.expect(await t.page.evaluate(`document.querySelectorAll(".pte-cell.selected").length`) > 0, "cells are selected", {});
+        });
+        await t.step("forced-colors", async () => {
+          await emulate([{ name: "forced-colors", value: "active" }]);
+          await t.settle();
+          const sys = await t.page.evaluate(`(() => {
+            const probe = document.createElement("div");
+            probe.style.cssText = "forced-color-adjust:none;background-color:Highlight;outline:2px solid Highlight";
+            document.body.appendChild(probe);
+            const cs = getComputedStyle(probe);
+            const out = { highlight: cs.backgroundColor };
+            probe.remove();
+            return out;
+          })()`);
+          const sel = await style(".pte-cell.selected", ["background-color", "forced-color-adjust"]);
+          t.expectEqual(sel && sel["background-color"], sys.highlight, "a selected cell is painted Highlight");
+          // The range's outline is drawn with borders, which forced colours keep (in CanvasText).
+          const edge = await style(".pte-cell.selected-top", ["border-top-style", "border-top-width"]);
+          t.expect(edge && edge["border-top-style"] === "solid" && parseFloat(edge["border-top-width"]) >= 1, "the range keeps its edge border", { edge });
+        });
+        await t.step("reduced-motion", async () => {
+          await emulate([{ name: "prefers-reduced-motion", value: "reduce" }]);
+          await t.settle();
+          const panel = await style(".pte-root", ["transition-duration"]);
+          t.expect(panel && panel["transition-duration"].split(",").every(d => parseFloat(d) === 0), "the root's transitions are instant", { panel });
+          const spin = await t.page.evaluate(`(() => {
+            const el = document.createElement("div");
+            el.className = "pte-loading-spinner";
+            document.querySelector(".pte-root").appendChild(el);
+            const name = getComputedStyle(el).animationName;
+            el.remove();
+            return name;
+          })()`);
+          t.expectEqual(spin, "none", "the spinner does not turn");
+        });
+      } finally {
+        await emulate([]);
+      }
+    },
+  },
+
   /* -------------------------------------------------------------- editing ------------------ */
   {
     name: "editing-scroll-out",

@@ -140,7 +140,12 @@ clipboard, menus (Shift+F10 / the menu key), filters, ActionFrames
 (Shift+F2), and the column panel with accessible Move up/down reordering
 controls. The header row is part of the navigable surface: ArrowUp from the
 first body row moves the cursor into the headers, where `Space` selects a
-column and `Enter` sorts.
+column and `Enter` sorts. `Alt+ArrowLeft` / `Alt+ArrowRight` narrow and widen
+the column under the header cursor by 10px, and `Shift+Alt+ArrowLeft` /
+`Shift+Alt+ArrowRight` move it one place (the cursor stays on it); both follow
+the visual direction, so they mirror in a right-to-left grid. The column menu's
+Autosize Column, Autosize All Columns and Reset Columns items cover the rest of
+the resize handle's work.
 
 The [sheet tab strip](./examples/sheets.mdx) is an ARIA `tablist` with roving
 tabindex — one tab stop, arrows move within it, Enter/Space activates, F2
@@ -150,6 +155,15 @@ grid (claimed only while the strip is enabled).
 The active shortcut set is a queryable registry — `api.getKeyboardShortcuts()`
 returns it, and applications can register their own shortcuts without
 colliding with the grid's reserved keys.
+
+## Contrast themes and reduced motion
+
+Under `forced-colors: active` (Windows contrast themes and similar), where the browser replaces the
+page's colours with the user's palette and drops box-shadows, the grid restates its state cues in
+system colours: selected cells, rows and column headers paint `Highlight` / `HighlightText`, find
+matches `Mark`, and focus rings, the current match, the selected sheet tab and the current page
+become outlines. Under `prefers-reduced-motion: reduce` its transitions are instant, the loading
+spinner stands still and server-side placeholder rows stop pulsing.
 
 ## Current boundaries
 

@@ -4,7 +4,7 @@ import { HeaderComponent } from "../renderer/header/headerComponent";
 import { TooltipComponent, TooltipComponentParams } from "../renderer/tooltip/tooltipComponent";
 import { ActionFrameComponent } from "../renderer/actionFrame/actionFrameComponent";
 import { CellEditor } from "../renderer/editing/cellEditor";
-import { ComparatorFn, Filter, FilterParams } from "./filter";
+import { ComparatorFn, Filter, FilterDef, FilterParams } from "./filter";
 import type { SortDir } from "./sort";
 import type { SortingOrder, SortIconVisibility, TooltipColumnOptions, ActionFrameOptions } from "./gridOptions";
 import type { MenuItem } from "./menuItem";
@@ -164,6 +164,13 @@ export interface EditableCallbackParams<TData = any> {
  * runtime `Column` objects the grid hands back (`CellRendererParams.colDef`, `api.getColumn`) are
  * not parameterized.
  */
+/** `ColDef.initialFilter`: a column's starting filter (the conditions, and how they combine). */
+export interface ColumnInitialFilter {
+  filters: FilterDef[];
+  /** How the conditions combine (default "and"). */
+  join?: "and" | "or";
+}
+
 export interface ColDef<TData = any> {
   colId?: string;
   /**
@@ -426,6 +433,25 @@ export interface ColDef<TData = any> {
    * order.
    */
   sortIndex?: number;
+  /**
+   * Group rows by this column from the start, applied once when the grid first sets up its
+   * columns — as if `api.setRowGroupColumns` had listed it. Combine with `rowGroupIndex` to order
+   * several grouping levels. Ignored, with a warning, on a `groupable: false` column and under tree
+   * data. Not kept in sync with later grouping changes: ungrouping afterwards sticks.
+   */
+  rowGroup?: boolean;
+  /**
+   * This column's grouping level within the initial grouping (lower = outer). Implies `rowGroup`.
+   * Columns with `rowGroup` but no `rowGroupIndex` come after indexed ones, in definition order.
+   */
+  rowGroupIndex?: number;
+  /**
+   * A filter applied once when the grid first sets up its columns, in the same shape as an entry of
+   * `api.setFilterModel` without the `colId`: `{ filters: [{ type, values }], join }`. Overrides the
+   * grid-level `initialFilterModel` for this column. Ignored on a `filter: false` column. Not kept
+   * in sync with later filter changes.
+   */
+  initialFilter?: ColumnInitialFilter;
   filter?: Filter<TData>;
   filterParams?: FilterParams;
   groupable?: boolean;
