@@ -311,9 +311,12 @@ export type GridEventHistoryChangedParams = GridHistoryState & {
  * filter is client-side only, so `source: "quickFilter"` never fires on the server-side row model.
  */
 export type GridEventFilterChangedParams = {
-  /** What changed the filter: a column-filter model edit, the quick filter, or a columnDefs update. */
-  source: "filter" | "quickFilter" | "columns";
-  /** Public ColDef colIds of the affected columns. Empty for `source: "quickFilter"`. */
+  /**
+   * What changed the filter: a column-filter model edit, the quick filter, a columnDefs update, or
+   * `api.refreshExternalFilter()` after the application's external filter changed.
+   */
+  source: "filter" | "quickFilter" | "columns" | "external";
+  /** Public ColDef colIds of the affected columns. Empty for `"quickFilter"` and `"external"`. */
   changedColIds: ColId[];
   /** Internal instance ids of those columns (unique; renderer-facing). */
   changedColInstanceIds: string[];

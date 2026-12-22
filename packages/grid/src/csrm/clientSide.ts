@@ -62,6 +62,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
   // Columns the quick filter searches; while pivoted these are the source leaves, not the
   // generated ones (whose getValue on data rows is undefined). Null = use leafColumns.
   private quickFilterColumns: Column[] | null = null;
+  private externalFilter: ((node: IRowNode) => boolean) | null = null;
   // Request id of the applyRequest currently executing, for mid-request listener callbacks.
   private currentRequestId = 0;
   // Whether the derived state (group tree, pivot discovery, footer aggregates) currently holds:
@@ -676,7 +677,13 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
   }
 
   private applyFilters(filter: FilterModel): void {
-    const columnFiltered = performFilter(filter.items, this.nodes);
+    let columnFiltered = performFilter(filter.items, this.nodes);
+    const external = this.externalFilter;
+    if (external) {
+      // Data rows only, like the quick filter: group nodes carry synthetic data and the grouped
+      // path rebuilds them from the surviving leaves.
+      columnFiltered = columnFiltered.filter(i => !this.nodes[i].isGroup && external(this.nodes[i]));
+    }
     this.filteredIdx = this.quickFilterText.trim() === ""
       ? columnFiltered
       : performQuickFilter(
@@ -751,6 +758,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
     this.groupColumns = params.groupColumns.slice();
     this.pivot = params.pivot ?? null;
     this.quickFilterColumns = params.quickFilterColumns?.slice() ?? null;
+    this.externalFilter = params.externalFilter ?? null;
     this.sortModel = sortModel;
     this.groupSortMode = groupSortMode;
     this.groupTotalRow = params.groupTotalRow;

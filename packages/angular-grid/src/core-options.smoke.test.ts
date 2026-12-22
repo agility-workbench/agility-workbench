@@ -34,6 +34,47 @@ class CoreOptionsHost {
   cols: NgColDef[] = [{ colId: "name", key: "name", label: "Name" }];
 }
 
+@Component({
+  standalone: true,
+  imports: [AwbGrid],
+  template: `
+    <awb-grid
+      style="height: 600px"
+      [rowData]="rows"
+      [columnDefs]="cols"
+      rowIdKey="id"
+      [isExternalFilterPresent]="present"
+      [doesExternalFilterPass]="pass"
+      (gridReady)="api = $event"
+    />
+  `,
+})
+class ExternalFilterHost {
+  api: IGridAPI | null = null;
+  present: (() => boolean) | undefined = () => true;
+  pass: ((node: { data: { name: string } }) => boolean) | undefined = (node) => node.data.name === "A";
+  rows = [{ id: "1", name: "A" }, { id: "2", name: "B" }];
+  cols: NgColDef[] = [{ colId: "name", key: "name", label: "Name" }];
+}
+
+describe("AwbGrid external filter inputs (finding #62)", () => {
+  it("filters through the inputs and reads the latest ones on refreshExternalFilter", async () => {
+    const { fixture, host } = await mountGridHost(ExternalFilterHost);
+    expect(host.api!.getDisplayedRowCount()).toBe(1);
+
+    host.pass = (node) => node.data.name !== "Z";
+    await syncGridInputs(fixture);
+    host.api!.refreshExternalFilter();
+    expect(host.api!.getDisplayedRowCount()).toBe(2);
+
+    host.pass = (node) => node.data.name === "B";
+    host.present = undefined;
+    await syncGridInputs(fixture);
+    host.api!.refreshExternalFilter();
+    expect(host.api!.getDisplayedRowCount()).toBe(2);
+  });
+});
+
 describe("AwbGrid core option forwarding", () => {
   it("re-autosizes columns after data changes when autosizeColumnsOnDataChange is enabled", async () => {
     const { fixture, host } = await mountGridHost(CoreOptionsHost, 600, (instance) => {

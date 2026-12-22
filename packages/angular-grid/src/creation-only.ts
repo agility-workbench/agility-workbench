@@ -9,6 +9,8 @@ import { CREATION_ONLY_OPTION_KEYS } from "@agility-workbench/grid";
  */
 const BRIDGED_INPUTS: ReadonlySet<string> = new Set([
   "onBeforeCellCommit",
+  "isExternalFilterPresent",
+  "doesExternalFilterPass",
   "fillOperation",
   "multiColumnMenu",
 ]);

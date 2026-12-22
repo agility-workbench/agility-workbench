@@ -289,7 +289,7 @@ server-side row model the rows refetch afterwards and arrive through `rowsChange
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `source` | `"filter" \| "quickFilter" \| "columns"` | A column filter, the quick filter (client-side row model only), or a `columnDefs` update |
+| `source` | `"filter" \| "quickFilter" \| "columns" \| "external"` | A column filter, the quick filter (client-side row model only), a `columnDefs` update, or `api.refreshExternalFilter()` |
 | `changedColIds` / `changedColInstanceIds` | `string[]` | Columns whose filter changed; empty for `"quickFilter"` |
 
 ### `quickFilterFindChanged`

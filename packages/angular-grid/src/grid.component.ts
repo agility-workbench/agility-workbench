@@ -203,6 +203,8 @@ export class AwbGrid<TData = any> implements OnDestroy {
   // Value-returning pre-commit hook (A5). An input rather than an output because outputs cannot
   // return the veto/transform result to the grid.
   readonly onBeforeCellCommit = input<GridOptions<TData>["onBeforeCellCommit"]>();
+  readonly isExternalFilterPresent = input<GridOptions<TData>["isExternalFilterPresent"]>();
+  readonly doesExternalFilterPass = input<GridOptions<TData>["doesExternalFilterPass"]>();
   readonly fillOperation = input<GridOptions<TData>["fillOperation"]>();
   readonly readOnlyEdit = input<GridOptions["readOnlyEdit"]>();
   readonly pinnedRowsEditable = input<GridOptions["pinnedRowsEditable"]>();
@@ -465,6 +467,16 @@ export class AwbGrid<TData = any> implements OnDestroy {
       options.onBeforeCellCommit = (params) => {
         const hook = this.onBeforeCellCommit();
         return hook ? this.zone.run(() => hook(params)) : undefined;
+      };
+      // External filter: read through the signals on every pass; `api.refreshExternalFilter()`
+      // asks for one. An absent predicate pair reads as "not present".
+      options.isExternalFilterPresent = () => {
+        const present = this.isExternalFilterPresent();
+        return !!present && this.doesExternalFilterPass() != null && this.zone.run(() => present());
+      };
+      options.doesExternalFilterPass = (node) => {
+        const pass = this.doesExternalFilterPass();
+        return pass ? this.zone.run(() => pass(node)) : true;
       };
       options.fillOperation = (params) => {
         const operation = this.fillOperation();

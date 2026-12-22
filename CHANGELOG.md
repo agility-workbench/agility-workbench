@@ -22,6 +22,14 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   the top level, `-1` everything), in one mutation: one `modelUpdated` and one repaint, with
   `rowGroupOpened` once per direction. On the server-side row model it applies to the groups loaded
   at the time of the call. (Finding #75.)
+- **External filter: `isExternalFilterPresent` / `doesExternalFilterPass` and
+  `api.refreshExternalFilter()`.** An application-owned filter (a toolbar outside the grid, a route
+  parameter) decides each data row while `isExternalFilterPresent()` returns true, ANDed with the
+  column filters and the quick filter and kept through sorts, grouping and data changes; group rows
+  follow their surviving leaves. `refreshExternalFilter()` re-runs it after the application's state
+  changes, with the same page and selection rules as a column-filter change, and fires
+  `filterChanged` with the new source `"external"`. The React and Angular bindings call the latest
+  props / inputs. Client-side row model only; the server-side model warns once. (Finding #62.)
 
 ### Fixes
 

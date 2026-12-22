@@ -126,6 +126,7 @@ server, release ownership with `updateGridOptions({ columnDefs: undefined })`.
 | Method | Purpose |
 | --- | --- |
 | `setQuickFilter(text, options?)` | Apply client-side global search (`options.behavior` chooses filtering or finding) |
+| `refreshExternalFilter()` | Filter again after the state `isExternalFilterPresent` / `doesExternalFilterPass` read changed; behaves like a column-filter change and fires `filterChanged { source: "external" }`. Client-side row model only |
 | `getQuickFilterText()` | Current quick-filter text (`""` when inactive) |
 | `getQuickFilterBehavior()` | Whether the search filters rows (`"filter"`) or highlights matches (`"find"`) |
 | `getFindState()` | Find behavior: `{ behavior, available, text, matchCount, activeIndex, activeMatch }` |

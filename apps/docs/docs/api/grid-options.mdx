@@ -27,10 +27,10 @@ names are live.
 
 ### Creation-only
 
-`aggFuncs`, `allowExportAsCSV`, `allowExportAsExcel`, `cellFadeDuration`, `cellFlashDuration`, `clearSelectionOnBodyClick`, `clipboard`, `columnVirtualization`, `defaultColDef`, `enableRtl`, `fillOperation`, `filterDebounceMs`, `fullWidthCellRenderer`, `getGroupChildCount`, `getLocaleText`, `getRowId`, `groupColumnDef`, `groupDefaultExpanded`, `initialSort`, `isFullWidthRow`, `localeText`, `maxColumnWidth`, `maxPivotColumns`, `minResizeWidth`, `multiColumnMenu`, `overscanColumnCount`, `overscanRowCount`, `paginationUnknownTotalTooltip`, `pivotEmptyMessage`, `pivotNoValuesMessage`, `pivotResultColumnDef`, `reevaluateOnEdit`, `resetPageOn`, `rowDataMode`, `rowHeight`, `rowIdKey`, `rowModelType`, `rowNumbers`, `selectAllRowsOnHeaderClick`, `selectAllScope`, `selectionPersistence`, `serverSideBlockSize`, `serverSideMaxBlocks`, `showSortPriority`, `styleNonce`, `suppressStyleInjection`, `treeData`, `undoLimit`.
+`aggFuncs`, `allowExportAsCSV`, `allowExportAsExcel`, `cellFadeDuration`, `cellFlashDuration`, `clearSelectionOnBodyClick`, `clipboard`, `columnVirtualization`, `defaultColDef`, `doesExternalFilterPass`, `enableRtl`, `fillOperation`, `filterDebounceMs`, `fullWidthCellRenderer`, `getGroupChildCount`, `getLocaleText`, `getRowId`, `groupColumnDef`, `groupDefaultExpanded`, `initialSort`, `isExternalFilterPresent`, `isFullWidthRow`, `localeText`, `maxColumnWidth`, `maxPivotColumns`, `minResizeWidth`, `multiColumnMenu`, `overscanColumnCount`, `overscanRowCount`, `paginationUnknownTotalTooltip`, `pivotEmptyMessage`, `pivotNoValuesMessage`, `pivotResultColumnDef`, `reevaluateOnEdit`, `resetPageOn`, `rowDataMode`, `rowHeight`, `rowIdKey`, `rowModelType`, `rowNumbers`, `selectAllRowsOnHeaderClick`, `selectAllScope`, `selectionPersistence`, `serverSideBlockSize`, `serverSideMaxBlocks`, `showSortPriority`, `styleNonce`, `suppressStyleInjection`, `treeData`, `undoLimit`.
 
-Every `on*` callback is read at creation too, as are `onBeforeCellCommit`, `fillOperation` and
-`multiColumnMenu`. The React and Angular bindings bridge these, so passing a new function there
+Every `on*` callback is read at creation too, as are `onBeforeCellCommit`, `fillOperation`,
+`isExternalFilterPresent`, `doesExternalFilterPass` and `multiColumnMenu`. The React and Angular bindings bridge these, so passing a new function there
 takes effect without recreating the grid. In the core, subscribe with `api.on` to listen after
 creation.
 
@@ -129,6 +129,8 @@ changing them does not remount the grid or replace its API instance.
 | `showSortPriority` | `multi \| always \| never` | Priority badge behavior |
 | `quickFilter` | `boolean \| QuickFilterOptions` | Global client-side search — filters rows, or highlights matching cells with `behavior: "find"` |
 | `filterDebounceMs` | `number` | Default column-filter debounce |
+| `isExternalFilterPresent` | `() => boolean` | Not set. Whether the application's own filter is active; asked at every filter pass. While it returns `true`, `doesExternalFilterPass` decides each data row, ANDed with the column filters and the quick filter. Call `api.refreshExternalFilter()` after that state changes. Client-side row model only. See [External filter](../examples/filtering.mdx#external-filter) |
+| `doesExternalFilterPass` | `(node: IRowNode) => boolean` | Not set. Whether a data row passes the application's filter (never called for group rows) |
 | `floatingFilter` | `boolean` | A row of filter controls under the column headers, one per filterable column (default `false`; runtime). See [Floating filters](../examples/filtering.mdx#floating-filters) |
 | `pagination` | `boolean` | Enable footer pagination |
 | `paginationControls` | `PaginationControlsOptions` | Page-picker style plus visible pagination controls and their order |

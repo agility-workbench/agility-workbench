@@ -513,6 +513,8 @@ export class GridCore implements IGridCore {
       onCellDoubleClicked: options.onCellDoubleClicked,
       onRowDoubleClicked: options.onRowDoubleClicked,
       onBeforeCellCommit: options.onBeforeCellCommit,
+      isExternalFilterPresent: options.isExternalFilterPresent,
+      doesExternalFilterPass: options.doesExternalFilterPass,
       fillOperation: options.fillOperation,
       onCellValueChanged: options.onCellValueChanged,
       onSelectionChanged: options.onSelectionChanged,
@@ -1291,7 +1293,47 @@ export class GridCore implements IGridCore {
       quickFilterColumns: this.pivotMode && this.columnModel.isPivotDisplayActive()
         ? this.columnModel.getPivotSourceLeaves().filter(col => !col.isInternal())
         : undefined,
+      externalFilter: this.resolveExternalFilter(),
     };
+  }
+
+  // Asked on every request, so the application's `isExternalFilterPresent` decides each pass.
+  private resolveExternalFilter(): ((node: IRowNode) => boolean) | undefined {
+    const { isExternalFilterPresent, doesExternalFilterPass } = this.options;
+    if (!isExternalFilterPresent || !doesExternalFilterPass || !isExternalFilterPresent()) return undefined;
+    if (this.rowModel?.getType() === "serverSide") {
+      if (!this.externalFilterServerSideWarned) {
+        this.externalFilterServerSideWarned = true;
+        console.warn(
+          "isExternalFilterPresent / doesExternalFilterPass apply to the client-side row model only; "
+          + "on the server-side row model, filter in the data source.",
+        );
+      }
+      return undefined;
+    }
+    return node => doesExternalFilterPass(node);
+  }
+
+  private externalFilterServerSideWarned = false;
+
+  /**
+   * Filter again after the application's external filter changed (`isExternalFilterPresent` /
+   * `doesExternalFilterPass`). Same follow-ups as a column-filter change: the page follows
+   * `resetPageOn` ("filter") and clamps, the cell range clears, row selection follows
+   * `selectionPersistence`, and `filterChanged {source: "external"}` fires.
+   */
+  refreshExternalFilter(): void {
+    if (this.rowModel.getType() === "serverSide") {
+      this.resolveExternalFilter();
+      return;
+    }
+    const range = this.pageRangeFor("filter");
+    this.applyRowModelRequest(() => this.createRowModelRequest("filter", range, this.getInitialServerSideLoadRange()));
+    this.clampPageToLastPage();
+    this.selectionModel.clearRange();
+    this.clearRowSelectionForFilterChange();
+    this.emitSelectionChanged("model");
+    this.emit("filterChanged", { source: "external", changedColIds: [], changedColInstanceIds: [] });
   }
 
   /**

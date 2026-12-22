@@ -1697,6 +1697,10 @@ export class GridAPI implements IGridAPI {
     this.core.setGroupsExpandedToLevel(level);
   }
 
+  refreshExternalFilter(): void {
+    this.core.refreshExternalFilter();
+  }
+
   // ---------------- Selection ----------------
   setFocusedCell(cell: CellRef): void;
   setFocusedCell(viewIdx: number, colIdx: number): void;

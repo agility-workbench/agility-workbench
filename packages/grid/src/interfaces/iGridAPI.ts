@@ -800,6 +800,15 @@ export interface IGridAPI<TData = any> {
   expandGroupsToLevel(level: number): void;
 
   /**
+   * Filter again after the application's external filter changed — the state that
+   * `isExternalFilterPresent` / `doesExternalFilterPass` read. Behaves like a column-filter change:
+   * the page follows `resetPageOn`, the cell range clears, row selection follows
+   * `selectionPersistence`, and `filterChanged {source: "external"}` fires. Client-side row model
+   * only (a no-op with one warning on the server-side model).
+   */
+  refreshExternalFilter(): void;
+
+  /**
    * Every group / tree node currently in the model, at every level, in creation order. Empty when
    * the grid is not grouped. Group nodes are not visited by `forEachNodeAfterFilter*`, which walk
    * data rows; use this to address a group — for example to pin one with `setRowPinned`.

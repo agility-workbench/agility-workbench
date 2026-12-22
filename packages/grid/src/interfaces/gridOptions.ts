@@ -1392,6 +1392,22 @@ export interface GridOptions<TData = any> {
    */
   onBeforeCellCommit?: (params: BeforeCellCommitParams<TData>) => unknown;
   /**
+   * External filter, part one: return true while the application's own filter is active (a
+   * toolbar outside the grid, a route parameter …). Asked at every filter pass; while it returns
+   * true, `doesExternalFilterPass` decides for each data row, ANDed with the column filters and the
+   * quick filter. After the application's filter state changes, call `api.refreshExternalFilter()`
+   * so the grid filters again. Client-side row model only (the server-side model warns once and
+   * leaves the filter to the data source). Read once; the React and Angular bindings call the
+   * latest prop/input.
+   */
+  isExternalFilterPresent?: () => boolean;
+  /**
+   * External filter, part two: whether a data row passes the application's filter. Called for each
+   * data row (never group rows — a group's visibility follows its surviving leaves, as for every
+   * filter) while `isExternalFilterPresent()` returns true.
+   */
+  doesExternalFilterPass?: (node: IRowNode<TData>) => boolean;
+  /**
    * Decide what a fill writes into each target cell, for series the grid cannot know — fiscal
    * periods, business days, ordered enumerations, codes with rules, values derived from the row.
    * Called once per target cell on every fill path (handle drag, double-click, `Ctrl/Cmd+D` /
@@ -2556,7 +2572,8 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   paginationControls: true, rowNumbers: true, rowHover: true, columnHover: true, zebraRows: true,
   getRowClass: true, getRowStyle: true, getRowPresentation: true, onCellClicked: true,
   onRowClicked: true, onCellDoubleClicked: true, onRowDoubleClicked: true,
-  onBeforeCellCommit: true, fillOperation: true, onCellValueChanged: true,
+  onBeforeCellCommit: true, isExternalFilterPresent: true, doesExternalFilterPass: true,
+  fillOperation: true, onCellValueChanged: true,
   onSelectionChanged: true, onSortChanged: true, onColumnsChanged: true,
   onPaginationChanged: true, onError: true, onFilterChanged: true,
   onQuickFilterFindChanged: true, onHistoryChanged: true, onColumnWidthsChanged: true,

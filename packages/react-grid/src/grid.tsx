@@ -103,6 +103,8 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
     const onRowDragEndRef = useRef(props.onRowDragEnd);
     const onRowDragCancelRef = useRef(props.onRowDragCancel);
     const onBeforeCellCommitRef = useRef(props.onBeforeCellCommit);
+    const isExternalFilterPresentRef = useRef(props.isExternalFilterPresent);
+    const doesExternalFilterPassRef = useRef(props.doesExternalFilterPass);
     const fillOperationRef = useRef(props.fillOperation);
 
     onGridReadyRef.current = props.onGridReady;
@@ -148,6 +150,8 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
     onRowDragEndRef.current = props.onRowDragEnd;
     onRowDragCancelRef.current = props.onRowDragCancel;
     onBeforeCellCommitRef.current = props.onBeforeCellCommit;
+    isExternalFilterPresentRef.current = props.isExternalFilterPresent;
+    doesExternalFilterPassRef.current = props.doesExternalFilterPass;
     fillOperationRef.current = props.fillOperation;
 
     // Create, attach, announce, and destroy the lifecycle-sensitive grid resources
@@ -199,6 +203,11 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
       options.onRowDragCancel = (ev) => onRowDragCancelRef.current?.(ev);
       // Value-returning hook: an absent callback returns undefined, which core reads as "accept".
       options.onBeforeCellCommit = (params) => onBeforeCellCommitRef.current?.(params);
+      // External filter: an absent predicate pair reads as "not present"; the latest props decide
+      // each pass, and `api.refreshExternalFilter()` asks for one.
+      options.isExternalFilterPresent = () =>
+        !!isExternalFilterPresentRef.current?.() && doesExternalFilterPassRef.current != null;
+      options.doesExternalFilterPass = (node) => doesExternalFilterPassRef.current?.(node) ?? true;
       // Same shape: an absent callback returns undefined, which the fill reads as "the grid's value".
       options.fillOperation = (params) => fillOperationRef.current?.(params);
       // `false` at mount is core's hard veto (no adapter runs) and stays as forwarded. Otherwise a
