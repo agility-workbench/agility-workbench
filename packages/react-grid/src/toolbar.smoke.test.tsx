@@ -272,3 +272,23 @@ describe("toolbar items through React (finding #116)", () => {
     await unmountTestRoot(root);
   });
 });
+
+describe("statusBar through React (finding #116)", () => {
+  it("shows the status bar from the prop and turns it off live", async () => {
+    const container = document.createElement("div");
+    Object.defineProperty(container, "clientHeight", { value: 500, configurable: true });
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const render = (statusBar: boolean) => act(async () => {
+      root.render(<Grid rowIdKey="id" rowData={[{ id: "1", name: "Acme", region: "West" }]} columnDefs={columnDefs} statusBar={statusBar} />);
+    });
+    await render(true);
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(() => resolve(null))); });
+    const zone = container.querySelector<HTMLElement>(".pte-footer-status")!;
+    expect(zone.hidden).toBe(false);
+    expect(zone.textContent).toBe("Rows: 1");
+    await render(false);
+    expect(zone.hidden).toBe(true);
+    await unmountTestRoot(root);
+  });
+});

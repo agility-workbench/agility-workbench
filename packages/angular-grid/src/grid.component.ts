@@ -273,6 +273,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
   readonly tooltip = input<GridOptions["tooltip"]>();
   readonly columnPanel = input<GridOptions["columnPanel"]>();
   readonly toolbar = input<GridOptions["toolbar"]>();
+  readonly statusBar = input<GridOptions["statusBar"]>();
   readonly savedViews = input<GridOptions["savedViews"]>();
   readonly sheets = input<GridOptions["sheets"]>();
   readonly allowExportAsCSV = input<GridOptions["allowExportAsCSV"]>();
@@ -744,6 +745,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
     this.keyedEffect(() => this.tooltip(), (v) => api.updateGridOptions({ tooltip: v }));
     this.keyedEffect(() => this.columnPanel(), (v) => api.updateGridOptions({ columnPanel: v }));
     this.keyedEffect(() => this.toolbar(), (v) => api.updateGridOptions({ toolbar: this.bridgedToolbar(v) }));
+    this.keyedEffect(() => this.statusBar(), (v) => api.updateGridOptions({ statusBar: v }));
 
     // Saved views are application-owned. Reconcile a new list/callback object in place so a
     // persistence update immediately refreshes the Views menu without remounting the grid.

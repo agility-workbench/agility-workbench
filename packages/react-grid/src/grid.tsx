@@ -666,6 +666,18 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [toolbarKey]);
 
+    // The status bar holds data only (no callbacks), so its JSON is its identity.
+    const statusBarKey = JSON.stringify(props.statusBar ?? null);
+    const statusBarMountedRef = useRef(false);
+    useLayoutEffect(() => {
+      if (!statusBarMountedRef.current) {
+        statusBarMountedRef.current = true;
+        return;
+      }
+      instanceRef.current?.api.updateGridOptions({ statusBar: props.statusBar });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [statusBarKey]);
+
     // Saved views are application-owned. Reconcile a new list/callback object in place so a
     // persistence update immediately refreshes the Views menu without remounting the grid.
     useLayoutEffect(() => {

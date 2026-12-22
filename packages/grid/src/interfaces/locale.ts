@@ -126,6 +126,21 @@ export interface GridLocaleText {
   pivotModeOn: string;
   pivotModeOff: string;
   moreToolbarActions: string;
+  // ---- Status bar (`statusBar`) ----
+  /** The status bar's accessible name. */
+  statusBar: string;
+  /** Row count with nothing filtered out: `{count}`. */
+  statusRows: string;
+  /** Row count while a filter hides some: `{shown}` of `{total}`. */
+  statusRowsFiltered: string;
+  /** Selected-row count: `{count}`. */
+  statusSelected: string;
+  /** Range figures (`{value}` formatted). */
+  statusCount: string;
+  statusSum: string;
+  statusAvg: string;
+  statusMin: string;
+  statusMax: string;
   moreToolbarActionsActive: string;
   moreActions: string;
   search: string;
@@ -641,6 +656,15 @@ export const DEFAULT_LOCALE_TEXT: GridLocaleText = {
   pivotModeOn: "Pivot mode on",
   pivotModeOff: "Pivot mode off",
   moreToolbarActions: "More toolbar actions",
+  statusBar: "Status",
+  statusRows: "Rows: {count}",
+  statusRowsFiltered: "Rows: {shown} of {total}",
+  statusSelected: "Selected: {count}",
+  statusCount: "Count: {value}",
+  statusSum: "Sum: {value}",
+  statusAvg: "Average: {value}",
+  statusMin: "Min: {value}",
+  statusMax: "Max: {value}",
   moreToolbarActionsActive: "More toolbar actions (active)",
   moreActions: "More actions",
   search: "Search",

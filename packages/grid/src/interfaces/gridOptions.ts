@@ -1158,6 +1158,51 @@ export interface ToolbarItem {
   subMenu?: MenuItem[];
 }
 
+/** One panel of the footer status bar (`statusBar.panels`). */
+export type StatusBarPanel = "rowCount" | "selectedCount" | "rangeAggregates";
+/** One figure the `rangeAggregates` panel shows for a selected range. */
+export type StatusBarAggregate = "count" | "sum" | "avg" | "min" | "max";
+
+/**
+ * The footer status bar: live figures about the rows and the selection, at the start of the
+ * footer (after the sheet tabs). Read-only text — no control in it takes focus.
+ */
+export interface StatusBarOptions {
+  /**
+   * Panels in display order. Default all three:
+   * - `"rowCount"` — "Rows: 1,000", or "Rows: 120 of 1,000" while a filter hides some;
+   * - `"selectedCount"` — "Selected: 3", while any row is selected;
+   * - `"rangeAggregates"` — for a cell range of two or more cells, `rangeAggregates` over it.
+   */
+  panels?: StatusBarPanel[];
+  /**
+   * What the range panel shows, in order. Default `["sum", "avg", "count"]`, as a spreadsheet's
+   * status bar. `count` counts the non-blank cells; the others use the numeric cells only and are
+   * left out while the range holds none.
+   */
+  rangeAggregates?: StatusBarAggregate[];
+}
+
+export interface ResolvedStatusBarOptions {
+  enabled: boolean;
+  panels: StatusBarPanel[];
+  rangeAggregates: StatusBarAggregate[];
+}
+
+const STATUS_BAR_PANELS: readonly StatusBarPanel[] = ["rowCount", "selectedCount", "rangeAggregates"];
+const STATUS_BAR_AGGREGATES: readonly StatusBarAggregate[] = ["count", "sum", "avg", "min", "max"];
+
+export function resolveStatusBarOptions(option: boolean | StatusBarOptions | undefined): ResolvedStatusBarOptions {
+  const o = typeof option === "object" && option !== null ? option : {};
+  const pick = <T extends string>(list: T[] | undefined, allowed: readonly T[], fallback: T[]): T[] =>
+    Array.isArray(list) ? list.filter((v, i) => allowed.includes(v) && list.indexOf(v) === i) : fallback;
+  return {
+    enabled: option === true || (typeof option === "object" && option !== null),
+    panels: pick(o.panels, STATUS_BAR_PANELS, [...STATUS_BAR_PANELS]),
+    rangeAggregates: pick(o.rangeAggregates, STATUS_BAR_AGGREGATES, ["sum", "avg", "count"]),
+  };
+}
+
 export interface GridToolbarOptions {
   /** Row-grouping picker, ordered chips, and drop zone. */
   grouping?: boolean;
@@ -2244,6 +2289,11 @@ export interface GridOptions<TData = any> {
    * the toolbar. Section visibility can be changed live without recreating the grid.
    */
   toolbar?: GridToolbarOptions;
+  /**
+   * The footer status bar: row count, selected-row count and the selected range's sum / average /
+   * count (see {@link StatusBarOptions}). `true` shows every panel; omitted/false hides it. Live.
+   */
+  statusBar?: boolean | StatusBarOptions;
   /** Application-owned view definitions and persistence callbacks for `toolbar.views`. */
   savedViews?: SavedViewsOptions;
   /**
@@ -2523,6 +2573,7 @@ export type RuntimeGridOptions = Pick<
  */
 export const WIDGET_OPTION_KEYS = [
   "toolbar",
+  "statusBar",
   "quickFilter",
   "tooltip",
   "columnPanel",
@@ -2648,7 +2699,7 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   pivotResultColumnDef: true, maxPivotColumns: true, pivotColumnMoveMode: true, treeData: true,
   groupRowsSelectable: true, isRowPinned: true, groupRowsSticky: true, isFullWidthRow: true,
   fullWidthCellRenderer: true, defaultColDef: true, tooltip: true, quickFilter: true,
-  columnPanel: true, toolbar: true, savedViews: true, sheets: true, loadingMessage: true,
+  columnPanel: true, toolbar: true, statusBar: true, savedViews: true, sheets: true, loadingMessage: true,
   noRowsMessage: true, pivotNoValuesMessage: true, pivotEmptyMessage: true,
   localeText: true, getLocaleText: true,
   filterDebounceMs: true, cellFlashDuration: true, cellFadeDuration: true, icons: true,

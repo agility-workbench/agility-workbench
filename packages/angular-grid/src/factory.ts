@@ -115,6 +115,7 @@ export function getGridOptions(grid: AwbGrid, adapters: NgAdapters): GridOptions
   setIfDefined(options, "quickFilter", grid.quickFilter());
   setIfDefined(options, "columnPanel", grid.columnPanel());
   setIfDefined(options, "toolbar", grid.toolbar());
+  setIfDefined(options, "statusBar", grid.statusBar());
   setIfDefined(options, "savedViews", grid.savedViews());
   setIfDefined(options, "sheets", grid.sheets());
   setIfDefined(options, "loadingMessage", grid.loadingMessage());

@@ -155,6 +155,7 @@ export function getGridOptions(props: GridProps): GridOptions {
   setIfDefined(options, "quickFilter", props.quickFilter);
   setIfDefined(options, "columnPanel", props.columnPanel);
   setIfDefined(options, "toolbar", props.toolbar);
+  setIfDefined(options, "statusBar", props.statusBar);
   setIfDefined(options, "savedViews", props.savedViews);
   setIfDefined(options, "sheets", props.sheets);
   setIfDefined(options, "loadingMessage", props.loadingMessage);

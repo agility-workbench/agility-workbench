@@ -103,6 +103,36 @@ item first; from there they work the same. Change the list through
 bindings always run the latest `onClick` functions, even when the list is
 written inline.
 
+## Status bar
+
+`statusBar: true` adds read-only figures at the start of the footer (after the
+sheet tabs), and keeps the footer on screen for them alone:
+
+- **Row count** — "Rows: 1,000", or "Rows: 120 of 1,000" while a filter hides
+  some (on the server-side row model, the server's total);
+- **Selected** — "Selected: 3", while any row is selected (a server-side
+  select-all counts every row but the exclusions);
+- **Range figures** — for a selected range of two or more cells, Sum, Average
+  and Count, as in a spreadsheet. `Count` counts the non-blank cells; the others
+  use the numeric cells and are left out when there are none. Group and pivot
+  rows contribute the aggregates they show. A range within one number column
+  reads in that column's format (currency, percent).
+
+```ts
+statusBar: {
+  panels: ["rowCount", "rangeAggregates"],          // default: all three
+  rangeAggregates: ["sum", "avg", "min", "max"],    // default: ["sum", "avg", "count"]
+},
+```
+
+The figures update a frame after the rows or the selection change, so a range
+drag does not recompute on every mouse move. Their text comes from the
+`statusRows`, `statusRowsFiltered`, `statusSelected` and `statusSum` …
+`statusMax` keys of [`localeText`](./localization.mdx), and the zone (`role="group"`,
+named by `statusBar`) truncates rather than pushing footer controls out. Change
+it through `updateGridOptions({ statusBar })`, the React prop or the Angular
+input.
+
 ## Application-owned saved views
 
 ```ts

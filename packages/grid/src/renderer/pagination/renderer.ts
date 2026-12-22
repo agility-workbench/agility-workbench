@@ -2,6 +2,7 @@ import { GridCore } from "../../core/core";
 import { GridEventAggregateChangedParams, GridEventPaginationChangedParams } from "../../events/events";
 import { AggregateScope } from "../../interfaces/aggregate";
 import {
+  type GridOptions,
   PaginationControl,
   PaginationControlsOptions,
   ResolvedPaginationControlsOptions,
@@ -18,6 +19,7 @@ import {
 } from "../responsive/responsiveBar";
 import type { MenuRenderer } from "../menuRenderer";
 import { createPaginationWrapper } from "./wrapper";
+import { StatusBarRenderer } from "./statusBar";
 
 interface PaginationRendererParams {
   core: GridCore;
@@ -96,6 +98,9 @@ export class PaginationRenderer {
    * two it owns, so the tab strip survives every pagination/aggregation rebuild.
    */
   private tabsZone: HTMLDivElement;
+  /** The status bar's zone (`statusBar`), after the sheet tabs; hidden while the bar is off. */
+  private statusZone: HTMLDivElement;
+  private statusBar: StatusBarRenderer;
   private centerZone: HTMLDivElement;
   private endZone: HTMLDivElement;
   private controlsPaginationEnabled: boolean | null = null;
@@ -125,7 +130,10 @@ export class PaginationRenderer {
     this.centerZone.className = "pte-footer-center";
     this.endZone = document.createElement("div");
     this.endZone.className = "pte-footer-end";
-    this.paginator.append(this.tabsZone, this.centerZone, this.endZone);
+    this.statusZone = document.createElement("div");
+    this.statusZone.className = "pte-footer-status";
+    this.paginator.append(this.tabsZone, this.statusZone, this.centerZone, this.endZone);
+    this.statusBar = new StatusBarRenderer(params.core, this.statusZone, params.core.options.statusBar);
     this.overflowButton = this.buildOverflowButton();
     this.params.root.appendChild(this.paginator);
     this.responsive = new ResponsiveBar({
@@ -143,6 +151,13 @@ export class PaginationRenderer {
   destroy(): void {
     this.responsive?.destroy();
     this.responsive = null;
+    this.statusBar.destroy();
+  }
+
+  /** Turn the footer status bar on or off, or change its panels (`statusBar`). */
+  setStatusBar(option: GridOptions["statusBar"]): void {
+    this.statusBar.setOptions(option);
+    this.refreshVisibility();
   }
 
   getElement() {
@@ -156,7 +171,8 @@ export class PaginationRenderer {
 
   /** Footer visibility given the current pagination/aggregation state plus the sheet-tab zone. */
   private footerVisible(paginationEnabled: boolean, aggregateCount: number): boolean {
-    return paginationEnabled || aggregateCount > 0 || this.params.hasSheetTabs?.() === true;
+    return paginationEnabled || aggregateCount > 0 || this.params.hasSheetTabs?.() === true
+      || this.statusBar?.isEnabled() === true;
   }
 
   /** Re-evaluate footer visibility; called when the sheet-tab zone mounts or unmounts. */

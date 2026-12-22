@@ -667,6 +667,7 @@ export class GridRenderer {
       setPinnedRowOptions: (options) => this.setPinnedRowOptions(options),
       togglePagination: (enabled) => this.togglePagination(enabled),
       setPaginationControls: (options) => this.setPaginationControls(options),
+      setStatusBarOptions: (options) => this.setStatusBarOptions(options),
       setTheme: (theme) => this.setTheme(theme),
       setHeaderHeights: (heights) => this.setHeaderHeights(heights),
       setIcons: (icons) => this.setIcons(icons),
@@ -1255,6 +1256,11 @@ export class GridRenderer {
 
   setPaginationControls(options: GridOptions["paginationControls"]) {
     this._paginationRenderer.setPaginationControls(options);
+  }
+
+  setStatusBarOptions(options: GridOptions["statusBar"]) {
+    this.core.options.statusBar = options;
+    this._paginationRenderer.setStatusBar(options);
   }
 
   // Build (or skip building) the quick-filter widget from the currently-stored options. A prior

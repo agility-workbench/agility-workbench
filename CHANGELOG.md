@@ -27,6 +27,16 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   overflow menu, from where they still run. Items alone mount the toolbar. The React prop and the
   Angular input always call the latest `onClick`, also for an inline list. `ToolbarItem` is
   exported. (Finding #116, part one.)
+- **A footer status bar: `statusBar`.** Row count ("Rows: 120 of 1,000" while filtered),
+  selected-row count, and Sum / Average / Count of a selected range (`count` counts non-blank cells;
+  the rest use the numeric ones; group and pivot rows contribute their aggregates; one number
+  column's range reads in that column's format). `{ panels, rangeAggregates }` picks panels and
+  figures (`min` and `max` too). It keeps the footer shown on its own, truncates instead of pushing
+  footer controls out, updates once per frame, and is live through `updateGridOptions`, the React
+  prop and the Angular input. New locale keys `statusBar`, `statusRows`, `statusRowsFiltered`,
+  `statusSelected`, `statusCount`, `statusSum`, `statusAvg`, `statusMin`, `statusMax`;
+  `StatusBarOptions`, `StatusBarPanel` and `StatusBarAggregate` are exported. (Finding #116, part
+  two.)
 
 ## 1.21.0 — 2026-12-22
 

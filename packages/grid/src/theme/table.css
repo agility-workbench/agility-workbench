@@ -3065,6 +3065,33 @@
   background: var(--pte-hcell-filter-active-color);
 }
 
+/* Status bar (`statusBar`): read-only figures after the sheet tabs. The one zone allowed below its
+   content width — its text truncates — so it never pushes a control out of the footer. */
+.pte-footer-status {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 16px;
+  overflow: hidden;
+  padding-inline: 4px;
+  color: var(--pte-muted-text-color);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pte-footer-status[hidden] {
+  display: none;
+}
+
+.pte-status-item {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
 .pte-footer-center {
   display: flex;
   flex: 0 0 auto;

@@ -57,6 +57,34 @@ class ExternalFilterHost {
   cols: NgColDef[] = [{ colId: "name", key: "name", label: "Name" }];
 }
 
+@Component({
+  standalone: true,
+  imports: [AwbGrid],
+  template: `
+    <awb-grid style="height: 600px" [rowData]="rows" [columnDefs]="cols" rowIdKey="id"
+      [statusBar]="statusBar" (gridReady)="api = $event" />
+  `,
+})
+class StatusBarHost {
+  api: IGridAPI | null = null;
+  statusBar: GridOptions["statusBar"] = true;
+  rows = [{ id: "1", name: "A" }, { id: "2", name: "B" }];
+  cols: NgColDef[] = [{ colId: "name", key: "name", label: "Name" }];
+}
+
+describe("AwbGrid statusBar input (finding #116)", () => {
+  it("shows the status bar from the input and turns it off live", async () => {
+    const { fixture, host, gridEl } = await mountGridHost(StatusBarHost);
+    await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
+    const zone = gridEl.querySelector<HTMLElement>(".pte-footer-status")!;
+    expect(zone.hidden).toBe(false);
+    expect(zone.textContent).toBe("Rows: 2");
+    host.statusBar = false;
+    await syncGridInputs(fixture);
+    expect(zone.hidden).toBe(true);
+  });
+});
+
 describe("AwbGrid external filter inputs (finding #62)", () => {
   it("filters through the inputs and reads the latest ones on refreshExternalFilter", async () => {
     const { fixture, host } = await mountGridHost(ExternalFilterHost);
