@@ -513,6 +513,41 @@ api.setFilterModel([
 ]);
 ```
 
+## External filter
+
+A filter the application owns — a toolbar outside the grid, a route parameter,
+a permission — plugs in with two callbacks. `isExternalFilterPresent` says
+whether it is active and is asked at every filter pass; while it returns `true`,
+`doesExternalFilterPass(node)` decides each data row. The result is ANDed with
+the column filters and the quick filter, and it stays applied through sorts,
+grouping and data changes. Group rows are never passed to it: a group shows
+while any of its leaves survives. When the application's state changes, call
+`api.refreshExternalFilter()`:
+
+```ts
+let region: string | null = null;
+
+const api = createGrid(host, {
+  columnDefs,
+  rowData,
+  isExternalFilterPresent: () => region !== null,
+  doesExternalFilterPass: (node) => node.data.region === region,
+});
+
+regionSelect.addEventListener("change", () => {
+  region = regionSelect.value || null;
+  api.refreshExternalFilter();
+});
+```
+
+`refreshExternalFilter()` behaves like a column-filter change: the page follows
+`resetPageOn`, the cell range clears, row selection follows
+`selectionPersistence`, and `filterChanged` fires with `source: "external"`.
+The React and Angular bindings call the latest props / inputs, so a new pair
+takes effect on the next filter pass without recreating the grid. The external
+filter is client-side only: on the server-side row model the grid warns once
+and leaves filtering to the data source.
+
 ## Set filter by intent
 
 For set-filter columns, prefer the intent-level helpers over manipulating
@@ -751,7 +786,9 @@ per effective filter change, whatever the path:
   On the server-side model it fires when the refetch is requested, not when the
   rows arrive. A *finding* quick filter (`behavior: "find"`) changes no rows and
   so fires `quickFilterFindChanged` instead;
-- `source: "columns"` — a columnDefs update dropped an active filter.
+- `source: "columns"` — a columnDefs update dropped an active filter;
+- `source: "external"` — `api.refreshExternalFilter()` re-ran the
+  [external filter](#external-filter) (`changedColIds` is empty).
 
 On the client-side row model the handler runs after the view is re-derived, so
 row counts and `api.getPaginationInfo()` already reflect the new filter:

@@ -175,6 +175,49 @@ describe("core option forwarding (live grid)", () => {
     await unmountTestRoot(root);
   });
 
+  it("turns autosizeColumnsOnDataChange on and off on a mounted grid (finding #27)", async () => {
+    const { apiRef, root, render } = await mount({ rowData: [{ id: "1", name: "A" }] });
+    const column = apiRef.current!.getColumnModel().getByColId("name")!;
+    const initialWidth = column.computedWidth;
+
+    // The option applies from the next data refresh: flip it, then change the data.
+    const rows = [{ id: "1", name: "A" }];
+    await render({ rowData: rows, autosizeColumnsOnDataChange: true });
+    await render({ rowData: [{ id: "1", name: "A much longer value that requires a wider column" }], autosizeColumnsOnDataChange: true });
+    const widened = column.computedWidth;
+    expect(widened).toBeGreaterThan(initialWidth);
+
+    // Unset again: back to the client-side default (off), so the width stays.
+    await render({ rowData: [{ id: "1", name: "A much longer value that requires a wider column" }] });
+    await render({ rowData: [{ id: "1", name: "An even longer value than the last one, which would widen the column again" }] });
+    expect(column.computedWidth).toBe(widened);
+    await unmountTestRoot(root);
+  });
+
+  it("bridges the external filter props: the latest pair decides on refreshExternalFilter (finding #62)", async () => {
+    const rows = [{ id: "1", name: "A" }, { id: "2", name: "B" }];
+    const { apiRef, root, render } = await mount({
+      rowData: rows,
+      isExternalFilterPresent: () => true,
+      doesExternalFilterPass: (node: { data: { name: string } }) => node.data.name === "A",
+    });
+    expect(apiRef.current!.getDisplayedRowCount()).toBe(1);
+
+    await render({
+      rowData: rows,
+      isExternalFilterPresent: () => true,
+      doesExternalFilterPass: (node: { data: { name: string } }) => node.data.name !== "Z",
+    });
+    await act(async () => { apiRef.current!.refreshExternalFilter(); });
+    expect(apiRef.current!.getDisplayedRowCount()).toBe(2);
+
+    // Props removed: not present any more.
+    await render({ rowData: rows, isExternalFilterPresent: () => true });
+    await act(async () => { apiRef.current!.refreshExternalFilter(); });
+    expect(apiRef.current!.getDisplayedRowCount()).toBe(2);
+    await unmountTestRoot(root);
+  });
+
   it("preserves computed widths after data changes when autosizeColumnsOnDataChange is disabled", async () => {
     const { apiRef, root, render } = await mount({ rowData: [{ id: "1", name: "A" }] });
     const column = apiRef.current!.getColumnModel().getByColId("name")!;

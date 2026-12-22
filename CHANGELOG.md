@@ -3,6 +3,69 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## 1.21.0 — 2026-12-22
+
+### Features
+
+- **New `sortChanged` event carries the whole sort model.** It fires after every
+  `columnsChanged { reason: "sort" }` with `{ sortModel, changedColIds, changedColInstanceIds,
+  source }`, `sortModel` being what `api.getSortModel()` returns. `onSortChanged` (React prop,
+  Angular `(sortChanged)` output) now bridges this event, so its payload gains `sortModel`; the
+  other fields are unchanged. `GridEventSortChangedParams` is exported, and `SortChangedParams` is
+  now an alias of it. (Finding #70.)
+- **`autosizeColumnsOnDataChange` can change on a mounted grid.** `updateGridOptions`, a changed
+  React prop and a changed Angular input now apply it from the next data refresh; unset returns to
+  the row model's default (on for server-side, off for client-side). `api.autoSizeColumns` /
+  `autoSizeAllColumns` remain the one-shot form. (Finding #27.)
+- **`api.expandGroupsToLevel(level)` expands groups to a depth.** Groups and tree parents above
+  `level` open and the rest close, as `groupDefaultExpanded` reads its number (`0` all closed, `1`
+  the top level, `-1` everything), in one mutation: one `modelUpdated` and one repaint, with
+  `rowGroupOpened` once per direction. On the server-side row model it applies to the groups loaded
+  at the time of the call. (Finding #75.)
+- **External filter: `isExternalFilterPresent` / `doesExternalFilterPass` and
+  `api.refreshExternalFilter()`.** An application-owned filter (a toolbar outside the grid, a route
+  parameter) decides each data row while `isExternalFilterPresent()` returns true, ANDed with the
+  column filters and the quick filter and kept through sorts, grouping and data changes; group rows
+  follow their surviving leaves. `refreshExternalFilter()` re-runs it after the application's state
+  changes, with the same page and selection rules as a column-filter change, and fires
+  `filterChanged` with the new source `"external"`. The React and Angular bindings call the latest
+  props / inputs. Client-side row model only; the server-side model warns once. (Finding #62.)
+- **Range and fill drags scroll the grid when held near or past an edge.** The body scrolls
+  vertically and the centre columns horizontally, faster the further the pointer is into the edge
+  band, and the range or fill target keeps following the cells the scroll brings in; past the body's
+  edge, the drag tracks the edge row or column. The shared scroll-while-dragging helper the row drag
+  introduced in 1.19.0 gained the horizontal axis. (Finding #94, first item.)
+- **`groupTotalRow` and `grandTotalRow` work while pivoted.** On the client-side row model, a pivot
+  grouped by rows gets a subtotal row under each expanded group and a grand-total row, their
+  generated cells computed from source rows (a grand-total average is the average of every filtered
+  row). An ungrouped pivot adds nothing: its Total row already is the grand total. CSV and Excel
+  pivot exports write the footer rows where the screen shows them. (Finding #80, part one.)
+- **`pivotRowTotals: "before" | "after"` adds total columns to a pivot.** One "Total <measure>"
+  column per measure aggregates it over every pivot value, from source rows (an average total is
+  the average of the row's source rows), including the values `maxPivotColumns` dropped and not
+  counted against that cap. Total columns sort like generated columns, and the footer aggregate
+  row and `grandTotalRow` total them too. Their colId is the root-path form
+  `pv:|<valueColId>|<aggregate>`. Ignored without pivot columns. Live through `updateGridOptions`,
+  the React prop and the Angular input. `PivotRowTotalsPosition` is exported. (Finding #80, part
+  two.)
+- **Server-side pivots get total columns too.** With `pivotRowTotals` on and pivot columns present,
+  the request's `pivot` block (and the aggregation request's) carries `rowTotals: "before" |
+  "after"`; the server declares one total field per measure with `pivotKeys: []` and stamps it on
+  the group rows. Total columns sort by their field and are totalled in the footer through
+  `getAggregates`. Turning the option on or off refetches. `groupTotalRow` / `grandTotalRow` stay
+  client-side only. (Finding #80, part three.)
+
+### Fixes
+
+- **`modelUpdated` (and `onModelUpdated`) now fires for every re-derivation of the view.** It used
+  to fire only at init, for the quick filter, `setServerSideDataSource` and `setAggregateScope`,
+  although its documentation promised data, filter, sort, grouping and pivot changes. It now fires
+  for new row data, transactions, column and quick filters, sorts, grouping and group expansion,
+  pivot, page changes and aggregate changes, once per mutation and after the view has settled. The
+  payload gains `rowCount` (rows in the view across all pages) and the reasons `"pagination"` and
+  `"aggregates"`; `setServerSideDataSource` now reports `"rowData"` and `setAggregateScope`
+  `"aggregates"` instead of `"api"`. (Finding #64.)
+
 ## 1.20.0 — 2026-12-18
 
 ### Fixes

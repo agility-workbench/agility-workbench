@@ -19,6 +19,7 @@ import { mountGridHost, syncGridInputs } from "./test-utils";
       [pivotColumns]="pivotColumns"
       [pivotResultColumnDef]="pivotResultColumnDef"
       [maxPivotColumns]="maxPivotColumns"
+      [pivotRowTotals]="pivotRowTotals"
       (gridReady)="onReady($event)"
     />
   `,
@@ -40,6 +41,7 @@ class PivotHost {
   pivotColumns: GridOptions["pivotColumns"] = ["quarter"];
   pivotResultColumnDef: GridOptions["pivotResultColumnDef"] = undefined;
   maxPivotColumns: GridOptions["maxPivotColumns"] = undefined;
+  pivotRowTotals: GridOptions["pivotRowTotals"] = undefined;
 
   onReady(api: IGridAPI): void {
     this.api = api;
@@ -61,6 +63,21 @@ describe("AwbGrid pivot inputs", () => {
     expect(leafColIds(api)).toEqual([
       "__pte_group__", "pv:Q1|revenue|sum", "pv:Q2|revenue|sum",
     ]);
+  });
+
+  it("applies pivotRowTotals at creation and live (finding #80)", async () => {
+    const { fixture, host } = await mountGridHost(PivotHost, 600, (instance) => {
+      instance.pivotRowTotals = "after";
+    });
+    expect(leafColIds(host.api!)).toEqual([
+      "__pte_group__", "pv:Q1|revenue|sum", "pv:Q2|revenue|sum", "pv:|revenue|sum",
+    ]);
+    host.pivotRowTotals = "before";
+    await syncGridInputs(fixture);
+    expect(leafColIds(host.api!)[1]).toBe("pv:|revenue|sum");
+    host.pivotRowTotals = undefined;
+    await syncGridInputs(fixture);
+    expect(leafColIds(host.api!)).not.toContain("pv:|revenue|sum");
   });
 
   it("reconciles pivotMode and pivotColumns live, without recreating the API", async () => {

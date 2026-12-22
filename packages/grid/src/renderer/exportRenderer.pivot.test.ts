@@ -22,8 +22,8 @@ const ROWS = [
   { id: "4", region: "APAC", quarter: "Q2", revenue: 40 },
 ];
 
-function makePivotedGrid() {
-  const core = new GridCore(measurer, { rowIdKey: "id", rowModelType: "clientSide" });
+function makePivotedGrid(options: object = {}) {
+  const core = new GridCore(measurer, { rowIdKey: "id", rowModelType: "clientSide", ...options });
   core.dispatch({ type: "themeFontSet", headerFont: "12px sans", cellFont: "12px sans", reason: "test" });
   core.setRowData(ROWS.map(r => ({ ...r })));
   core.setColumnDefsFromProps([
@@ -62,6 +62,13 @@ describe("pivot export", () => {
     expect(lines).toContain("EMEA (2),20,10");
     expect(lines).toContain("APAC (2),5,40");
     expect(lines).toHaveLength(4);
+  });
+
+  it("exports the grand-total row where the screen shows it (finding #80)", () => {
+    const { exporter } = makePivotedGrid({ grandTotalRow: "bottom" });
+    const lines = exporter.getDataAsCsv()!.split("\n");
+    expect(lines).toHaveLength(5);
+    expect(lines[4].split(",").slice(1)).toEqual(["25", "50"]);
   });
 
   it("honors a columnIds filter (the auto-group column's own export)", () => {

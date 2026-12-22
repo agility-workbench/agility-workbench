@@ -57,12 +57,14 @@ docks the active ancestor chain while the body scrolls — see
 
 The toolbar provides a grouping picker, ordered chips, drag insertion, keyboard
 reordering, and clear-all behavior. The API can replace grouped columns and
-expand or collapse all groups in one update, or a named set of groups in one
-rebuild (ids come from `api.getGroupNodes()` or `api.getRowNode(id)`):
+expand or collapse all groups in one update, a named set of groups in one
+rebuild (ids come from `api.getGroupNodes()` or `api.getRowNode(id)`), or every
+group down to a depth:
 
 ```ts
 api.setAllGroupsExpanded(false);
 api.setGroupExpanded(["emea-group-id", "apac-group-id"], true);
+api.expandGroupsToLevel(1); // top level open, everything below closed
 ```
 
 ## Group-row cells
@@ -304,14 +306,16 @@ api.setAggregates([{ colId: "units", type: AggregateType.SUM }]);
   `groupSelectsChildren` subtrees, select-all and `getSelectedRows()` skip them),
   never editable, never docked by `groupRowsSticky` — though a docked header is
   pushed out by its footer, the last row of its block — and never exported: the
-  Excel export writes its own `SUBTOTAL` rows, CSV writes leaf rows only.
+  Excel export writes its own `SUBTOTAL` rows, CSV writes leaf rows only. (A
+  pivot export is the exception: it writes the pivot table as shown, footers
+  included.)
 - **Styling.** Footer rows carry `pte-row-footer` (and the grand total also
   `pte-row-grand-total`) on every section row, besides `pte-group-row`; the theme
   draws a rule along their top. `IRowNode.footer`, `grandTotal` and `groupNode`
   identify them in `getRowClass` and other callbacks.
-- **Scope.** Row grouping on the client-side row model only: tree data and pivot
-  mode ignore both options, and the server-side row model warns once and ignores
-  them. All three options are live (`api.updateGridOptions`, and props/inputs in
+- **Scope.** Row grouping on the client-side row model, pivoted or not (see
+  [Pivot → Totals](./pivot.mdx#totals)): tree data ignores both options, and the
+  server-side row model warns once and ignores them. All three options are live (`api.updateGridOptions`, and props/inputs in
   both wrappers); changing a position rebuilds the groups, keeping expansion and
   the row selection.
 

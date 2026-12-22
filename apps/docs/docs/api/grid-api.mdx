@@ -126,6 +126,7 @@ server, release ownership with `updateGridOptions({ columnDefs: undefined })`.
 | Method | Purpose |
 | --- | --- |
 | `setQuickFilter(text, options?)` | Apply client-side global search (`options.behavior` chooses filtering or finding) |
+| `refreshExternalFilter()` | Filter again after the state `isExternalFilterPresent` / `doesExternalFilterPass` read changed; behaves like a column-filter change and fires `filterChanged { source: "external" }`. Client-side row model only |
 | `getQuickFilterText()` | Current quick-filter text (`""` when inactive) |
 | `getQuickFilterBehavior()` | Whether the search filters rows (`"filter"`) or highlights matches (`"find"`) |
 | `getFindState()` | Find behavior: `{ behavior, available, text, matchCount, activeIndex, activeMatch }` |
@@ -142,6 +143,7 @@ server, release ownership with `updateGridOptions({ columnDefs: undefined })`.
 | `checkSetFilterPath(colId, path)` / `uncheckSetFilterPath(colId, path)` | Tree layout: check or uncheck every leaf under the group a path names, or the leaf it names. Segments are compared as the tree built them — the built-in date tree uses numbers, `[2024, 1]` for January 2024; an unknown path warns |
 | `setAllGroupsExpanded(expanded)` | Expand/collapse all groups in one pass |
 | `setGroupExpanded(groupIds, expanded)` | Expand/collapse the named group / tree nodes in one rebuild; unknown ids are ignored, nothing happens when they are already in that state |
+| `expandGroupsToLevel(level)` | Expand the group / tree nodes above `level` and collapse the rest, as `groupDefaultExpanded` reads its number: `0` collapses all, `1` opens the top level, `-1` expands everything. One `modelUpdated`; `rowGroupOpened` once per direction. Server-side: the groups loaded at the time of the call |
 | `getGroupNodes()` | Every group / tree node in the model (empty when not grouped); `forEachNodeAfterFilter*` walk data rows only |
 | `getRowNode(rowId)` | The node for a data row, a group / tree node (client-side; loaded rows server-side) or a pinned band row; `undefined` for an unknown id — a regroup retires the old group ids |
 | `getPaginationInfo()` | Current pagination state, the same object `paginationChanged` carries: `{ paginationEnabled, pageIndex, pageSize, totalRowCount, totalPageCount, totalRowCountKnown, pageSizes }` (`pageIndex` is 0-based); counts are over the filtered view, and `totalRowCountKnown` is `false` while a server-side total is still provisional |
@@ -173,7 +175,7 @@ api.setSortModel([{ colId: "region", dir: "asc" }, { colId: "revenue", dir: "des
 ```
 
 A model equal to the current one does nothing; otherwise `setSortModel` behaves
-like a header-click sort (`columnsChanged` with `reason: "sort"`, `onSortChanged`,
+like a header-click sort (`sortChanged`, `columnsChanged` with `reason: "sort"`, `onSortChanged`,
 `resetPageOn`, `selectionPersistence`). See
 [Sorting](../examples/sorting.mdx#set-or-toggle-sorting-through-the-api).
 

@@ -19,6 +19,9 @@ export interface PivotValueEntry {
   type: AggregateKind;
 }
 
+/** Where `pivotRowTotals` places the total columns: before or after the generated pivot columns. */
+export type PivotRowTotalsPosition = "before" | "after";
+
 /** One distinct pivot value at one level of the discovered header structure. */
 export interface PivotPathNode {
   /** Stringified pivot key for this segment (BLANK_GROUP_KEY when the value is blank). */
@@ -45,6 +48,12 @@ export interface PivotDiscovery {
   pivotColumnCount: number;
   /** Generated leaf columns dropped by the `maxPivotColumns` cap. 0 = nothing truncated. */
   truncatedLeafCount: number;
+  /**
+   * Total columns (`pivotRowTotals`): one root-path leaf per value entry — the measure over every
+   * pivot value, truncated ones included — placed before or after the pivot columns. Absent = none.
+   * Never set without pivot columns (the root-path leaves already are the totals then).
+   */
+  rowTotals?: PivotRowTotalsPosition;
 }
 
 /**
@@ -59,8 +68,11 @@ export interface PivotRequestState {
   /** Pivot columns in level order (outermost first). May be empty while pivot mode is on. */
   columns: Column[];
   valueEntries: PivotValueEntry[];
-  /** Cap on generated leaf columns; discovery truncates deterministically past it. */
+  /** Cap on generated leaf columns; discovery truncates deterministically past it. Total columns
+   * are not counted against it. */
   maxPivotColumns: number;
+  /** `pivotRowTotals`: add a total column per value entry, before or after the pivot columns. */
+  rowTotals?: PivotRowTotalsPosition;
 }
 
 /** Public description of one generated pivot value column (see IGridAPI.getPivotResultColumns). */

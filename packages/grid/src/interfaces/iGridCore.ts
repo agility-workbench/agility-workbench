@@ -216,6 +216,12 @@ export interface IGridCore {
   getAggregateModelByColId(): ColumnAggregate[];
   getAggregateScope(): AggregateScope;
   getRowGroupColumns(): Column[];
+  /** Expand the group nodes above `level` (-1 = all) and collapse the rest, as one mutation. */
+  setGroupsExpandedToLevel(level: number, source?: "user" | "api"): void;
+  /** Turn the pivot's total columns on, off, or move them (`pivotRowTotals`). */
+  setPivotRowTotals(position: GridOptions["pivotRowTotals"]): void;
+  /** Re-run the filter after the application's external filter changed. */
+  refreshExternalFilter(): void;
   /**
    * Whether this grid can pivot at all — false with tree data (client- or server-side). Fixed for the life of the grid: pivot affordances gate on it rather than
    * letting users reach `setPivotMode`'s refusal.

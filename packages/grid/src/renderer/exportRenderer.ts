@@ -1,4 +1,5 @@
 import { Column } from "../column/column";
+import { GRAND_TOTAL_ROW_ID, groupFooterNodeId } from "../csrm/rowGroup";
 import { GridCore } from "../core/core";
 import { createRowIdFactory, IRowNode } from "../interfaces/iRowNode";
 import { PinnedRangeSegment, SelectionRange } from "../interfaces/selection";
@@ -281,15 +282,27 @@ export class ExportRenderer {
     const rowModel = this.params.core.getRowModel();
     const roots = rowModel.getHierarchyRoots?.()
       ?? rowModel.getGroupNodes().filter(node => node.level === 0);
+    // Footer rows the screen shows (`groupTotalRow` / `grandTotalRow` while pivoted) export in the
+    // same places: a group's footer around its sub-groups, the grand total first or last.
+    const { groupTotalRow, grandTotalRow } = this.params.core.getOptions();
     const rows: IRowNode[] = [];
     const walk = (node: IRowNode) => {
       rows.push(node);
-      for (const child of node.children ?? []) {
-        if (child.isGroup) walk(child);
-      }
+      const subGroups = (node.children ?? []).filter(child => child.isGroup);
+      const footer = groupTotalRow && subGroups.length > 0
+        ? rowModel.getRowNode(groupFooterNodeId(node.id))
+        : undefined;
+      if (footer && groupTotalRow === "top") rows.push(footer);
+      for (const child of subGroups) walk(child);
+      if (footer && groupTotalRow === "bottom") rows.push(footer);
     };
     for (const root of roots) walk(root);
     if (rows.length === 0) return null;
+    const grandTotal = grandTotalRow ? rowModel.getRowNode(GRAND_TOTAL_ROW_ID) : undefined;
+    if (grandTotal) {
+      if (grandTotalRow === "top") rows.unshift(grandTotal);
+      else rows.push(grandTotal);
+    }
 
     return {
       rows,

@@ -6,6 +6,7 @@ import type { IRowNode } from "../interfaces/iRowNode";
 import { QuickFilterFindState } from "../interfaces/find";
 import { CellRef, SelectionSnapshot } from "../interfaces/selection";
 import { TreeDataKeyboardNavigationMode } from "../interfaces/gridOptions";
+import type { SortModelItem } from "../interfaces/iGridAPI";
 
 export type GridEventName =
   | "overlayShow"
@@ -44,7 +45,8 @@ export type GridEventName =
   | "rowDragStart"
   | "rowDragMove"
   | "rowDragEnd"
-  | "rowDragCancel";
+  | "rowDragCancel"
+  | "sortChanged";
 
 export type Unsubscribe = () => void;
 
@@ -53,6 +55,12 @@ export type GridEventOverlayShowParams = {
 };
 
 export type GridEventModelUpdatedParams = {
+  /**
+   * What made the row model re-derive its view. `"filter"` covers column filters and the quick
+   * filter; `"group"` covers grouping changes and group expansion; `"pagination"` a page or page-size
+   * change; `"aggregates"` an aggregate-model or aggregate-scope change. `"columns"`, `"viewport"`,
+   * `"options"` and `"api"` are not emitted by the grid today and stay in the union for compatibility.
+   */
   reason:
     | "init"
     | "rowData"
@@ -61,12 +69,20 @@ export type GridEventModelUpdatedParams = {
     | "sort"
     | "group"
     | "pivot"
+    | "pagination"
+    | "aggregates"
     | "columns"
     | "viewport"
     | "options"
     | "api";
-  // row-model specific step hints (optional)
+  /** The pipeline stage involved: the stage itself for filter/sort/group/pivot, otherwise `"all"`. */
   step?: "filter" | "sort" | "group" | "pivot" | "all";
+  /**
+   * Rows in the view after the change, across all pages (as `rowDataUpdated.rowCount` and
+   * `api.getDisplayedRowCount()` summed over pages). On the server-side row model this is the count
+   * known when the request was made; rows that arrive later report through `rowsChanged`.
+   */
+  rowCount: number;
 };
 
 export type GridEventViewportChangedParams = {
@@ -91,6 +107,25 @@ export type GridEventViewportChangedParams = {
  * application's own restores back into storage.
  */
 export type ColumnChangeSource = "user" | "api";
+
+/**
+ * The sort changed: a column was sorted, re-sorted or cleared, through the UI, `setSortModel`, a
+ * view restore or a `columnDefs` change. Emitted with every `columnsChanged { reason: "sort" }`,
+ * after it; carries the whole new sort model.
+ */
+export type GridEventSortChangedParams = {
+  /** The sort model after the change, in priority order — what `api.getSortModel()` returns. */
+  sortModel: SortModelItem[];
+  /** Public ColDef colIds whose sort state changed (when known). */
+  changedColIds?: string[];
+  /** Internal instance ids of those columns. */
+  changedColInstanceIds?: string[];
+  /**
+   * `"user"` for a sort made through the grid's UI (header click or keyboard, column menu, toolbar
+   * sort panel); `"api"` for `setSortModel`, view restores and `columnDefs` changes.
+   */
+  source: ColumnChangeSource;
+};
 
 export type GridEventColumnsChangedParams = {
   reason: "defs" | "state" | "pin" | "visibility" | "order" | "sort" | "filter" | "group" | "pivot" | "add";
@@ -276,9 +311,12 @@ export type GridEventHistoryChangedParams = GridHistoryState & {
  * filter is client-side only, so `source: "quickFilter"` never fires on the server-side row model.
  */
 export type GridEventFilterChangedParams = {
-  /** What changed the filter: a column-filter model edit, the quick filter, or a columnDefs update. */
-  source: "filter" | "quickFilter" | "columns";
-  /** Public ColDef colIds of the affected columns. Empty for `source: "quickFilter"`. */
+  /**
+   * What changed the filter: a column-filter model edit, the quick filter, a columnDefs update, or
+   * `api.refreshExternalFilter()` after the application's external filter changed.
+   */
+  source: "filter" | "quickFilter" | "columns" | "external";
+  /** Public ColDef colIds of the affected columns. Empty for `"quickFilter"` and `"external"`. */
   changedColIds: ColId[];
   /** Internal instance ids of those columns (unique; renderer-facing). */
   changedColInstanceIds: string[];
@@ -634,6 +672,7 @@ export interface GridEventMap<TData = any> {
   rowDragEnd: GridEventRowDragEndParams;
   /** A row drag ended without a drop. */
   rowDragCancel: GridEventRowDragCancelParams;
+  sortChanged: GridEventSortChangedParams;
 }
 
 export type GridEventHandler<E extends GridEventName> = (ev: GridEventMap[E]) => void;

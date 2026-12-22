@@ -9,12 +9,14 @@ import type { BodyMenuContext } from "../menu/bodyContext";
 import type { ColumnMenuContext } from "../menu/context";
 import type { Column } from "../column/column";
 import type { IRowNode } from "./iRowNode";
+import type { PivotRowTotalsPosition } from "./pivot";
 import type { CellRenderer } from "../renderer/renderer";
 import type { TooltipComponent } from "../renderer/tooltip/tooltipComponent";
 import type { ColDef, DefaultColDef, GroupValueGetterParams } from "./column";
 import type {
   CellValueChangeSource,
   ColumnChangeSource,
+  GridEventSortChangedParams,
   GridEventCellClickedParams,
   GridEventColumnsChangedParams,
   GridEventErrorParams,
@@ -141,18 +143,8 @@ export type ResetPageTrigger = "filter" | "sort" | "quickFilter";
 /** How a replacement `rowData` array is applied. See {@link GridOptions.rowDataMode}. */
 export type RowDataMode = "auto" | "reset" | "diff";
 
-/** Payload for the `onSortChanged` option. */
-export interface SortChangedParams {
-  /** Public ColDef colIds whose sort state changed (when known). */
-  changedColIds?: string[];
-  /** Internal instance ids of those columns. */
-  changedColInstanceIds?: string[];
-  /**
-   * `"user"` for a sort made through the grid's UI (header click or keyboard, column menu, toolbar
-   * sort panel); `"api"` for `setSortModel`, view restores and `columnDefs` changes.
-   */
-  source: ColumnChangeSource;
-}
+/** Payload for the `onSortChanged` option: the `sortChanged` event's payload. */
+export type SortChangedParams = GridEventSortChangedParams;
 
 /** Context passed to the row-level styling callbacks (`getRowClass` / `getRowStyle`). */
 export interface RowClassParams<TData = any> {
@@ -1401,6 +1393,22 @@ export interface GridOptions<TData = any> {
    */
   onBeforeCellCommit?: (params: BeforeCellCommitParams<TData>) => unknown;
   /**
+   * External filter, part one: return true while the application's own filter is active (a
+   * toolbar outside the grid, a route parameter …). Asked at every filter pass; while it returns
+   * true, `doesExternalFilterPass` decides for each data row, ANDed with the column filters and the
+   * quick filter. After the application's filter state changes, call `api.refreshExternalFilter()`
+   * so the grid filters again. Client-side row model only (the server-side model warns once and
+   * leaves the filter to the data source). Read once; the React and Angular bindings call the
+   * latest prop/input.
+   */
+  isExternalFilterPresent?: () => boolean;
+  /**
+   * External filter, part two: whether a data row passes the application's filter. Called for each
+   * data row (never group rows — a group's visibility follows its surviving leaves, as for every
+   * filter) while `isExternalFilterPresent()` returns true.
+   */
+  doesExternalFilterPass?: (node: IRowNode<TData>) => boolean;
+  /**
    * Decide what a fill writes into each target cell, for series the grid cannot know — fiscal
    * periods, business days, ordered enumerations, codes with rules, values derived from the row.
    * Called once per target cell on every fill path (handle drag, double-click, `Ctrl/Cmd+D` /
@@ -1425,8 +1433,8 @@ export interface GridOptions<TData = any> {
    */
   onSelectionChanged?: (params: GridEventSelectionChangedParams) => void;
   /**
-   * Called when the sort changes (a column is sorted, re-sorted, or cleared). Convenience wrapper
-   * over the `columnsChanged` event with reason "sort".
+   * Called when the sort changes (a column is sorted, re-sorted, or cleared), with the new sort
+   * model. Convenience wrapper over the `sortChanged` event.
    */
   onSortChanged?: (params: SortChangedParams) => void;
   /**
@@ -1924,7 +1932,9 @@ export interface GridOptions<TData = any> {
    * When true, every data refresh (after the first) recomputes column widths
    * from the new data and updates affected widths in place. When false, column
    * widths are computed only on the first data load and stay fixed thereafter.
-   * Defaults to true for server-side row models, false for client-side.
+   * Defaults to true for server-side row models, false for client-side. Updatable: a change takes
+   * effect from the next data refresh, and unset returns to that default. `api.autoSizeColumns`
+   * re-measures on demand.
    */
   autosizeColumnsOnDataChange?: boolean;
   /**
@@ -2088,6 +2098,17 @@ export interface GridOptions<TData = any> {
    * can land over it: 5 measures against a cap of 3 generate 5 columns.
    */
   maxPivotColumns?: number;
+  /**
+   * Total columns while pivoted: one per measure, aggregating it over every pivot value (from
+   * source rows, so an average total is the average of the row's source rows), placed `"before"` or
+   * `"after"` the generated pivot columns and labelled "Total <measure>". Not counted against
+   * `maxPivotColumns`, and a total includes the pivot values the cap dropped. Sortable like any
+   * generated column; the footer aggregate row and `grandTotalRow` total them too. Ignored without
+   * pivot columns (the generated columns already are the totals). On the server-side row model the
+   * request's `pivot.rowTotals` asks the server for the total fields (see `IServerSidePivotField`).
+   * Live: `updateGridOptions({ pivotRowTotals })`.
+   */
+  pivotRowTotals?: PivotRowTotalsPosition;
   /**
    * What dragging a generated pivot value column in the header does (default `"measures"`).
    *
@@ -2451,6 +2472,7 @@ export const RUNTIME_OPTION_KEYS = [
   "rowDragManaged",
   "rowDragMultiRow",
   "isRowDraggable",
+  "autosizeColumnsOnDataChange",
 ] as const;
 
 /**
@@ -2500,6 +2522,7 @@ export const WIDGET_OPTION_KEYS = [
   "grandTotalRow",
   "groupTotalRowLabel",
   "pivotColumnMoveMode",
+  "pivotRowTotals",
   "isRowSelectable",
   "getRowHeight",
   "serverSideDataSource",
@@ -2562,7 +2585,8 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   paginationControls: true, rowNumbers: true, rowHover: true, columnHover: true, zebraRows: true,
   getRowClass: true, getRowStyle: true, getRowPresentation: true, onCellClicked: true,
   onRowClicked: true, onCellDoubleClicked: true, onRowDoubleClicked: true,
-  onBeforeCellCommit: true, fillOperation: true, onCellValueChanged: true,
+  onBeforeCellCommit: true, isExternalFilterPresent: true, doesExternalFilterPass: true,
+  fillOperation: true, onCellValueChanged: true,
   onSelectionChanged: true, onSortChanged: true, onColumnsChanged: true,
   onPaginationChanged: true, onError: true, onFilterChanged: true,
   onQuickFilterFindChanged: true, onHistoryChanged: true, onColumnWidthsChanged: true,
@@ -2584,7 +2608,7 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   serverSideMaxBlocks: true, aggFuncs: true, groupSelectsChildren: true,
   rowModelType: true, serverSideDataSource: true, serverSideAggregationSource: true,
   getGroupChildCount: true, groupChildCount: true, groupTotalRow: true, grandTotalRow: true,
-  groupTotalRowLabel: true, paginationUnknownTotalTooltip: true,
+  groupTotalRowLabel: true, pivotRowTotals: true, paginationUnknownTotalTooltip: true,
   autosizeColumnsOnDataChange: true, clearSelectionOnBodyClick: true, undoLimit: true,
   editTrigger: true, readOnlyEdit: true, initialSort: true, showSortPriority: true,
   pinnedRowsEditable: true, rowPinningMenu: true, rowInsertionMenu: true,

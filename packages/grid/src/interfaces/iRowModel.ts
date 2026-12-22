@@ -139,6 +139,10 @@ export interface IRowModelRequestParams {
   // Columns the quick filter searches. Needed while pivoted (source leaves, not generated ones);
   // omitted = fall back to `leafColumns`.
   readonly quickFilterColumns?: Column[];
+  // The application's external filter (`isExternalFilterPresent` / `doesExternalFilterPass`):
+  // present only while active. Applied by the client-side model to data rows, ANDed with the column
+  // filters and the quick filter. Ignored by the server-side model.
+  readonly externalFilter?: (node: IRowNode) => boolean;
 }
 
 export interface QuickFilterState {

@@ -55,7 +55,7 @@ import { IServerSideDataSource } from "../interfaces/serverSide";
 import { SelectionModel, SubtreeSelectionState } from "./selectionModel";
 import { CellEdit, cellStep, GridHistoryState, HistoryEntry, HistoryModel, HistorySortItem, HistoryStep } from "./historyModel";
 import { CellPos, CellRef, RowSelectionState, SelectionRange, SelectionSnapshot } from "../interfaces/selection";
-import { ColumnChangeSource, GridEventColumnsChangedParams, GridEventFocusChangedParams, GridEventRowDragEndParams, RowDataUpdatedReason } from "../events/events";
+import { ColumnChangeSource, GridEventColumnsChangedParams, GridEventFocusChangedParams, GridEventModelUpdatedParams, GridEventRowDragEndParams, RowDataUpdatedReason } from "../events/events";
 import { SparklineParams, SparklineRenderer } from "../cellRenderers/sparklineRenderer";
 import { getFormatterByType } from "../column/formatters";
 import { resolveThemeHeaderHeightPx, resolveThemeRowHeightPx } from "../theme/theme";
@@ -152,6 +152,24 @@ interface RangeColumnSnapshot {
 // their values or the searched columns may all have changed. `modelUpdated` covers filter/sort/
 // group/pivot/data, `rowsChanged` a transaction, `cellsChanged` an edit, and `columnsChanged` a
 // visibility or definition change.
+// Row-model request reasons → `modelUpdated` payloads. `viewport` is deliberately absent: a
+// server-side block request for the scrolled-to range loads rows, it does not re-derive the view
+// (the rows report through `rowsChanged`).
+const MODEL_UPDATED_REASONS: Partial<Record<RowDataChangeReason, Omit<GridEventModelUpdatedParams, "rowCount">>> = {
+  init: { reason: "init", step: "all" },
+  refresh: { reason: "rowData", step: "all" },
+  transaction: { reason: "transaction", step: "all" },
+  filter: { reason: "filter", step: "filter" },
+  quickFilter: { reason: "filter", step: "filter" },
+  sort: { reason: "sort", step: "sort" },
+  group: { reason: "group", step: "group" },
+  pivot: { reason: "pivot", step: "pivot" },
+  pagination: { reason: "pagination", step: "all" },
+  page: { reason: "pagination", step: "all" },
+  aggregateScope: { reason: "aggregates", step: "all" },
+  aggregateModel: { reason: "aggregates", step: "all" },
+};
+
 const FIND_INVALIDATING_EVENTS = new Set<GridEventName>([
   "modelUpdated",
   "rowsChanged",
@@ -399,16 +417,8 @@ export class GridCore implements IGridCore {
         source: ev.source,
       });
     });
-    this.on("columnsChanged", (ev) => {
-      if (ev.reason === "sort") {
-        o.onSortChanged?.({
-          changedColIds: ev.changedColIds,
-          changedColInstanceIds: ev.changedColInstanceIds,
-          source: ev.source,
-        });
-      }
-      o.onColumnsChanged?.(ev);
-    });
+    this.on("sortChanged", (ev) => o.onSortChanged?.(ev));
+    this.on("columnsChanged", (ev) => o.onColumnsChanged?.(ev));
     this.on("paginationChanged", (ev) => o.onPaginationChanged?.(ev));
     this.on("error", (ev) => o.onError?.(ev));
     this.on("filterChanged", (ev) => o.onFilterChanged?.(ev));
@@ -503,6 +513,8 @@ export class GridCore implements IGridCore {
       onCellDoubleClicked: options.onCellDoubleClicked,
       onRowDoubleClicked: options.onRowDoubleClicked,
       onBeforeCellCommit: options.onBeforeCellCommit,
+      isExternalFilterPresent: options.isExternalFilterPresent,
+      doesExternalFilterPass: options.doesExternalFilterPass,
       fillOperation: options.fillOperation,
       onCellValueChanged: options.onCellValueChanged,
       onSelectionChanged: options.onSelectionChanged,
@@ -614,6 +626,7 @@ export class GridCore implements IGridCore {
       groupRowsSelectable: options.groupRowsSelectable ?? false,
       groupSelectsChildren: options.groupSelectsChildren ?? false,
       groupTotalRow: resolveGroupTotalRowPosition(options.groupTotalRow),
+      pivotRowTotals: options.pivotRowTotals === "before" || options.pivotRowTotals === "after" ? options.pivotRowTotals : undefined,
       grandTotalRow: resolveGroupTotalRowPosition(options.grandTotalRow),
       groupTotalRowLabel: options.groupTotalRowLabel,
       isRowSelectable: options.isRowSelectable,
@@ -1274,6 +1287,7 @@ export class GridCore implements IGridCore {
             columns: this.pivotColumns.slice(),
             valueEntries: this.buildPivotValueEntries(),
             maxPivotColumns: this.options.maxPivotColumns,
+            rowTotals: this.options.pivotRowTotals,
           }
         : undefined,
       // While the pivot layout is displayed, the visible leaves are generated columns with no
@@ -1281,7 +1295,47 @@ export class GridCore implements IGridCore {
       quickFilterColumns: this.pivotMode && this.columnModel.isPivotDisplayActive()
         ? this.columnModel.getPivotSourceLeaves().filter(col => !col.isInternal())
         : undefined,
+      externalFilter: this.resolveExternalFilter(),
     };
+  }
+
+  // Asked on every request, so the application's `isExternalFilterPresent` decides each pass.
+  private resolveExternalFilter(): ((node: IRowNode) => boolean) | undefined {
+    const { isExternalFilterPresent, doesExternalFilterPass } = this.options;
+    if (!isExternalFilterPresent || !doesExternalFilterPass || !isExternalFilterPresent()) return undefined;
+    if (this.rowModel?.getType() === "serverSide") {
+      if (!this.externalFilterServerSideWarned) {
+        this.externalFilterServerSideWarned = true;
+        console.warn(
+          "isExternalFilterPresent / doesExternalFilterPass apply to the client-side row model only; "
+          + "on the server-side row model, filter in the data source.",
+        );
+      }
+      return undefined;
+    }
+    return node => doesExternalFilterPass(node);
+  }
+
+  private externalFilterServerSideWarned = false;
+
+  /**
+   * Filter again after the application's external filter changed (`isExternalFilterPresent` /
+   * `doesExternalFilterPass`). Same follow-ups as a column-filter change: the page follows
+   * `resetPageOn` ("filter") and clamps, the cell range clears, row selection follows
+   * `selectionPersistence`, and `filterChanged {source: "external"}` fires.
+   */
+  refreshExternalFilter(): void {
+    if (this.rowModel.getType() === "serverSide") {
+      this.resolveExternalFilter();
+      return;
+    }
+    const range = this.pageRangeFor("filter");
+    this.applyRowModelRequest(() => this.createRowModelRequest("filter", range, this.getInitialServerSideLoadRange()));
+    this.clampPageToLastPage();
+    this.selectionModel.clearRange();
+    this.clearRowSelectionForFilterChange();
+    this.emitSelectionChanged("model");
+    this.emit("filterChanged", { source: "external", changedColIds: [], changedColInstanceIds: [] });
   }
 
   /**
@@ -1294,9 +1348,31 @@ export class GridCore implements IGridCore {
     // including the paths that never touch refreshPivotView (aggregate edits, view-state
     // restores, colDef replacements that re-resolve roles). A no-op unless the split flipped.
     this.syncPivotConfigured();
-    this.rowModel.applyRequest(createRequest());
+    const request = createRequest();
+    this.rowModel.applyRequest(request);
     this.clearHistoryOnServerSideStoreReset();
+    this.queueModelUpdated(request.reason);
   }
+
+  // One `modelUpdated` per mutation: the first reason of a dispatch names it (a mutation that
+  // re-derives several times — regroup then re-sort — reports what started it), and the payload is
+  // read when it fires, so `rowCount` is the settled count. Outside a dispatch `afterDispatch` runs
+  // at once, i.e. right after the row model applied the request.
+  private pendingModelUpdated: Omit<GridEventModelUpdatedParams, "rowCount"> | null = null;
+
+  private queueModelUpdated(reason: RowDataChangeReason): void {
+    const mapped = MODEL_UPDATED_REASONS[reason];
+    if (!mapped) return;
+    this.pendingModelUpdated ??= mapped;
+    this.afterDispatch(this.emitModelUpdatedAfterDispatch);
+  }
+
+  private readonly emitModelUpdatedAfterDispatch = (): void => {
+    const pending = this.pendingModelUpdated;
+    if (!pending) return;
+    this.pendingModelUpdated = null;
+    this.emit("modelUpdated", { ...pending, rowCount: this.rowModel.getViewTotalCount() });
+  };
 
   /**
    * The server-side model replaces its rows wholesale on a structural reload or a purge refresh;
@@ -1321,7 +1397,6 @@ export class GridCore implements IGridCore {
     this.warnIfFindUnavailableServerSide();
     const range = this.resetPageBlocks();
     this.applyRowModelRequest(() => this.createRowModelRequest("init", range, this.getInitialServerSideLoadRange()));
-    this.emit("modelUpdated", { reason: "init", step: "all" });
   }
 
   setRowData(rows: RowData[]): void {
@@ -1871,7 +1946,6 @@ export class GridCore implements IGridCore {
     this.selectionModel.clearRange();
     this.clearRowSelectionForFilterChange();
     this.emitSelectionChanged("model");
-    this.emit("modelUpdated", { reason: "filter", step: "all" });
     this.emit("filterChanged", { source: "quickFilter", changedColIds: [], changedColInstanceIds: [] });
   }
 
@@ -2098,6 +2172,25 @@ export class GridCore implements IGridCore {
   // one selection reconcile, one repaint. `groupIds` omitted = every group node.
   setGroupsExpanded(expanded: boolean, groupIds?: string[], source: "user" | "api" = "api"): void {
     this.applyGroupExpansion(groupIds ? { groupIds, expanded } : { all: true, expanded }, source);
+  }
+
+  // Expand the group nodes above `level` (all of them for -1) and collapse the rest, as
+  // `groupDefaultExpanded` does. Two batch requests (one per direction) inside one mutation scope,
+  // so the end-of-mutation work (`modelUpdated`, find refresh) runs once.
+  setGroupsExpandedToLevel(level: number, source: "user" | "api" = "api"): void {
+    if (this.groupColumns.length === 0 && !this.options.treeData) return;
+    const expand: string[] = [];
+    const collapse: string[] = [];
+    for (const node of this.rowModel.getGroupNodes()) {
+      const want = level < 0 || node.level < level;
+      if (!!node.isExpanded === want) continue;
+      (want ? expand : collapse).push(node.id);
+    }
+    if (expand.length === 0 && collapse.length === 0) return;
+    this.asOneMutation(() => {
+      if (collapse.length > 0) this.applyGroupExpansion({ groupIds: collapse, expanded: false }, source);
+      if (expand.length > 0) this.applyGroupExpansion({ groupIds: expand, expanded: true }, source);
+    });
   }
 
   private applyGroupExpansion(
@@ -2397,6 +2490,17 @@ export class GridCore implements IGridCore {
   // Shared re-derive tail for pivot state changes: one model request (whose onPivotResult call
   // reconciles the generated columns), then autosize + repaint bookkeeping, mirroring
   // setRowGroupModel.
+  /**
+   * Turn the pivot's total columns on, off or to the other side (`pivotRowTotals`). While pivoted
+   * this re-derives the pivot (the generated columns change); otherwise it is stored for later.
+   */
+  setPivotRowTotals(position: GridOptions["pivotRowTotals"]): void {
+    const next = position === "before" || position === "after" ? position : undefined;
+    if (next === this.options.pivotRowTotals) return;
+    this.options.pivotRowTotals = next;
+    if (this.pivotMode) this.refreshPivotView();
+  }
+
   private refreshPivotView(): void {
     this.applyRowModelRequest(() => this.createRowModelRequest("pivot", this.resetPageBlocks(), this.getInitialServerSideLoadRange()));
     const changedColIds = this.autosizeColumns();
@@ -2790,6 +2894,8 @@ export class GridCore implements IGridCore {
       asyncTransactionWaitMs: resolveAsyncTransactionWaitMs(options.asyncTransactionWaitMs),
       rowDragManaged: isTrue(options.rowDragManaged),
       rowDragMultiRow: isTrue(options.rowDragMultiRow),
+      // Unset falls back to the construction default, which depends on the row model.
+      autosizeColumnsOnDataChange: options.autosizeColumnsOnDataChange ?? (this.rowModel.getType() === "serverSide"),
     });
 
     if (cellSelectionBecameDisabled || columnSelectionBecameDisabled) {
@@ -3115,7 +3221,6 @@ export class GridCore implements IGridCore {
     // A new data source is a new dataset: a select-all over the old one means nothing here.
     if (this.selectionModel.leaveSelectAll()) this.emitSelectionChanged("model");
     this.refreshRows("refresh");
-    this.emit("modelUpdated", { reason: "api", step: "all" });
   }
 
   // Re-invoke the server-side data source because the server's data changed — distinct from
@@ -3149,7 +3254,6 @@ export class GridCore implements IGridCore {
     this.aggregateScope = scope;
     this.rowModel.setAggregateScope(scope);
     this.applyAggregateRequest("aggregateScope", "scope");
-    this.emit("modelUpdated", { reason: "api", step: "all" });
   }
 
   setAggregateModel(aggregates: AggregateModel[]) {
@@ -4086,6 +4190,14 @@ export class GridCore implements IGridCore {
   private emitColumnsChanged(params: Omit<GridEventColumnsChangedParams, "source">): void {
     const flexed = this.columnModel.applyFlexLayout();
     this.emit("columnsChanged", { ...params, source: this.columnChangeSource });
+    if (params.reason === "sort") {
+      this.emit("sortChanged", {
+        sortModel: this.getSortModel().items.map(item => ({ colId: item.col.colId, dir: item.dir })),
+        changedColIds: params.changedColIds,
+        changedColInstanceIds: params.changedColInstanceIds,
+        source: this.columnChangeSource,
+      });
+    }
     if (flexed.length > 0) this.emit("columnWidthsChanged", this.widthsChangedPayload(flexed));
   }
 
@@ -4462,6 +4574,17 @@ export class GridCore implements IGridCore {
     if (idx >= 0) {
       handlers.splice(idx, 1);
     }
+  }
+
+  // Run `fn` as one mutation, like a dispatch: work deferred with `afterDispatch` runs once, after it.
+  private asOneMutation(fn: () => void): void {
+    this.dispatchDepth++;
+    try {
+      fn();
+    } finally {
+      this.dispatchDepth--;
+    }
+    if (this.dispatchDepth === 0) this.flushAfterDispatch();
   }
 
   dispatch(action: GridAction): void {
@@ -5481,6 +5604,7 @@ export class GridCore implements IGridCore {
       discovery,
       pivotColumns: this.pivotColumns,
       pivotResultColumnDef: this.options.pivotResultColumnDef,
+      totalLabel: resolveLocaleText(this.options, "pivotTotal"),
     });
     const { resolution, changed } = this.columnModel.setPivotResultColumns(defs, force);
     if (changed) {

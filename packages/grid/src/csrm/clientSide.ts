@@ -62,6 +62,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
   // Columns the quick filter searches; while pivoted these are the source leaves, not the
   // generated ones (whose getValue on data rows is undefined). Null = use leafColumns.
   private quickFilterColumns: Column[] | null = null;
+  private externalFilter: ((node: IRowNode) => boolean) | null = null;
   // Request id of the applyRequest currently executing, for mid-request listener callbacks.
   private currentRequestId = 0;
   // Whether the derived state (group tree, pivot discovery, footer aggregates) currently holds:
@@ -436,6 +437,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
         pivotColumns: pivot.columns,
         valueEntries: pivot.valueEntries,
         maxPivotColumns: pivot.maxPivotColumns,
+        rowTotals: pivot.rowTotals,
       });
       const resolution = this.listener.onPivotResult
         ? this.listener.onPivotResult(this.currentRequestId, discovery)
@@ -450,6 +452,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
         valueColumns,
         resolution,
         calculator: this.aggregateCalculator,
+        rowTotals: discovery.rowTotals != null,
       });
     }
     const computeAggregates = (groupLeaves: IRowNode<Row>[]) => this.pivotStamper!(groupLeaves);
@@ -461,6 +464,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
     if (this.isPivotUnconfigured) {
       this.groupRoots = [];
       this.groupNodesMap = new Map();
+      this.rebuildFooterNodes(undefined);
       return;
     }
 
@@ -468,6 +472,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
       const root = buildPivotTotalRoot(leaves, computeAggregates(leaves), this.pivotTotalLabel);
       this.groupRoots = [root];
       this.groupNodesMap = new Map([[root.id, root]]);
+      this.rebuildFooterNodes(undefined);
       return;
     }
 
@@ -485,6 +490,9 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
     });
     this.groupRoots = result.roots;
     this.groupNodesMap = result.groupNodesById;
+    // Footers carry the pivot stamper's values: a group footer repeats its group's generated cells,
+    // the grand total stamps every filtered leaf (true grand aggregates, as the footer row does).
+    this.rebuildFooterNodes(computeAggregates);
     if (this.groupExpansion.size > 0) {
       for (const id of Array.from(this.groupExpansion.keys())) {
         if (!result.groupNodesById.has(id)) this.groupExpansion.delete(id);
@@ -503,16 +511,18 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
     return new Map(order.map((i, rank) => [this.nodes[i].id, rank]));
   }
 
-  // Footer rows for the tree just built. Row grouping only: tree data has no per-parent footers (a
-  // tree parent carries its aggregates on its own row) and pivot mode has its own Total root. The grand total is
-  // computed over every filtered leaf — the footer aggregate row's "all" row set, whatever the
-  // page — with the same per-column rule as the group rows (configured aggregates only).
+  // Footer rows for the tree just built. Row grouping, pivoted or not: tree data has no per-parent
+  // footers (a tree parent carries its aggregates on its own row), and an ungrouped pivot's single
+  // Total root already is the grand total. The grand total is computed over every filtered leaf —
+  // the footer aggregate row's "all" row set, whatever the page — with the same per-column rule as
+  // the group rows (configured aggregates, or the pivot stamper's generated cells).
   private rebuildFooterNodes(
     computeAggregates: ((leaves: IRowNode<Row>[]) => { [key: string]: any } | undefined) | undefined,
   ) {
     this.footerNodesMap = new Map();
     this.grandTotalNode = null;
-    if (this.treeData || this.pivot || this.groupRoots.length === 0) return;
+    if (this.treeData || this.groupRoots.length === 0) return;
+    if (this.pivot && (this.groupColumns.length === 0 || !computeAggregates)) return;
     if (this.groupTotalRow) {
       for (const group of this.groupNodesMap.values()) {
         const footer = createGroupFooterNode(group);
@@ -676,7 +686,13 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
   }
 
   private applyFilters(filter: FilterModel): void {
-    const columnFiltered = performFilter(filter.items, this.nodes);
+    let columnFiltered = performFilter(filter.items, this.nodes);
+    const external = this.externalFilter;
+    if (external) {
+      // Data rows only, like the quick filter: group nodes carry synthetic data and the grouped
+      // path rebuilds them from the surviving leaves.
+      columnFiltered = columnFiltered.filter(i => !this.nodes[i].isGroup && external(this.nodes[i]));
+    }
     this.filteredIdx = this.quickFilterText.trim() === ""
       ? columnFiltered
       : performQuickFilter(
@@ -751,6 +767,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
     this.groupColumns = params.groupColumns.slice();
     this.pivot = params.pivot ?? null;
     this.quickFilterColumns = params.quickFilterColumns?.slice() ?? null;
+    this.externalFilter = params.externalFilter ?? null;
     this.sortModel = sortModel;
     this.groupSortMode = groupSortMode;
     this.groupTotalRow = params.groupTotalRow;

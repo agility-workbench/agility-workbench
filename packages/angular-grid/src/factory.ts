@@ -82,6 +82,7 @@ export function getGridOptions(grid: AwbGrid, adapters: NgAdapters): GridOptions
   setIfDefined(options, "groupTotalRow", grid.groupTotalRow());
   setIfDefined(options, "grandTotalRow", grid.grandTotalRow());
   setIfDefined(options, "groupTotalRowLabel", grid.groupTotalRowLabel());
+  setIfDefined(options, "pivotRowTotals", grid.pivotRowTotals());
   setIfDefined(options, "paginationUnknownTotalTooltip", grid.paginationUnknownTotalTooltip());
   setIfDefined(options, "undoLimit", grid.undoLimit());
   setIfDefined(options, "editTrigger", grid.editTrigger());

@@ -35,14 +35,11 @@ const ALL_EVENTS: Record<GridEventName, true> = {
   keyboardNavigationModeChanged: true, pivotChanged: true, pivotColumnLimitReached: true, error: true,
   rowGroupOpened: true, columnGroupOpened: true, firstDataRendered: true, rowDataUpdated: true,
   bodyScroll: true, rowDragStart: true, rowDragMove: true, rowDragEnd: true, rowDragCancel: true,
+  sortChanged: true,
 };
 
-/** Option / prop name for an event: `on` + the capitalised name. `onSortChanged` is not an event
- * of its own (it carries the sort subset of `columnsChanged`) but is bridged the same way. */
-const PROPS = [
-  ...Object.keys(ALL_EVENTS).map((e) => `on${e[0].toUpperCase()}${e.slice(1)}`),
-  "onSortChanged",
-];
+/** Option / prop name for an event: `on` + the capitalised name. */
+const PROPS = Object.keys(ALL_EVENTS).map((e) => `on${e[0].toUpperCase()}${e.slice(1)}`);
 
 const COLS: ReactColDef[] = [{ colId: "id", key: "id", label: "ID" }];
 

@@ -125,6 +125,7 @@ export function getGridOptions(props: GridProps): GridOptions {
   setIfDefined(options, "groupTotalRow", props.groupTotalRow);
   setIfDefined(options, "grandTotalRow", props.grandTotalRow);
   setIfDefined(options, "groupTotalRowLabel", props.groupTotalRowLabel);
+  setIfDefined(options, "pivotRowTotals", props.pivotRowTotals);
   setIfDefined(options, "paginationUnknownTotalTooltip", props.paginationUnknownTotalTooltip);
   setIfDefined(options, "undoLimit", props.undoLimit);
   setIfDefined(options, "editTrigger", props.editTrigger);

@@ -203,6 +203,8 @@ export class AwbGrid<TData = any> implements OnDestroy {
   // Value-returning pre-commit hook (A5). An input rather than an output because outputs cannot
   // return the veto/transform result to the grid.
   readonly onBeforeCellCommit = input<GridOptions<TData>["onBeforeCellCommit"]>();
+  readonly isExternalFilterPresent = input<GridOptions<TData>["isExternalFilterPresent"]>();
+  readonly doesExternalFilterPass = input<GridOptions<TData>["doesExternalFilterPass"]>();
   readonly fillOperation = input<GridOptions<TData>["fillOperation"]>();
   readonly readOnlyEdit = input<GridOptions["readOnlyEdit"]>();
   readonly pinnedRowsEditable = input<GridOptions["pinnedRowsEditable"]>();
@@ -235,6 +237,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
   readonly groupTotalRow = input<GridOptions["groupTotalRow"]>();
   readonly grandTotalRow = input<GridOptions["grandTotalRow"]>();
   readonly groupTotalRowLabel = input<GridOptions<TData>["groupTotalRowLabel"]>();
+  readonly pivotRowTotals = input<GridOptions["pivotRowTotals"]>();
   readonly treeData = input<GridOptions<TData>["treeData"]>();
 
   // --- pinned rows ---
@@ -466,6 +469,16 @@ export class AwbGrid<TData = any> implements OnDestroy {
         const hook = this.onBeforeCellCommit();
         return hook ? this.zone.run(() => hook(params)) : undefined;
       };
+      // External filter: read through the signals on every pass; `api.refreshExternalFilter()`
+      // asks for one. An absent predicate pair reads as "not present".
+      options.isExternalFilterPresent = () => {
+        const present = this.isExternalFilterPresent();
+        return !!present && this.doesExternalFilterPass() != null && this.zone.run(() => present());
+      };
+      options.doesExternalFilterPass = (node) => {
+        const pass = this.doesExternalFilterPass();
+        return pass ? this.zone.run(() => pass(node)) : true;
+      };
       options.fillOperation = (params) => {
         const operation = this.fillOperation();
         return operation ? this.zone.run(() => operation(params)) : undefined;
@@ -563,6 +576,11 @@ export class AwbGrid<TData = any> implements OnDestroy {
     this.syncEffect(() => {
       const v = this.groupTotalRowLabel();
       return () => api.updateGridOptions({ groupTotalRowLabel: v });
+    });
+
+    this.syncEffect(() => {
+      const v = this.pivotRowTotals();
+      return () => api.updateGridOptions({ pivotRowTotals: v });
     });
 
     // Header heights resolve against each other (an unset level height follows headerHeight), so
@@ -668,6 +686,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
         rowDragManaged: this.rowDragManaged() ?? false,
         rowDragMultiRow: this.rowDragMultiRow() ?? false,
         isRowDraggable: this.isRowDraggable(),
+        autosizeColumnsOnDataChange: this.autosizeColumnsOnDataChange(),
       };
       return () => api.updateGridOptions(opts);
     });

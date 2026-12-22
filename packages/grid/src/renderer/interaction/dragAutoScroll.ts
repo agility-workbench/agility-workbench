@@ -1,13 +1,15 @@
 /**
- * Scroll-while-dragging, shared by the drag gestures that need to reach rows out of view (the row
- * drag today; the fill and range drags are meant to adopt it, see docs/fill-handle-TODO.md §1).
+ * Scroll-while-dragging, shared by the drag gestures that need to reach cells out of view: the row
+ * drag (vertical), and the range and fill drags (both axes).
  *
- * While the pointer is held inside an edge band of the scroller — or past its edge — a
+ * While the pointer is held inside an edge band of a scroller — or past its edge — a
  * `requestAnimationFrame` loop scrolls towards that edge at a speed that grows with the distance
  * into the band, and after each step calls `onStep` so the gesture re-runs its hit-test with the
- * last pointer position (the rows under a still pointer changed). Vertical only: the body is the
- * one vertical scroller (Route B).
+ * last pointer position (the cells under a still pointer changed). The body is the one vertical
+ * scroller (Route B); the optional horizontal scroller is the centre section, whose band is its own
+ * rect (pinned sections never scroll).
  */
+import { isRtl, scrollStart, scrollStartBy } from "../layout/direction";
 
 /** Edge band height, capped to a quarter of the scroller so a short body still has a middle. */
 export const AUTO_SCROLL_BAND_PX = 48;
@@ -39,16 +41,23 @@ export function autoScrollStep(
 export class DragAutoScroller {
   private frame: number | null = null;
   private clientY = 0;
+  private clientX: number | null = null;
 
+  /**
+   * `onStep` runs after every scroll the loop makes; returning `false` ends the loop (the gesture
+   * it served is over). `horizontal`, when given, adds the inline axis.
+   */
   constructor(
     private readonly scroller: () => HTMLElement,
-    private readonly onStep: () => void,
+    private readonly onStep: () => void | false,
+    private readonly horizontal?: () => HTMLElement | null,
   ) {}
 
   /** The pointer moved: start, keep or stop the loop for its new position. */
-  update(clientY: number): void {
+  update(clientY: number, clientX?: number): void {
     this.clientY = clientY;
-    if (this.frame == null && this.step() !== 0) {
+    this.clientX = clientX ?? null;
+    if (this.frame == null && (this.step() !== 0 || this.stepX() !== 0)) {
       this.frame = requestAnimationFrame(this.tick);
     }
   }
@@ -63,17 +72,37 @@ export class DragAutoScroller {
     return autoScrollStep(this.clientY, rect.top, rect.bottom);
   }
 
+  /** Physical pixels to move this frame along x: negative = towards the left edge. */
+  private stepX(): number {
+    const el = this.clientX == null ? null : this.horizontal?.();
+    if (!el || el.scrollWidth <= el.clientWidth) return 0;
+    const rect = el.getBoundingClientRect();
+    return autoScrollStep(this.clientX!, rect.left, rect.right);
+  }
+
   private readonly tick = () => {
     this.frame = null;
+    let moved = false;
     const step = this.step();
-    if (step === 0) return;
-    const el = this.scroller();
-    const before = el.scrollTop;
-    el.scrollTop = before + step;
+    if (step !== 0) {
+      const el = this.scroller();
+      const before = el.scrollTop;
+      el.scrollTop = before + step;
+      moved = el.scrollTop !== before;
+    }
+    const stepX = this.stepX();
+    if (stepX !== 0) {
+      const el = this.horizontal!()!;
+      const rtl = isRtl(el);
+      const before = scrollStart(el, rtl);
+      // A physical step right is towards the inline end in LTR and the inline start in RTL.
+      scrollStartBy(el, rtl, rtl ? -stepX : stepX);
+      moved = moved || scrollStart(el, rtl) !== before;
+    }
     // At the end of the content the scroll stops moving: stop asking for frames until the pointer
     // moves again.
-    if (el.scrollTop === before) return;
-    this.onStep();
+    if (!moved) return;
+    if (this.onStep() === false) return;
     this.frame = requestAnimationFrame(this.tick);
   };
 }

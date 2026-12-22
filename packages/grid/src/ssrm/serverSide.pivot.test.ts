@@ -86,13 +86,20 @@ function makePivotServer(options: PivotServerOptions = {}) {
         fields.push({ field: fieldName(keys, value.key, value.type), pivotKeys: keys, valueKey: value.key, aggregate: value.type });
       }
     }
+    // Total fields, when asked for: `pivotKeys: []`, the measure over every pivot value.
+    if (pivot.rowTotals) {
+      for (const value of pivot.values) {
+        fields.push({ field: `TOTAL::${value.type}(${value.key})`, pivotKeys: [], valueKey: value.key, aggregate: value.type });
+      }
+    }
     return fields;
   };
 
   const stampValues = (out: any, request: { pivot?: IServerSideRequest["pivot"] }, rows: typeof DATA) => {
     for (const field of declaredFields(request, rows)) {
-      const matching = rows.filter(row =>
-        request.pivot!.pivotBy.every((key, i) => (row as any)[key] === field.pivotKeys[i]));
+      const matching = field.pivotKeys.length === 0
+        ? rows
+        : rows.filter(row => request.pivot!.pivotBy.every((key, i) => (row as any)[key] === field.pivotKeys[i]));
       out[field.field] = aggregate(field.aggregate, matching.map(row => (row as any)[field.valueKey]));
     }
     return out;
@@ -607,5 +614,90 @@ describe("server-side pivot", () => {
     expect(avgQ2().formatValue(8.5, emea)).toBe("9");
     // Rebuilt in place: the stamped cells still resolve, without a refetch.
     expect(cell(core, viewNodes(core)[0], "pv:Q2|revenue|avg")).toBe(8.5);
+  });
+});
+
+describe("server-side pivot total columns (pivotRowTotals, finding #80)", () => {
+  const TOTAL = "pv:|revenue|sum";
+
+  it("asks the server for total fields only while the option is on and pivot columns exist", async () => {
+    const { source, requests } = makePivotServer();
+    const core = makeGrid(source, { pivotRowTotals: "after" });
+    await flush();
+    enterPivot(core);
+    await flush();
+    expect(lastRequest(requests).pivot!.rowTotals).toBe("after");
+
+    core.dispatch({ type: "pivotColumnsSet", colIds: [] });
+    await flush();
+    expect(lastRequest(requests).pivot!.rowTotals).toBeUndefined();
+  });
+
+  it("maps the total fields to total columns after the pivot columns, with the server's totals", async () => {
+    const { source } = makePivotServer();
+    const core = makeGrid(source, { pivotRowTotals: "after" });
+    await flush();
+    enterPivot(core);
+    await flush();
+
+    expect(leafColIds(core).at(-1)).toBe(TOTAL);
+    const total = core.getColumnModel().getLeaves().find(c => c.colId === TOTAL)!;
+    expect(total.label).toBe("Total Revenue");
+    const byKey = Object.fromEntries(viewNodes(core).map(n => [n.groupKey, cell(core, n, TOTAL)]));
+    expect(byKey).toEqual({ EMEA: 37, APAC: 46 });
+  });
+
+  it("sorts on a total column by its server field", async () => {
+    const { source, requests } = makePivotServer();
+    const core = makeGrid(source, { pivotRowTotals: "before" });
+    await flush();
+    enterPivot(core);
+    await flush();
+    expect(leafColIds(core)[1]).toBe(TOTAL);
+
+    core.dispatch({ type: "sortModelSet", sortItems: [{ key: TOTAL, dir: "desc" }] });
+    await flush();
+    expect(lastRequest(requests).sorts).toEqual([{ key: "TOTAL::sum(revenue)", dir: "desc" }]);
+    expect(viewNodes(core).map(n => n.groupKey)).toEqual(["APAC", "EMEA"]);
+  });
+
+  it("totals the total column in the footer through getAggregates", async () => {
+    const { source, aggregationRequests } = makePivotServer();
+    const core = makeGrid(source, { pivotRowTotals: "after" });
+    await flush();
+    enterPivot(core);
+    await flush();
+    expect(aggregationRequests.at(-1)?.pivot?.rowTotals).toBe("after");
+    const total = core.getColumnModel().getLeaves().find(c => c.colId === TOTAL)!;
+    expect(core.getRowModel().getAggregateValues().get(total.instanceID)).toBe(83);
+  });
+
+  it("reloads with total columns when the option is turned on while pivoted", async () => {
+    const { source, requests } = makePivotServer();
+    const core = makeGrid(source);
+    await flush();
+    enterPivot(core);
+    await flush();
+    expect(leafColIds(core)).not.toContain(TOTAL);
+    const before = requests.length;
+
+    core.setPivotRowTotals("after");
+    await flush();
+    expect(requests.length).toBeGreaterThan(before);
+    expect(lastRequest(requests).pivot!.rowTotals).toBe("after");
+    expect(leafColIds(core).at(-1)).toBe(TOTAL);
+  });
+
+  it("ignores total fields nobody asked for", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { source } = makePivotServer({
+      extraFields: [{ field: "TOTAL::sum(revenue)", pivotKeys: [], valueKey: "revenue", aggregate: "sum" }],
+    });
+    const core = makeGrid(source);
+    await flush();
+    enterPivot(core);
+    await flush();
+    expect(leafColIds(core)).not.toContain(TOTAL);
+    warn.mockRestore();
   });
 });

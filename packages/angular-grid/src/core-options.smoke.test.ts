@@ -34,6 +34,47 @@ class CoreOptionsHost {
   cols: NgColDef[] = [{ colId: "name", key: "name", label: "Name" }];
 }
 
+@Component({
+  standalone: true,
+  imports: [AwbGrid],
+  template: `
+    <awb-grid
+      style="height: 600px"
+      [rowData]="rows"
+      [columnDefs]="cols"
+      rowIdKey="id"
+      [isExternalFilterPresent]="present"
+      [doesExternalFilterPass]="pass"
+      (gridReady)="api = $event"
+    />
+  `,
+})
+class ExternalFilterHost {
+  api: IGridAPI | null = null;
+  present: (() => boolean) | undefined = () => true;
+  pass: ((node: { data: { name: string } }) => boolean) | undefined = (node) => node.data.name === "A";
+  rows = [{ id: "1", name: "A" }, { id: "2", name: "B" }];
+  cols: NgColDef[] = [{ colId: "name", key: "name", label: "Name" }];
+}
+
+describe("AwbGrid external filter inputs (finding #62)", () => {
+  it("filters through the inputs and reads the latest ones on refreshExternalFilter", async () => {
+    const { fixture, host } = await mountGridHost(ExternalFilterHost);
+    expect(host.api!.getDisplayedRowCount()).toBe(1);
+
+    host.pass = (node) => node.data.name !== "Z";
+    await syncGridInputs(fixture);
+    host.api!.refreshExternalFilter();
+    expect(host.api!.getDisplayedRowCount()).toBe(2);
+
+    host.pass = (node) => node.data.name === "B";
+    host.present = undefined;
+    await syncGridInputs(fixture);
+    host.api!.refreshExternalFilter();
+    expect(host.api!.getDisplayedRowCount()).toBe(2);
+  });
+});
+
 describe("AwbGrid core option forwarding", () => {
   it("re-autosizes columns after data changes when autosizeColumnsOnDataChange is enabled", async () => {
     const { fixture, host } = await mountGridHost(CoreOptionsHost, 600, (instance) => {
@@ -46,6 +87,26 @@ describe("AwbGrid core option forwarding", () => {
     await syncGridInputs(fixture);
 
     expect(column.computedWidth).toBeGreaterThan(initialWidth);
+  });
+
+  it("turns autosizeColumnsOnDataChange on and off on a mounted grid (finding #27)", async () => {
+    const { fixture, host } = await mountGridHost(CoreOptionsHost);
+    const column = host.api!.getColumnModel().getByColId("name")!;
+    const initialWidth = column.computedWidth;
+
+    // The option applies from the next data refresh: flip it, then change the data.
+    host.autosize = true;
+    await syncGridInputs(fixture);
+    host.rows = [{ id: "1", name: "A much longer value that requires a wider column" }];
+    await syncGridInputs(fixture);
+    const widened = column.computedWidth;
+    expect(widened).toBeGreaterThan(initialWidth);
+
+    host.autosize = false;
+    await syncGridInputs(fixture);
+    host.rows = [{ id: "1", name: "An even longer value than the last one, which would widen the column again" }];
+    await syncGridInputs(fixture);
+    expect(column.computedWidth).toBe(widened);
   });
 
   it("preserves computed widths after data changes when autosizeColumnsOnDataChange is disabled", async () => {

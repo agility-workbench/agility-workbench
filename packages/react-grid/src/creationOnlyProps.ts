@@ -47,6 +47,8 @@ const BRIDGED_PROPS: ReadonlySet<string> = new Set([
   "onRowDragEnd",
   "onRowDragCancel",
   "onBeforeCellCommit",
+  "isExternalFilterPresent",
+  "doesExternalFilterPass",
   "fillOperation",
   "multiColumnMenu",
 ]);

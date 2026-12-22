@@ -10,6 +10,7 @@ import { ClipboardRenderer } from "../clipboard/clipboardRenderer";
 import type { FillHandleController } from "../fill/fillHandleController";
 import type { RowDragController } from "../rowDrag/rowDragController";
 import { hasMod } from "../interaction/keyChord";
+import { DragAutoScroller } from "../interaction/dragAutoScroll";
 import { isRtl, mirrorHorizontal } from "../layout/direction";
 import type { KeyboardBinding } from "../interaction/keyboardRouter";
 import { RowPoolDef } from "../types";
@@ -29,6 +30,9 @@ interface SelectionRendererParams {
   ensureCellVisible: (viewIdx: number, colIdx: number, rowPinned?: "top" | "bottom") => void;
   // Number of fully-visible rows in the viewport — used to size PageUp/PageDown moves.
   viewportRows: () => number;
+  /** The body (vertical scroller) and the centre section (horizontal scroller): the range and fill
+   * drags scroll them while the pointer is held near or past an edge. Absent = no auto-scroll. */
+  scrollers?: () => { body: HTMLElement; center: HTMLElement | null };
 }
 
 type NavDir = "up" | "down" | "left" | "right";
@@ -42,8 +46,64 @@ type NavDir = "up" | "down" | "left" | "right";
 export class SelectionRenderer {
   // Transient input-gesture state (mouse drag in progress) — NOT selection state.
   private isSelecting = false;
+  // Last pointer position of a range or fill drag, re-hit-tested after each auto-scroll step.
+  private dragPointer: { x: number; y: number } | null = null;
+  private readonly autoScroll: DragAutoScroller | null;
 
-  constructor(private params: SelectionRendererParams) { }
+  constructor(private params: SelectionRendererParams) {
+    const scrollers = params.scrollers;
+    this.autoScroll = scrollers
+      ? new DragAutoScroller(() => scrollers().body, () => this.onAutoScrollStep(), () => scrollers().center)
+      : null;
+  }
+
+  // The cells under a still pointer changed: extend the range / move the fill target to whatever is
+  // under it now. `false` ends the loop once neither gesture is held (mouseup, Escape on a fill).
+  private onAutoScrollStep(): void | false {
+    const fillDragging = this.params.fill().isDragging();
+    if (!this.dragPointer || (!this.isSelecting && !fillDragging)) {
+      this.dragPointer = null;
+      return false;
+    }
+    const location = this.locationAtPoint(this.dragPointer.x, this.dragPointer.y);
+    if (fillDragging) this.params.fill().updateDrag(location);
+    else this.extendRangeTo(location);
+  }
+
+  // The body cell under a viewport point, the point clamped inside the body first, so a pointer past
+  // the body's edge reads as the edge row/column. Null over no selectable cell.
+  private locationAtPoint(x: number, y: number): ReturnType<SelectionRenderer["getCellLocation"]> {
+    const body = this.params.scrollers?.().body;
+    if (!body) return null;
+    const rect = body.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const cx = Math.min(Math.max(x, rect.left + 1), rect.right - 2);
+    const cy = Math.min(Math.max(y, rect.top + 1), rect.bottom - 2);
+    const rootNode = this.params.root.getRootNode() as Document | ShadowRoot;
+    const hitRoot = typeof (rootNode as Document).elementFromPoint === "function" ? rootNode : document;
+    return this.getCellLocation((hitRoot as Document).elementFromPoint(cx, cy));
+  }
+
+  private extendRangeTo(location: ReturnType<SelectionRenderer["getCellLocation"]>): void {
+    if (!location) return;
+    this.params.core.dispatch({
+      type: "rangeSelectSet",
+      viewIdx: location.viewIdx,
+      colIdx: location.colIdx,
+      rowPinned: location.rowPinned,
+      mode: "extend",
+    });
+  }
+
+  private trackDragPointer(e: MouseEvent): void {
+    this.dragPointer = { x: e.clientX, y: e.clientY };
+    this.autoScroll?.update(e.clientY, e.clientX);
+  }
+
+  private endDragPointer(): void {
+    this.dragPointer = null;
+    this.autoScroll?.stop();
+  }
 
   // ---------------- Hot path: per-row styling ----------------
   applySelectionToSlot(slot: RowPoolDef, viewIndex: number | null) {
@@ -942,19 +1002,20 @@ export class SelectionRenderer {
       return;
     }
     if (this.params.fill().isDragging()) {
-      this.params.fill().updateDrag(this.getCellLocation(e.target));
+      this.trackDragPointer(e);
+      this.params.fill().updateDrag(this.dragLocation(e));
       return;
     }
     if (!this.isSelecting) return;
-    const location = this.getCellLocation(e.target);
-    if (!location) return;
-    this.params.core.dispatch({
-      type: "rangeSelectSet",
-      viewIdx: location.viewIdx,
-      colIdx: location.colIdx,
-      rowPinned: location.rowPinned,
-      mode: "extend",
-    });
+    this.trackDragPointer(e);
+    this.extendRangeTo(this.dragLocation(e));
+  }
+
+  // The cell a drag move is over: the event's own cell, or — with the pointer outside every cell
+  // (past the body's edge, over a gutter) — the cell at the clamped pointer position, so the range
+  // or fill keeps following it to the edge while the auto-scroll brings more cells in.
+  private dragLocation(e: MouseEvent): ReturnType<SelectionRenderer["getCellLocation"]> {
+    return this.getCellLocation(e.target) ?? this.locationAtPoint(e.clientX, e.clientY);
   }
 
   onCellMouseUp(e: MouseEvent) {
@@ -964,10 +1025,12 @@ export class SelectionRenderer {
       return;
     }
     if (this.params.fill().isDragging()) {
+      this.endDragPointer();
       this.params.fill().endDrag(e);
       return;
     }
     if (!this.isSelecting) return;
+    this.endDragPointer();
     this.isSelecting = false;
   }
 

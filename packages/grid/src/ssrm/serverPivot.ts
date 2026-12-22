@@ -27,6 +27,7 @@ export function serializeServerPivot(pivot: PivotRequestState): IServerSidePivot
     pivotBy: pivot.columns.map(col => col.key),
     values: pivot.valueEntries.map(entry => ({ key: entry.column.key, type: entry.type })),
     maxPivotColumns: pivot.maxPivotColumns,
+    ...(pivot.rowTotals && pivot.columns.length > 0 ? { rowTotals: pivot.rowTotals } : {}),
   };
 }
 
@@ -44,6 +45,10 @@ export function resolveServerPivotFields(
   pivot: PivotRequestState,
 ): ServerPivotFieldsResult {
   const { columns: pivotColumns, valueEntries, maxPivotColumns } = pivot;
+  // Total fields (`pivotKeys: []`) only count while totals were asked for over real pivot columns.
+  const rowTotals = pivot.rowTotals && pivotColumns.length > 0 ? pivot.rowTotals : undefined;
+  // Generated leaf colId → field for the declared total fields; never truncated.
+  const totalFieldByColId = new Map<string, string>();
   const entryFor = (field: IServerSidePivotField): PivotValueEntry | undefined =>
     valueEntries.find(entry => entry.column.key === field.valueKey && entry.type === field.aggregate);
 
@@ -54,6 +59,10 @@ export function resolveServerPivotFields(
   for (const field of fields) {
     const entry = entryFor(field);
     const keys = Array.isArray(field.pivotKeys) ? field.pivotKeys : [];
+    if (entry && typeof field.field === "string" && rowTotals && keys.length === 0) {
+      totalFieldByColId.set(pivotLeafColIdFromKey("", entry.colId, entry.type), field.field);
+      continue;
+    }
     if (!entry || typeof field.field !== "string" || keys.length !== pivotColumns.length) {
       ignoredCount++;
       continue;
@@ -80,11 +89,17 @@ export function resolveServerPivotFields(
     pivotColumns,
     valueEntries,
     maxPivotColumns,
+    rowTotals,
   });
 
   const fieldByColId = new Map<string, string>();
   for (const pathKey of includedPaths) {
     for (const [colId, field] of fieldsByPath.get(pathKey) ?? []) fieldByColId.set(colId, field);
+  }
+  // A total column exists whenever totals are on and the header has pivot values (the discovery
+  // says so); a measure the server sent no total field for gets a column with blank cells.
+  if (discovery.rowTotals) {
+    for (const [colId, field] of totalFieldByColId) fieldByColId.set(colId, field);
   }
   return { discovery, fieldByColId, ignoredCount };
 }
