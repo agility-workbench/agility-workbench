@@ -414,6 +414,10 @@ export class GridRenderer {
         // Variable heights: a page is the rows the viewport shows now.
         return Math.max(1, heights.indexAt(body.scrollTop + h) - heights.indexAt(body.scrollTop));
       },
+      scrollers: () => {
+        const refs = this._bodyViewportRenderer.getRefs();
+        return { body: refs.body, center: refs.centerSpacer };
+      },
     });
     this._cellEditRenderer = new CellEditRenderer({
       core: this.core,

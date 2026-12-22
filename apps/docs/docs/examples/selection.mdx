@@ -22,7 +22,9 @@ keyboard, clipboard, export, and API workflows.
   also disable the body keyboard cursor: navigation, clipboard, and editing keys operate on the
   cursor, so they go with it (keyboard row selection included). The header keyboard cursor stays —
   disable it separately with `headerKeyboardNavigation: false` if the grid is deliberately inert.
-- `rangeSelection` enables drag and Shift-extension.
+- `rangeSelection` enables drag and Shift-extension. Holding a range drag near or
+  past the body's edge scrolls the body (and the centre columns) towards it, and
+  the range keeps extending to the cells the scroll brings in.
 - `fillHandle` (default on) puts the spreadsheet fill handle on the range's
   bottom-right corner; see [Editing → Fill handle](./editing.mdx#fill-handle).
 - `rowSelection` uses the row-number cells for row selection.

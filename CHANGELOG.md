@@ -30,6 +30,11 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   changes, with the same page and selection rules as a column-filter change, and fires
   `filterChanged` with the new source `"external"`. The React and Angular bindings call the latest
   props / inputs. Client-side row model only; the server-side model warns once. (Finding #62.)
+- **Range and fill drags scroll the grid when held near or past an edge.** The body scrolls
+  vertically and the centre columns horizontally, faster the further the pointer is into the edge
+  band, and the range or fill target keeps following the cells the scroll brings in; past the body's
+  edge, the drag tracks the edge row or column. The shared scroll-while-dragging helper the row drag
+  introduced in 1.19.0 gained the horizontal axis. (Finding #94, first item.)
 
 ### Fixes
 

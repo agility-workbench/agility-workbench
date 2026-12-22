@@ -449,6 +449,70 @@ export const SCENARIOS = [
     },
   },
 
+  /* -------------------------------------------------------------- drag auto-scroll ---------- */
+  // Finding #94: the range and fill drags scroll the body (and the centre section) while the
+  // pointer is held near or past an edge, and keep extending to the cells the scroll brings in.
+  {
+    name: "drag-auto-scroll",
+    directions: ["ltr", "rtl"],
+    config: { columns: "huge", editing: true },
+    host: [1300, 600],
+    async run(t) {
+      const value = (rowId, colId) => t.api(`api.getCellValue({ rowId: "${rowId}", colId: "${colId}" })`);
+      await t.step("range-down", async () => {
+        const a = await t.q("cellPoint", 1, C(1));
+        const box = await t.q("centerBox");
+        const edge = { x: a.x, y: box.bottom + 20 };
+        await t.page.drag(a, edge, { steps: 10, hold: true });
+        await t.sleep(900);
+        const scrolled = (await t.q("scrollState")).bodyTop;
+        t.expect(scrolled > 200, "holding a range drag past the bottom edge scrolls the body", { scrolled });
+        await t.page.mouse("mouseReleased", edge.x, edge.y, { button: "left", clickCount: 1 });
+        await t.settle();
+        const sel = await t.api("api.getSelection()");
+        t.expect(!!sel.range && sel.range.rowStart === 1 && sel.range.rowEnd > 10,
+          "the range extends to the rows the scroll brought in", { range: sel.range });
+        const after = (await t.q("scrollState")).bodyTop;
+        await t.sleep(200);
+        t.expectEqual((await t.q("scrollState")).bodyTop, after, "the scroll stops on release");
+      });
+      await t.step("range-inline", async () => {
+        await t.api("api.scrollTo({ topPx: 0, leftPx: 0 })");
+        await t.settle();
+        const a = await t.q("cellPoint", 2, C(2));
+        const box = await t.q("centerBox");
+        const edge = { x: t.rtl ? box.left + 4 : box.right - 4, y: a.y };
+        await t.page.drag(a, edge, { steps: 10, hold: true });
+        await t.sleep(900);
+        const scrolled = (await t.q("scrollState")).body;
+        t.expect(scrolled > 200, "holding a range drag at the inline-end edge scrolls the centre section", { scrolled });
+        await t.page.mouse("mouseReleased", edge.x, edge.y, { button: "left", clickCount: 1 });
+        await t.settle();
+        const sel = await t.api("api.getSelection()");
+        t.expect(!!sel.range && sel.range.colEnd > C(10), "the range extends to the columns the scroll brought in", { range: sel.range });
+      });
+      await t.step("fill-down", async () => {
+        await t.api("api.scrollTo({ topPx: 0, leftPx: 0 })");
+        await t.settle();
+        // owner = 3: plain text, so a single-cell fill copies it.
+        await t.page.click(await t.q("cellPoint", 1, 3));
+        const src = await value("r2", "owner");
+        const h = await t.q("fillHandle");
+        t.expect(!!h, "the fill handle shows on the active cell", {});
+        if (!h) return;
+        const box = await t.q("centerBox");
+        const from = { x: h.left + h.width / 2, y: h.top + h.height / 2 };
+        const edge = { x: from.x, y: box.bottom + 20 };
+        await t.page.drag(from, edge, { steps: 10, hold: true });
+        await t.sleep(900);
+        t.expect((await t.q("scrollState")).bodyTop > 200, "holding the fill handle past the bottom edge scrolls the body", {});
+        await t.page.mouse("mouseReleased", edge.x, edge.y, { button: "left", clickCount: 1 });
+        await t.settle();
+        t.expectEqual(await value("r16", "owner"), src, "the fill reaches a row that was out of view when the drag began");
+      });
+    },
+  },
+
   /* -------------------------------------------------------------- menus -------------------- */
   {
     name: "menus",
