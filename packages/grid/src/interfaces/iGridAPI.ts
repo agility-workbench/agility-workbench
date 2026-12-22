@@ -790,6 +790,16 @@ export interface IGridAPI<TData = any> {
   setGroupExpanded(groupIds: string | string[], expanded: boolean): void;
 
   /**
+   * Expand every group/tree node above `level` and collapse the rest, as `groupDefaultExpanded`
+   * does at first grouping: `0` collapses everything, `1` opens the top level only, `-1` expands
+   * every level. One mutation — one `modelUpdated`, one repaint; `rowGroupOpened` fires once for
+   * the nodes collapsed and once for the nodes expanded. Levels count from 0 at the top group. On
+   * the server-side row model it applies to the groups loaded at the time of the call. No-op when
+   * the grid is not grouped; a level that is not an integer ≥ -1 is ignored with a warning.
+   */
+  expandGroupsToLevel(level: number): void;
+
+  /**
    * Every group / tree node currently in the model, at every level, in creation order. Empty when
    * the grid is not grouped. Group nodes are not visited by `forEachNodeAfterFilter*`, which walk
    * data rows; use this to address a group — for example to pin one with `setRowPinned`.

@@ -1689,6 +1689,14 @@ export class GridAPI implements IGridAPI {
     this.dispatch({ type: "groupSetExpanded", expanded, groupIds: ids });
   }
 
+  expandGroupsToLevel(level: number): void {
+    if (!Number.isInteger(level) || level < -1) {
+      console.warn(`expandGroupsToLevel: level must be an integer >= -1; got ${level}. Ignoring.`);
+      return;
+    }
+    this.core.setGroupsExpandedToLevel(level);
+  }
+
   // ---------------- Selection ----------------
   setFocusedCell(cell: CellRef): void;
   setFocusedCell(viewIdx: number, colIdx: number): void;

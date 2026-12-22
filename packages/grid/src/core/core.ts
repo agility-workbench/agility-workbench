@@ -2130,6 +2130,25 @@ export class GridCore implements IGridCore {
     this.applyGroupExpansion(groupIds ? { groupIds, expanded } : { all: true, expanded }, source);
   }
 
+  // Expand the group nodes above `level` (all of them for -1) and collapse the rest, as
+  // `groupDefaultExpanded` does. Two batch requests (one per direction) inside one mutation scope,
+  // so the end-of-mutation work (`modelUpdated`, find refresh) runs once.
+  setGroupsExpandedToLevel(level: number, source: "user" | "api" = "api"): void {
+    if (this.groupColumns.length === 0 && !this.options.treeData) return;
+    const expand: string[] = [];
+    const collapse: string[] = [];
+    for (const node of this.rowModel.getGroupNodes()) {
+      const want = level < 0 || node.level < level;
+      if (!!node.isExpanded === want) continue;
+      (want ? expand : collapse).push(node.id);
+    }
+    if (expand.length === 0 && collapse.length === 0) return;
+    this.asOneMutation(() => {
+      if (collapse.length > 0) this.applyGroupExpansion({ groupIds: collapse, expanded: false }, source);
+      if (expand.length > 0) this.applyGroupExpansion({ groupIds: expand, expanded: true }, source);
+    });
+  }
+
   private applyGroupExpansion(
     groupExpansion: NonNullable<IRowModelRequestParams["groupExpansion"]>,
     source: "user" | "api",
@@ -4500,6 +4519,17 @@ export class GridCore implements IGridCore {
     if (idx >= 0) {
       handlers.splice(idx, 1);
     }
+  }
+
+  // Run `fn` as one mutation, like a dispatch: work deferred with `afterDispatch` runs once, after it.
+  private asOneMutation(fn: () => void): void {
+    this.dispatchDepth++;
+    try {
+      fn();
+    } finally {
+      this.dispatchDepth--;
+    }
+    if (this.dispatchDepth === 0) this.flushAfterDispatch();
   }
 
   dispatch(action: GridAction): void {

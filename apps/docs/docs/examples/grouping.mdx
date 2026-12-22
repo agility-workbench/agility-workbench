@@ -57,12 +57,14 @@ docks the active ancestor chain while the body scrolls — see
 
 The toolbar provides a grouping picker, ordered chips, drag insertion, keyboard
 reordering, and clear-all behavior. The API can replace grouped columns and
-expand or collapse all groups in one update, or a named set of groups in one
-rebuild (ids come from `api.getGroupNodes()` or `api.getRowNode(id)`):
+expand or collapse all groups in one update, a named set of groups in one
+rebuild (ids come from `api.getGroupNodes()` or `api.getRowNode(id)`), or every
+group down to a depth:
 
 ```ts
 api.setAllGroupsExpanded(false);
 api.setGroupExpanded(["emea-group-id", "apac-group-id"], true);
+api.expandGroupsToLevel(1); // top level open, everything below closed
 ```
 
 ## Group-row cells

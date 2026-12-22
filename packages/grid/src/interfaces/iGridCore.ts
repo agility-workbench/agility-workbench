@@ -216,6 +216,8 @@ export interface IGridCore {
   getAggregateModelByColId(): ColumnAggregate[];
   getAggregateScope(): AggregateScope;
   getRowGroupColumns(): Column[];
+  /** Expand the group nodes above `level` (-1 = all) and collapse the rest, as one mutation. */
+  setGroupsExpandedToLevel(level: number, source?: "user" | "api"): void;
   /**
    * Whether this grid can pivot at all — false with tree data (client- or server-side). Fixed for the life of the grid: pivot affordances gate on it rather than
    * letting users reach `setPivotMode`'s refusal.

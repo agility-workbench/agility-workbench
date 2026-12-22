@@ -17,6 +17,11 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   React prop and a changed Angular input now apply it from the next data refresh; unset returns to
   the row model's default (on for server-side, off for client-side). `api.autoSizeColumns` /
   `autoSizeAllColumns` remain the one-shot form. (Finding #27.)
+- **`api.expandGroupsToLevel(level)` expands groups to a depth.** Groups and tree parents above
+  `level` open and the rest close, as `groupDefaultExpanded` reads its number (`0` all closed, `1`
+  the top level, `-1` everything), in one mutation: one `modelUpdated` and one repaint, with
+  `rowGroupOpened` once per direction. On the server-side row model it applies to the groups loaded
+  at the time of the call. (Finding #75.)
 
 ### Fixes
 
