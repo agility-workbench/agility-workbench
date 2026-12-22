@@ -1134,6 +1134,75 @@ export function resolveColumnPanelOptions(
  */
 export type BarResponsiveMode = "collapse" | "scroll" | false;
 
+/**
+ * An application button in the toolbar (`toolbar.items`). Items sit in the toolbar's right region,
+ * after the search box and before the built-in buttons, in array order. When the bar narrows they
+ * drop their captions with the built-ins (an item with an `icon` keeps it), and they are the first
+ * controls to move into the toolbar's overflow menu.
+ */
+export interface ToolbarItem {
+  /** Stable id: the button's `data-toolbar-item` and the overflow-menu entry's identity. */
+  id: string;
+  /** Button caption, and the item's accessible name. */
+  label: string;
+  /** CSS class(es) of an icon drawn before the caption — a built-in such as `"icon-export"`, or one
+   * of the application's own. Without one, the caption stays visible at every width. */
+  icon?: string;
+  /** Tooltip; also the button's description. */
+  tooltip?: string;
+  disabled?: boolean;
+  /** Called on click (or from the overflow menu). */
+  onClick?: () => void;
+  /** A dropdown instead of an action: menu items as in the column and body menus (`onClick` per
+   * item). */
+  subMenu?: MenuItem[];
+}
+
+/** One panel of the footer status bar (`statusBar.panels`). */
+export type StatusBarPanel = "rowCount" | "selectedCount" | "rangeAggregates";
+/** One figure the `rangeAggregates` panel shows for a selected range. */
+export type StatusBarAggregate = "count" | "sum" | "avg" | "min" | "max";
+
+/**
+ * The footer status bar: live figures about the rows and the selection, at the start of the
+ * footer (after the sheet tabs). Read-only text — no control in it takes focus.
+ */
+export interface StatusBarOptions {
+  /**
+   * Panels in display order. Default all three:
+   * - `"rowCount"` — "Rows: 1,000", or "Rows: 120 of 1,000" while a filter hides some;
+   * - `"selectedCount"` — "Selected: 3", while any row is selected;
+   * - `"rangeAggregates"` — for a cell range of two or more cells, `rangeAggregates` over it.
+   */
+  panels?: StatusBarPanel[];
+  /**
+   * What the range panel shows, in order. Default `["sum", "avg", "count"]`, as a spreadsheet's
+   * status bar. `count` counts the non-blank cells; the others use the numeric cells only and are
+   * left out while the range holds none.
+   */
+  rangeAggregates?: StatusBarAggregate[];
+}
+
+export interface ResolvedStatusBarOptions {
+  enabled: boolean;
+  panels: StatusBarPanel[];
+  rangeAggregates: StatusBarAggregate[];
+}
+
+const STATUS_BAR_PANELS: readonly StatusBarPanel[] = ["rowCount", "selectedCount", "rangeAggregates"];
+const STATUS_BAR_AGGREGATES: readonly StatusBarAggregate[] = ["count", "sum", "avg", "min", "max"];
+
+export function resolveStatusBarOptions(option: boolean | StatusBarOptions | undefined): ResolvedStatusBarOptions {
+  const o = typeof option === "object" && option !== null ? option : {};
+  const pick = <T extends string>(list: T[] | undefined, allowed: readonly T[], fallback: T[]): T[] =>
+    Array.isArray(list) ? list.filter((v, i) => allowed.includes(v) && list.indexOf(v) === i) : fallback;
+  return {
+    enabled: option === true || (typeof option === "object" && option !== null),
+    panels: pick(o.panels, STATUS_BAR_PANELS, [...STATUS_BAR_PANELS]),
+    rangeAggregates: pick(o.rangeAggregates, STATUS_BAR_AGGREGATES, ["sum", "avg", "count"]),
+  };
+}
+
 export interface GridToolbarOptions {
   /** Row-grouping picker, ordered chips, and drop zone. */
   grouping?: boolean;
@@ -1151,6 +1220,8 @@ export interface GridToolbarOptions {
   export?: boolean;
   /** Pivot-mode indicator + toggle. Client-side row model only. */
   pivot?: boolean;
+  /** Application buttons (see {@link ToolbarItem}). Mount the toolbar on their own too. */
+  items?: ToolbarItem[];
   /** How the toolbar copes with a width its controls do not fit. Defaults to `"collapse"`. */
   responsive?: BarResponsiveMode;
 }
@@ -1162,6 +1233,7 @@ export interface ResolvedGridToolbarOptions {
   views: boolean;
   export: boolean;
   pivot: boolean;
+  items: ToolbarItem[];
   responsive: BarResponsiveMode;
 }
 
@@ -1175,6 +1247,9 @@ export function resolveGridToolbarOptions(
     views: options?.views === true,
     export: options?.export === true,
     pivot: options?.pivot === true,
+    items: Array.isArray(options?.items)
+      ? options!.items.filter(item => item && typeof item.id === "string" && typeof item.label === "string")
+      : [],
     responsive: resolveBarResponsiveMode(options?.responsive),
   };
 }
@@ -2214,6 +2289,11 @@ export interface GridOptions<TData = any> {
    * the toolbar. Section visibility can be changed live without recreating the grid.
    */
   toolbar?: GridToolbarOptions;
+  /**
+   * The footer status bar: row count, selected-row count and the selected range's sum / average /
+   * count (see {@link StatusBarOptions}). `true` shows every panel; omitted/false hides it. Live.
+   */
+  statusBar?: boolean | StatusBarOptions;
   /** Application-owned view definitions and persistence callbacks for `toolbar.views`. */
   savedViews?: SavedViewsOptions;
   /**
@@ -2493,6 +2573,7 @@ export type RuntimeGridOptions = Pick<
  */
 export const WIDGET_OPTION_KEYS = [
   "toolbar",
+  "statusBar",
   "quickFilter",
   "tooltip",
   "columnPanel",
@@ -2618,7 +2699,7 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   pivotResultColumnDef: true, maxPivotColumns: true, pivotColumnMoveMode: true, treeData: true,
   groupRowsSelectable: true, isRowPinned: true, groupRowsSticky: true, isFullWidthRow: true,
   fullWidthCellRenderer: true, defaultColDef: true, tooltip: true, quickFilter: true,
-  columnPanel: true, toolbar: true, savedViews: true, sheets: true, loadingMessage: true,
+  columnPanel: true, toolbar: true, statusBar: true, savedViews: true, sheets: true, loadingMessage: true,
   noRowsMessage: true, pivotNoValuesMessage: true, pivotEmptyMessage: true,
   localeText: true, getLocaleText: true,
   filterDebounceMs: true, cellFlashDuration: true, cellFadeDuration: true, icons: true,

@@ -5,6 +5,7 @@ import { Unsubscribe } from "../../events/events";
 import { ExportOptions } from "../../export/export";
 import {
   GridToolbarOptions,
+  ToolbarItem,
   ResolvedGridToolbarOptions,
   resolveGridToolbarOptions,
 } from "../../interfaces/gridOptions";
@@ -63,16 +64,8 @@ const BAR_ITEMS = {
   columns: "columns",
 } as const;
 
-/** Order the overflow menu lists displaced controls in: the bar's own left-to-right order, so the
- *  menu reads the same however many controls happen to be in it. */
-const OVERFLOW_MENU_ORDER: readonly string[] = [
-  BAR_ITEMS.views,
-  BAR_ITEMS.group,
-  BAR_ITEMS.sort,
-  BAR_ITEMS.pivot,
-  BAR_ITEMS.export,
-  BAR_ITEMS.columns,
-];
+/** Ladder / overflow id of an application toolbar item. */
+const appItemBarId = (id: string) => `item:${id}`;
 
 function containsFocus(el: HTMLElement | null | undefined): boolean {
   const active = el?.ownerDocument.activeElement;
@@ -114,6 +107,8 @@ export class GridToolbarRenderer {
   private views: SavedGridView[] = [];
   private activeViewId: string | null = null;
   private columnTrigger: HTMLButtonElement | null = null;
+  /** Application buttons (`toolbar.items`), rebuilt whenever the options are set. */
+  private appItems: Array<{ item: ToolbarItem; button: HTMLButtonElement; disposeTooltip: (() => void) | null }> = [];
   private responsive: ResponsiveBar | null = null;
   /** Presentation each section is currently rendered at; re-applied after every chip rebuild. */
   private sectionStages: Record<ChipSection, { stage: BarItemStage; level?: number }> = {
@@ -251,7 +246,74 @@ export class GridToolbarRenderer {
 
   setOptions(options: GridToolbarOptions | undefined): void {
     this.options = resolveGridToolbarOptions(options);
+    this.buildAppItems();
     this.syncSections();
+  }
+
+  private buildAppItems(): void {
+    this.disposeAppItems();
+    this.appItems = this.options.items.map(item => {
+      const btn = button("pte-grid-toolbar-item");
+      btn.type = "button";
+      btn.dataset.toolbarItem = item.id;
+      btn.disabled = item.disabled === true;
+      btn.setAttribute("aria-label", item.label);
+      if (item.subMenu) btn.setAttribute("aria-haspopup", "menu");
+      if (item.icon) {
+        const icon = span(`pte-grid-toolbar-item-icon ${item.icon}`);
+        icon.setAttribute("aria-hidden", "true");
+        btn.appendChild(icon);
+        btn.classList.add("pte-grid-toolbar-item-has-icon");
+      }
+      btn.appendChild(span("pte-grid-toolbar-item-label", item.label));
+      btn.addEventListener("click", () => this.activateAppItem(item, btn));
+      // The tooltip says what the item does; with the caption folded away it also names it.
+      const disposeTooltip = registerRendererTooltipTarget(
+        btn,
+        () => item.tooltip
+          ?? (this.toolbar.classList.contains("pte-grid-toolbar-compact") && item.icon ? item.label : null),
+        undefined,
+        "left",
+      );
+      return { item, button: btn, disposeTooltip };
+    });
+  }
+
+  private activateAppItem(item: ToolbarItem, anchor: HTMLElement): void {
+    if (item.disabled) return;
+    if (item.subMenu) {
+      const rect = anchor.getBoundingClientRect();
+      this.params.menuRenderer.open({
+        anchorEl: anchor,
+        clientX: rect.right,
+        clientY: rect.bottom,
+        items: item.subMenu,
+        position: "bottom-right",
+        ariaLabel: item.label,
+        onItemClick: entry => entry.onClick?.(),
+      });
+      return;
+    }
+    item.onClick?.();
+  }
+
+  private disposeAppItems(): void {
+    for (const entry of this.appItems) entry.disposeTooltip?.();
+    this.appItems = [];
+  }
+
+  /** Order the overflow menu lists displaced controls in: the bar's own left-to-right order, so the
+   *  menu reads the same however many controls happen to be in it. */
+  private overflowMenuOrder(): string[] {
+    return [
+      BAR_ITEMS.views,
+      BAR_ITEMS.group,
+      BAR_ITEMS.sort,
+      ...this.appItems.map(entry => appItemBarId(entry.item.id)),
+      BAR_ITEMS.pivot,
+      BAR_ITEMS.export,
+      BAR_ITEMS.columns,
+    ];
   }
 
   setSavedViewsOptions(options: SavedViewsOptions | undefined): void {
@@ -301,6 +363,7 @@ export class GridToolbarRenderer {
     this.viewsTooltipDisposer = null;
     this.disposeGroupChipTooltips();
     this.disposeSortChipTooltips();
+    this.disposeAppItems();
     this.columnTrigger = null;
     this.unmount();
   }
@@ -340,6 +403,7 @@ export class GridToolbarRenderer {
 
     const rightSections: HTMLElement[] = [];
     if (this.options.quickFilter) rightSections.push(this.quickFilterHost);
+    for (const entry of this.appItems) rightSections.push(entry.button);
     if (this.options.pivot) rightSections.push(this.pivotButton);
     if (this.options.export) rightSections.push(this.exportButton);
     if (this.columnTrigger) rightSections.push(this.columnTrigger);
@@ -649,6 +713,16 @@ export class GridToolbarRenderer {
           : undefined,
       });
     }
+    for (const entry of this.appItems) {
+      const el = entry.button;
+      items.push({
+        id: appItemBarId(entry.item.id),
+        el,
+        stages: ["full", "overflow"],
+        applyStage: stage => this.setDisplaced(el, stage === "overflow"),
+        isPinned: displaceable(el),
+      });
+    }
     if (this.options.pivot) {
       items.push({
         id: BAR_ITEMS.pivot,
@@ -710,6 +784,11 @@ export class GridToolbarRenderer {
     steps.push(
       { id: "sort:summary", itemId: BAR_ITEMS.sort, stage: "summary" },
       { id: "group:summary", itemId: BAR_ITEMS.group, stage: "summary" },
+      // Application items leave first, last one first: the built-ins are what the grid is for.
+      ...this.appItems.slice().reverse().map((entry): ResponsiveBarStep => {
+        const itemId = appItemBarId(entry.item.id);
+        return { id: `${itemId}:overflow`, itemId, stage: "overflow" };
+      }),
       { id: "export:overflow", itemId: BAR_ITEMS.export, stage: "overflow" },
       { id: "pivot:overflow", itemId: BAR_ITEMS.pivot, stage: "overflow" },
       { id: "views:overflow", itemId: BAR_ITEMS.views, stage: "overflow" },
@@ -728,7 +807,7 @@ export class GridToolbarRenderer {
   /** Ids currently in the overflow menu, in the bar's own reading order. */
   private overflowedIds(): string[] {
     const displaced = new Set(this.responsive?.getOverflowedItemIds() ?? []);
-    return OVERFLOW_MENU_ORDER.filter(id => displaced.has(id));
+    return this.overflowMenuOrder().filter(id => displaced.has(id));
   }
 
   /**
@@ -1618,6 +1697,21 @@ export class GridToolbarRenderer {
             command: "toolbar.columns.open",
           });
           break;
+        default: {
+          const entry = this.appItems.find(candidate => appItemBarId(candidate.item.id) === id);
+          if (!entry) break;
+          const { item } = entry;
+          items.push({
+            id: `toolbarItem:${item.id}`,
+            label: item.label,
+            left: item.icon,
+            title: item.tooltip,
+            disabled: item.disabled === true,
+            subMenu: item.subMenu,
+            onClick: item.onClick,
+          });
+          break;
+        }
       }
     }
     const rect = this.moreButton.getBoundingClientRect();
@@ -1633,6 +1727,11 @@ export class GridToolbarRenderer {
   }
 
   private executeMoreCommand(item: MenuItem): void {
+    // Application entries (a toolbar item, or one of its sub-menu items) carry their own action.
+    if (!item.command && item.onClick) {
+      item.onClick();
+      return;
+    }
     switch (item.command) {
       case "toolbar.columns.open":
         this.columnTrigger?.click();

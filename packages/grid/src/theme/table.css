@@ -1297,6 +1297,59 @@
   display: none;
 }
 
+/* Application toolbar items (`toolbar.items`): the built-in buttons' look; an item with an icon
+   folds to it on the captions rung, one without keeps its caption (it has nothing else to show). */
+.pte-grid-toolbar-item {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-inline-start: 1px solid var(--pte-frame-border-color);
+  border-radius: 0;
+  background: transparent;
+  color: var(--pte-muted-text-color);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pte-grid-toolbar-item:hover:not(:disabled) {
+  background: var(--pte-hover-bg-color);
+  color: var(--pte-text-color);
+}
+
+.pte-grid-toolbar-item:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.pte-grid-toolbar-item:focus-visible {
+  box-shadow: 0 0 0 2px var(--pte-selected-border-color);
+}
+
+.pte-grid-toolbar-item-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+.pte-grid-toolbar-compact .pte-grid-toolbar-item-has-icon {
+  min-width: 42px;
+  width: 42px;
+  padding: 0;
+}
+
+.pte-grid-toolbar-compact .pte-grid-toolbar-item-has-icon .pte-grid-toolbar-item-label {
+  display: none;
+}
+
 /* Displaced: the control is in the overflow menu, or (`hidden`) genuinely redundant. Not removed
    from the DOM — a fit pass resets every item to its richest stage before it measures, and moving
    nodes in and out on every resize would lose focus and event state for nothing. */
@@ -3012,6 +3065,33 @@
   background: var(--pte-hcell-filter-active-color);
 }
 
+/* Status bar (`statusBar`): read-only figures after the sheet tabs. The one zone allowed below its
+   content width — its text truncates — so it never pushes a control out of the footer. */
+.pte-footer-status {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 16px;
+  overflow: hidden;
+  padding-inline: 4px;
+  color: var(--pte-muted-text-color);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pte-footer-status[hidden] {
+  display: none;
+}
+
+.pte-status-item {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
 .pte-footer-center {
   display: flex;
   flex: 0 0 auto;
@@ -3501,6 +3581,33 @@
 .pte-loading-label {
   color: var(--pte-loading-label-color);
   font-weight: 500;
+}
+
+/* A server-side row whose block is still loading: blank cells under a pulsing bar. */
+.pte-row-loading .pte-cell:not(.pte-checkbox-cell)::after {
+  content: "";
+  display: block;
+  width: 60%;
+  height: 0.6em;
+  border-radius: 3px;
+  background: var(--pte-loading-label-color);
+  opacity: 0.12;
+  animation: pte-skeleton-pulse 1.2s ease-in-out infinite;
+}
+
+.pte-row-loading .pte-checkbox-cell {
+  visibility: hidden;
+}
+
+@keyframes pte-skeleton-pulse {
+  0%, 100% { opacity: 0.08; }
+  50% { opacity: 0.18; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pte-row-loading .pte-cell::after {
+    animation: none;
+  }
 }
 
 @keyframes pte-spin {

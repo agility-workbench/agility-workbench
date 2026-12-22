@@ -643,6 +643,7 @@ export class GridCore implements IGridCore {
       quickFilter: options.quickFilter ?? false,
       columnPanel: options.columnPanel ?? false,
       toolbar: options.toolbar ?? {},
+      statusBar: options.statusBar,
       savedViews: options.savedViews,
       sheets: options.sheets,
       loadingMessage: options.loadingMessage ?? resolveLocaleText(options, "loading"),

@@ -164,6 +164,7 @@ export interface AddSparklineColumnParams {
 
 export interface GridApiConfigController {
   setToolbarOptions: (options: GridOptions["toolbar"]) => void;
+  setStatusBarOptions: (options: GridOptions["statusBar"]) => void;
   setQuickFilterOptions: (options: GridOptions["quickFilter"]) => void;
   setTooltipOptions: (options: GridOptions["tooltip"]) => void;
   setColumnPanelOptions: (options: GridOptions["columnPanel"]) => void;

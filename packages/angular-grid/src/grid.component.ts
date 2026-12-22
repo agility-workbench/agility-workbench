@@ -82,6 +82,7 @@ import type {
 } from "./interface";
 import type { NgMenuItem } from "./menu";
 import { NgBodyMenuAdapter, NgMenuAdapter } from "./menuAdapters";
+import { bridgeToolbarItems } from "./toolbar-bridge";
 
 type GridInstance = {
   api: IGridAPI;
@@ -272,6 +273,7 @@ export class AwbGrid<TData = any> implements OnDestroy {
   readonly tooltip = input<GridOptions["tooltip"]>();
   readonly columnPanel = input<GridOptions["columnPanel"]>();
   readonly toolbar = input<GridOptions["toolbar"]>();
+  readonly statusBar = input<GridOptions["statusBar"]>();
   readonly savedViews = input<GridOptions["savedViews"]>();
   readonly sheets = input<GridOptions["sheets"]>();
   readonly allowExportAsCSV = input<GridOptions["allowExportAsCSV"]>();
@@ -465,6 +467,8 @@ export class AwbGrid<TData = any> implements OnDestroy {
       options.onRowDragCancel = (ev) => this.emitObserved(this.rowDragCancel, ev);
       // Value-returning hook, read through the signal so it stays reactive to input changes.
       // zone.run propagates the return value, so veto/transform results reach the grid.
+      // Toolbar item actions call the latest input's functions (the input is compared by JSON).
+      if (options.toolbar) options.toolbar = this.bridgedToolbar(options.toolbar);
       options.onBeforeCellCommit = (params) => {
         const hook = this.onBeforeCellCommit();
         return hook ? this.zone.run(() => hook(params)) : undefined;
@@ -740,7 +744,8 @@ export class AwbGrid<TData = any> implements OnDestroy {
     this.keyedEffect(() => this.quickFilter(), (v) => api.updateGridOptions({ quickFilter: v }));
     this.keyedEffect(() => this.tooltip(), (v) => api.updateGridOptions({ tooltip: v }));
     this.keyedEffect(() => this.columnPanel(), (v) => api.updateGridOptions({ columnPanel: v }));
-    this.keyedEffect(() => this.toolbar(), (v) => api.updateGridOptions({ toolbar: v }));
+    this.keyedEffect(() => this.toolbar(), (v) => api.updateGridOptions({ toolbar: this.bridgedToolbar(v) }));
+    this.keyedEffect(() => this.statusBar(), (v) => api.updateGridOptions({ statusBar: v }));
 
     // Saved views are application-owned. Reconcile a new list/callback object in place so a
     // persistence update immediately refreshes the Views menu without remounting the grid.
@@ -826,6 +831,10 @@ export class AwbGrid<TData = any> implements OnDestroy {
    * to happen at mount: with OnPush it can be deferred to the first input change, so "skip the
    * first run" would swallow a real change — compare values, not run counts.)
    */
+  private bridgedToolbar(toolbar: GridOptions["toolbar"]): GridOptions["toolbar"] {
+    return bridgeToolbarItems(toolbar, () => untracked(() => this.toolbar()), fn => this.zone.run(fn));
+  }
+
   private keyedEffect<T>(read: () => T, apply: (value: T) => void): void {
     let lastKey = JSON.stringify(untracked(read) ?? null);
     effect(

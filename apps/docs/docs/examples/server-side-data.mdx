@@ -85,13 +85,22 @@ filter change) hands back new objects with new ids — selection, refresh-in-pla
 and undo history then cannot follow the row. The grid logs a one-time
 `console.warn` on the first load when neither option is set.
 
+### Rows still loading
+
+While a block is on its way, each of its rows in view keeps its place as a
+placeholder row: blank cells under a pulsing bar (a static bar under
+`prefers-reduced-motion`), the row's `pte-row-loading` class and
+`aria-busy="true"` on it. A placeholder has no row identity, so it cannot be
+clicked into, selected, or focused. When the block arrives, the real rows paint
+in place. Restyle them through `.pte-row-loading .pte-cell::after`.
+
 ### Failed requests
 
 When `getRows` calls `error(…)`, rejects, or throws, the grid emits an `error`
 event (`code: "row_model_error"`, the failure in `details`), hides the loading
-overlay, and leaves the block's rows unloaded. It does not retry on its own: the
-block is requested again the next time it is needed — scrolling over the gap —
-or by `api.refreshServerSideData()`.
+overlay, and leaves the block's rows unloaded, as placeholder rows. It does not
+retry on its own: the block is requested again the next time it is needed —
+scrolling over it — or by `api.refreshServerSideData()`.
 
 To surface the failure, pass `onError` (React: the `onError` prop; Angular: the
 `(gridError)` output) or subscribe with `api.on("error", …)`. Either is an extra

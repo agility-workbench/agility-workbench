@@ -3,6 +3,41 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## 1.22.0 — 2026-12-22
+
+### Features
+
+- **Sorting an aggregated column orders the groups by the aggregate.** Sort Revenue descending
+  while grouped and the group with the largest total comes first, at every level; the rows inside
+  each group still sort by their own values, and groups with no value go last. This applied only to
+  generated pivot columns before; outside pivot the groups kept their key order (or the sorted
+  leaves' first-seen order under `groupSortMode: "global"`). A grouping-column sort still competes
+  by sort-model position, and a `ColDef.comparator` compares the two aggregates. Behaviour change
+  for grids that sort aggregated columns while grouped. (Finding #69.)
+- **Server-side rows that are still loading show as placeholder rows.** A row whose block has not
+  arrived keeps its place with blank cells under a pulsing bar (static under
+  `prefers-reduced-motion`), `pte-row-loading` and `aria-busy="true"`, instead of a blank gap; it
+  has no row identity, so it cannot be clicked, selected or focused, and the real row paints in
+  place when the block arrives. A block whose request failed stays as placeholders until it is
+  requested again. (Finding #32.)
+- **Application buttons in the toolbar: `toolbar.items`.** Each `ToolbarItem` (`{ id, label, icon?,
+  tooltip?, disabled?, onClick?, subMenu? }`) renders after the search box and before the built-in
+  buttons; `subMenu` makes it a dropdown of ordinary menu items. Items take part in the responsive
+  ladder — they drop their captions with the built-ins and are the first controls to move into the
+  overflow menu, from where they still run. Items alone mount the toolbar. The React prop and the
+  Angular input always call the latest `onClick`, also for an inline list. `ToolbarItem` is
+  exported. (Finding #116, part one.)
+- **A footer status bar: `statusBar`.** Row count ("Rows: 120 of 1,000" while filtered),
+  selected-row count, and Sum / Average / Count of a selected range (`count` counts non-blank cells;
+  the rest use the numeric ones; group and pivot rows contribute their aggregates; one number
+  column's range reads in that column's format). `{ panels, rangeAggregates }` picks panels and
+  figures (`min` and `max` too). It keeps the footer shown on its own, truncates instead of pushing
+  footer controls out, updates once per frame, and is live through `updateGridOptions`, the React
+  prop and the Angular input. New locale keys `statusBar`, `statusRows`, `statusRowsFiltered`,
+  `statusSelected`, `statusCount`, `statusSum`, `statusAvg`, `statusMin`, `statusMax`;
+  `StatusBarOptions`, `StatusBarPanel` and `StatusBarAggregate` are exported. (Finding #116, part
+  two.)
+
 ## 1.21.0 — 2026-12-22
 
 ### Features

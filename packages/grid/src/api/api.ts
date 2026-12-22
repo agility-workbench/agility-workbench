@@ -300,6 +300,7 @@ export class GridAPI implements IGridAPI {
 
     // Widgets and chrome: each option is independent, so only forward the ones supplied.
     if (has("toolbar")) config.setToolbarOptions(options.toolbar);
+    if (has("statusBar")) config.setStatusBarOptions(options.statusBar);
     if (has("quickFilter")) config.setQuickFilterOptions(options.quickFilter);
     if (has("tooltip")) config.setTooltipOptions(options.tooltip);
     if (has("columnPanel")) config.setColumnPanelOptions(options.columnPanel);

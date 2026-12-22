@@ -141,6 +141,16 @@ accepts them, and pivot mode turns each into its own column). Outside pivot a
 group row cell and the footer cell show one: the **last** type registered for the
 column, in both places.
 
+**Sorting by an aggregate.** Sorting a column that has an aggregate on the
+group rows orders the groups by that aggregate, at every level — sort Revenue
+descending and the region with the largest total comes first — while the rows
+inside each group still sort by their own values. Groups with no value for it
+go last. A sort on a grouping column competes by position in the sort model:
+whichever was sorted first decides the group order. A column's `comparator`
+compares the two aggregates here (with a representative row of each group as
+the nodes). This applies whatever `groupSortMode` says, and works the same for
+generated pivot columns.
+
 `first` and `last` are the first and last non-blank value in display order —
 after sorting, so sorting the grid changes them. They keep the source value as
 is (a date stays a date) and, having no Excel equivalent, are exported as static

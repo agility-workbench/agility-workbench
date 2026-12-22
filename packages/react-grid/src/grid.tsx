@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from "react";
 import { GridProps } from "./interface";
 import { createGrid } from "@agility-workbench/grid";
 import { getGridOptions } from "./factory";
+import { bridgeToolbarItems } from "./toolbarBridge";
 import type { IGridAPI } from "@agility-workbench/grid";
 import { ReactBodyMenuAdapter } from "./BodyMenuAdapter";
 import { ReactMenuAdapter } from "./MenuAdapter";
@@ -103,6 +104,7 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
     const onRowDragEndRef = useRef(props.onRowDragEnd);
     const onRowDragCancelRef = useRef(props.onRowDragCancel);
     const onBeforeCellCommitRef = useRef(props.onBeforeCellCommit);
+    const toolbarPropRef = useRef(props.toolbar);
     const isExternalFilterPresentRef = useRef(props.isExternalFilterPresent);
     const doesExternalFilterPassRef = useRef(props.doesExternalFilterPass);
     const fillOperationRef = useRef(props.fillOperation);
@@ -150,6 +152,7 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
     onRowDragEndRef.current = props.onRowDragEnd;
     onRowDragCancelRef.current = props.onRowDragCancel;
     onBeforeCellCommitRef.current = props.onBeforeCellCommit;
+    toolbarPropRef.current = props.toolbar;
     isExternalFilterPresentRef.current = props.isExternalFilterPresent;
     doesExternalFilterPassRef.current = props.doesExternalFilterPass;
     fillOperationRef.current = props.fillOperation;
@@ -161,6 +164,7 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
       if (!host) return;
 
       const options = getGridOptions(props);
+      if (props.toolbar) options.toolbar = bridgeToolbarItems(props.toolbar, () => toolbarPropRef.current);
       // Stable bridges keep the core subscriptions intact while always invoking the latest React
       // callback supplied by the parent.
       options.onCellClicked = (ev) => onCellClickedRef.current?.(ev);
@@ -656,9 +660,23 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
         toolbarMountedRef.current = true;
         return;
       }
-      instanceRef.current?.api.updateGridOptions({ toolbar: props.toolbar });
+      instanceRef.current?.api.updateGridOptions({
+        toolbar: bridgeToolbarItems(props.toolbar, () => toolbarPropRef.current),
+      });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [toolbarKey]);
+
+    // The status bar holds data only (no callbacks), so its JSON is its identity.
+    const statusBarKey = JSON.stringify(props.statusBar ?? null);
+    const statusBarMountedRef = useRef(false);
+    useLayoutEffect(() => {
+      if (!statusBarMountedRef.current) {
+        statusBarMountedRef.current = true;
+        return;
+      }
+      instanceRef.current?.api.updateGridOptions({ statusBar: props.statusBar });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [statusBarKey]);
 
     // Saved views are application-owned. Reconcile a new list/callback object in place so a
     // persistence update immediately refreshes the Views menu without remounting the grid.
