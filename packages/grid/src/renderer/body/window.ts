@@ -279,12 +279,17 @@ export class BodyWindowRenderer {
       const row = rowModel.getRowNodeAtViewIndex(viewIndex);
       if (!row) {
         this.applyFullWidthLayout(slot, null);
-        this.hideSlot(slot);
         this.clearSlotIdentity(slot);
         this.clearRowStyling(slot);
         this.params.applyCellStateToSlot(slot, null);
+        // A server-side row whose block is still loading keeps its place as a placeholder row
+        // (blank cells under a pulsing bar) instead of leaving a gap; it repaints when the block
+        // arrives. Anywhere else a missing row is simply not drawn.
+        if (rowModel.getType() === "serverSide") this.paintLoadingSlot(slot, viewIndex);
+        else this.hideSlot(slot);
         continue;
       }
+      this.setLoadingSlot(slot, false);
       if (this.params.core.isBodyRowPinned(row.id)) {
         // The node has transitioned to the top/bottom row section. Keep its model index stable for
         // sorting/group ancestry, but remove every body fragment immediately so it cannot be
@@ -584,7 +589,31 @@ export class BodyWindowRenderer {
     this.applyRowAccessibility(slot, undefined);
   }
 
+  // Placeholder for a row the server has not delivered yet: no identity (it cannot be hit-tested,
+  // selected or focused), no cell content, the row's slot height, and `pte-row-loading` on every
+  // section fragment so the theme draws the pulsing bars.
+  private paintLoadingSlot(slot: RowPoolDef, viewIndex: number) {
+    if (!this.isLoadingSlot(slot)) this.params.releaseCellRenderers(slot);
+    this.setLoadingSlot(slot, true);
+    this.setSlotHeight(slot, this.params.core.rowHeights.heightAt(viewIndex));
+  }
+
+  private isLoadingSlot(slot: RowPoolDef): boolean {
+    return slot.rowEl.classList.contains("pte-row-loading");
+  }
+
+  private setLoadingSlot(slot: RowPoolDef, loading: boolean) {
+    if (!loading && !this.isLoadingSlot(slot)) return;
+    for (const el of [slot.rowEl, slot.leadingRowEl, slot.leftRowEl, slot.rightRowEl]) {
+      if (!el) continue;
+      el.classList.toggle("pte-row-loading", loading);
+      if (loading) el.setAttribute("aria-busy", "true");
+      else el.removeAttribute("aria-busy");
+    }
+  }
+
   private hideSlot(slot: RowPoolDef) {
+    this.setLoadingSlot(slot, false);
     slot.rowEl.style.display = "none";
     if (slot.leadingRowEl) slot.leadingRowEl.style.display = "none";
     if (slot.leftRowEl) slot.leftRowEl.style.display = "none";

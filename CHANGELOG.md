@@ -14,6 +14,12 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   leaves' first-seen order under `groupSortMode: "global"`). A grouping-column sort still competes
   by sort-model position, and a `ColDef.comparator` compares the two aggregates. Behaviour change
   for grids that sort aggregated columns while grouped. (Finding #69.)
+- **Server-side rows that are still loading show as placeholder rows.** A row whose block has not
+  arrived keeps its place with blank cells under a pulsing bar (static under
+  `prefers-reduced-motion`), `pte-row-loading` and `aria-busy="true"`, instead of a blank gap; it
+  has no row identity, so it cannot be clicked, selected or focused, and the real row paints in
+  place when the block arrives. A block whose request failed stays as placeholders until it is
+  requested again. (Finding #32.)
 
 ## 1.21.0 — 2026-12-22
 

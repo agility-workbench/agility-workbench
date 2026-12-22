@@ -3503,6 +3503,33 @@
   font-weight: 500;
 }
 
+/* A server-side row whose block is still loading: blank cells under a pulsing bar. */
+.pte-row-loading .pte-cell:not(.pte-checkbox-cell)::after {
+  content: "";
+  display: block;
+  width: 60%;
+  height: 0.6em;
+  border-radius: 3px;
+  background: var(--pte-loading-label-color);
+  opacity: 0.12;
+  animation: pte-skeleton-pulse 1.2s ease-in-out infinite;
+}
+
+.pte-row-loading .pte-checkbox-cell {
+  visibility: hidden;
+}
+
+@keyframes pte-skeleton-pulse {
+  0%, 100% { opacity: 0.08; }
+  50% { opacity: 0.18; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pte-row-loading .pte-cell::after {
+    animation: none;
+  }
+}
+
 @keyframes pte-spin {
   from {
     transform: rotate(0deg);
