@@ -4,8 +4,8 @@ import { groupRowLabel, IRowNode } from "../interfaces/iRowNode";
 import { AggregateKind, AggregateModel, AggregateType } from "../interfaces/aggregate";
 import { GroupDisplayType } from "../interfaces/gridOptions";
 import { AggregateCalculator, AggregateRegistry } from "../aggregate/calculator";
-import { CellStyle } from "./xlsx/styleRegistry";
-import { CellValue, MergeRange, RowMeta, SheetCell, writeXlsx } from "./xlsx/writeXlsx";
+import { BorderEdge, Borders, CellStyle } from "./xlsx/styleRegistry";
+import { CellValue, MergeRange, RowMeta, SheetCell, SheetModel, writeXlsx } from "./xlsx/writeXlsx";
 import { columnName } from "./xlsx/xml";
 import { resolveColSpan } from "../renderer/body/colSpan";
 import { isoFromLocal, parseIsoDate, toLocalDate } from "../column/parsers";
@@ -17,8 +17,11 @@ import type {
   CsvExportRowType,
   CsvExtraContent,
   ExcelExportCellProcessor,
+  ExcelBorderEdge,
   ExcelExportCellStyle,
   ExcelExportRowType,
+  ExcelSheetData,
+  ExcelStyleMap,
   ExportParams,
 } from "../interfaces/exportParams";
 
@@ -145,6 +148,19 @@ export interface ExportConfig extends CsvWriteOptions {
   groupCellValue?: (col: Column, node: IRowNode) => GroupCellValue;
   /** Public, Excel-only customization hook forwarded by ExportRenderer. */
   processCellForExcel?: ExcelExportCellProcessor;
+  /** Worksheet name (sanitized by {@link sanitizeSheetName}); "Export" when omitted. */
+  sheetName?: string;
+  /** Excel styles by CSS class name, applied through {@link cellClasses}. */
+  excelStyles?: ExcelStyleMap;
+  /**
+   * The CSS classes a data cell wears on screen, in merge order (row classes, then cell classes).
+   * Supplied by the renderer when `excelStyles` is set; a bare config styles no cell by class.
+   */
+  cellClasses?: (rowData: any, col: Column, rowIndex: number, rowType: ExcelExportRowType) => readonly string[];
+  /** Merges over the header rows' default style. */
+  headerStyle?: ExcelExportCellStyle;
+  /** Filter drop-downs on the last header row over the exported columns and the data rows. */
+  autoFilter?: boolean;
   /**
    * The export is a pivot table: `rows` are group nodes (every level, pre-order), `columns` are
    * the auto-group column plus the generated pivot value leaves — both grid-internal and normally
@@ -662,18 +678,129 @@ type ExportValueOverride = (
   current: ValueBundle,
 ) => ValueBundle | undefined;
 
+/** `#RGB` / `#RRGGBB` (the `#` optional) to OOXML's ARGB, or undefined for anything else. */
+const toArgb = (color: string | undefined): string | undefined => {
+  if (color == null || color === "") return undefined;
+  const hex = String(color).trim().replace(/^#/, "");
+  if (/^[0-9a-f]{6}$/i.test(hex)) return `FF${hex.toUpperCase()}`;
+  if (/^[0-9a-f]{3}$/i.test(hex)) return `FF${hex.split("").map(c => c + c).join("").toUpperCase()}`;
+  warnBadColor(color);
+  return undefined;
+};
+
+const warnedColors = new Set<string>();
+const warnBadColor = (color: string): void => {
+  if (warnedColors.has(color)) return;
+  warnedColors.add(color);
+  console.warn(`Excel export: "${color}" is not a hex colour (#RGB or #RRGGBB); ignoring it.`);
+};
+
+const BORDER_LINE_STYLES = new Set(["thin", "medium", "thick", "dashed", "dotted", "double", "hair"]);
+
+const toBorderEdge = (edge: ExcelBorderEdge | undefined): BorderEdge | undefined => {
+  if (!edge) return undefined;
+  const style = edge.style ?? "thin";
+  if (!BORDER_LINE_STYLES.has(style)) return undefined;
+  return { style, color: toArgb(edge.color) };
+};
+
+const BORDER_SIDES = ["top", "right", "bottom", "left"] as const;
+
+const toBorders = (border: ExcelExportCellStyle["border"]): Borders | undefined => {
+  if (!border) return undefined;
+  const perSide = BORDER_SIDES.some(side => side in border);
+  const out: Borders = {};
+  for (const side of BORDER_SIDES) {
+    const edge = toBorderEdge(perSide ? (border as Record<string, ExcelBorderEdge | undefined>)[side] : border as ExcelBorderEdge);
+    if (edge) out[side] = edge;
+  }
+  return Object.keys(out).length ? out : undefined;
+};
+
+/** The public style shape as the writer's style: colours normalized, borders expanded. */
+const toWriterStyle = (style: ExcelExportCellStyle): CellStyle => {
+  const out: CellStyle = {};
+  if (style.numFmt != null) out.numFmt = style.numFmt;
+  if (style.bold != null) out.bold = style.bold;
+  if (style.italic != null) out.italic = style.italic;
+  if (style.underline != null) out.underline = style.underline;
+  if (style.strikethrough != null) out.strikethrough = style.strikethrough;
+  if (style.fontSize != null) out.fontSize = style.fontSize;
+  const fontColor = toArgb(style.fontColor);
+  if (fontColor) out.fontColor = fontColor;
+  const fillColor = toArgb(style.fillColor);
+  if (fillColor) out.fillColor = fillColor;
+  const borders = toBorders(style.border);
+  if (borders) out.borders = borders;
+  if (style.alignment) out.alignment = { ...style.alignment };
+  return out;
+};
+
+/** Merge a public style over a writer style: fields override, borders and alignment per side/key. */
 const mergeExcelCellStyle = (
   base: CellStyle | undefined,
   override: ExcelExportCellStyle | undefined,
 ): CellStyle | undefined => {
   if (!override) return base;
+  const next = toWriterStyle(override);
   return {
     ...base,
-    ...override,
-    alignment: override.alignment
-      ? { ...base?.alignment, ...override.alignment }
-      : base?.alignment,
+    ...next,
+    borders: next.borders || base?.borders ? { ...base?.borders, ...next.borders } : undefined,
+    alignment: next.alignment || base?.alignment ? { ...base?.alignment, ...next.alignment } : undefined,
   };
+};
+
+/**
+ * Excel's sheet-name rules: no `\ / ? * [ ] :`, no leading or trailing `'`, at most 31 characters,
+ * not empty. Invalid characters become `_`; an empty result falls back to `fallback`.
+ */
+export const sanitizeSheetName = (name: string | undefined, fallback = "Export"): string => {
+  const cleaned = String(name ?? "")
+    .replace(/[\\/?*[\]:]/g, "_")
+    .replace(/[\u0000-\u001f]/g, "")
+    .trim()
+    .replace(/^'+|'+$/g, "")
+    .slice(0, 31)
+    .replace(/'+$/g, "")
+    .trim();
+  return cleaned || fallback;
+};
+
+/**
+ * Names a workbook's sheets apart: Excel compares names case-insensitively, so a later duplicate
+ * gets ` (2)`, ` (3)`… (cut to fit 31 characters).
+ */
+export const uniqueSheetNames = (names: readonly string[]): string[] => {
+  const used = new Set<string>();
+  return names.map(name => {
+    let candidate = name;
+    for (let n = 2; used.has(candidate.toLowerCase()); n++) {
+      const suffix = ` (${n})`;
+      candidate = name.slice(0, 31 - suffix.length) + suffix;
+    }
+    used.add(candidate.toLowerCase());
+    return candidate;
+  });
+};
+
+/** The class-mapped style of one data cell, over its default (number-format) style. */
+const classCellStyle = (
+  config: ExportConfig,
+  rowData: any,
+  col: Column,
+  rowIndex: number,
+  rowType: ExcelExportRowType,
+  base: CellStyle | undefined,
+): CellStyle | undefined => {
+  const styles = config.excelStyles;
+  if (!styles || !config.cellClasses) return base;
+  let style = base;
+  for (const className of config.cellClasses(rowData, col, rowIndex, rowType)) {
+    const entry = Object.prototype.hasOwnProperty.call(styles, className) ? styles[className] : undefined;
+    if (entry) style = mergeExcelCellStyle(style, entry);
+  }
+  return style;
 };
 
 /** Build a typed sheet cell, applying the public Excel-only override after grid value formatting. */
@@ -700,9 +827,10 @@ const exportDataCell = (
   const processedBundle = hasValueOverride
     ? { raw: value, formatted: value == null ? "" : String(value) }
     : bundle;
+  const classStyle = classCellStyle(config, rowData, col, rowIndex, rowType, defaultStyle);
   return {
     value: toCellValue(processedBundle, col),
-    style: mergeExcelCellStyle(defaultStyle, override?.style),
+    style: mergeExcelCellStyle(classStyle, override?.style),
   };
 };
 
@@ -905,6 +1033,16 @@ export const buildCSV = (config: ExportConfig): string => {
   };
 
   const emitRow = (rowType: CsvExportRowType) => (row: any, rowIndex: number) => {
+    if (row instanceof PinnedGroupRow) {
+      const values = pinnedGroupValues(config, row.node, columns);
+      const fullWidth = config.isFullWidthRow?.(row.node) ?? false;
+      pushRow(columns.map((col, colIdx) => {
+        if (fullWidth && colIdx > 0) return "";
+        const text = fullWidth ? config.fullWidthText?.(row.node) ?? values[colIdx].formatted : values[colIdx].formatted;
+        return isNumericCSVCell(values[colIdx].value, col) && !fullWidth ? field.number(text) : field.text(text);
+      }));
+      return;
+    }
     // CSV has no merged-cell concept, so mirror the grid's *visible* content: a full-width row puts
     // its text in the first column and blanks the rest; a colSpan puts the value in the spanning
     // column and blanks the columns it covers.
@@ -950,6 +1088,30 @@ export const exportCSV = (config: ExportConfig, fileName = "grid-export.csv") =>
  * and date columns are written as real numbers/dates (so Excel can format/aggregate them), with the
  * formatted string as a fallback when the raw value isn't coercible.
  */
+/**
+ * A group row pinned to a band (a runtime-pinned group row and the ancestors pinned with it). A
+ * pinned band entry is normally a data object; a group row has none, so the renderer wraps its
+ * node in this marker and the exporters write it as the band shows it: the label in the label
+ * column, each other cell the group cell value (its aggregate, or a `groupValueGetter`'s value).
+ */
+export class PinnedGroupRow {
+  constructor(readonly node: IRowNode) {}
+}
+
+/** The cells of a pinned group row: per column, the group cell value the band shows there. */
+const pinnedGroupValues = (config: ExportConfig, node: IRowNode, columns: Column[]): GroupCellValue[] => {
+  const label = groupLabelFor(config, node);
+  const values: GroupCellValue[] = config.groupCellValue
+    ? columns.map(col => config.groupCellValue!(col, node))
+    : columns.map(() => ({ value: undefined, formatted: "" }));
+  // The label's own column may not be exported (a grouped CSV has no group column): the label
+  // then goes in the first column, where a full-width group row puts it too.
+  if (columns.length > 0 && !values.some(v => v.formatted === label) && values[0].formatted === "") {
+    values[0] = { value: label, formatted: label };
+  }
+  return values;
+};
+
 const toCellValue = (bundle: ValueBundle, col: Column): CellValue => {
   const { raw, formatted } = bundle;
   if (raw == null) return { kind: "empty" };
@@ -1481,8 +1643,48 @@ const buildTreeDataBody = (
   return { rows, rowMeta, leafRows, merges };
 };
 
-/** Build the .xlsx bytes for a config, without downloading. */
-export const buildXlsx = async (config: ExportConfig): Promise<Uint8Array> => {
+/** One band row's cells: a data row, or a pinned group row written as the band shows it. */
+const emitPinnedRowCells = (
+  row: any,
+  columns: Column[],
+  bodyStyles: (CellStyle | undefined)[],
+  config: ExportConfig,
+  rowIndex: number,
+  rowType: ExcelExportRowType,
+): BodyRowCells => {
+  if (!(row instanceof PinnedGroupRow)) {
+    return emitDataRowCells(row, columns, bodyStyles, config, rowIndex, rowType);
+  }
+  const node = row.node;
+  if (config.isFullWidthRow?.(node)) {
+    const text = config.fullWidthText?.(node) ?? groupLabelFor(config, node);
+    return {
+      cells: columns.map((_, idx) => idx === 0
+        ? { value: { kind: "string", value: text } as CellValue, style: { bold: true } }
+        : { value: { kind: "empty" } as CellValue }),
+      spanMerges: columns.length > 1 ? [{ colStart: 0, span: columns.length }] : [],
+      fullWidth: true,
+    };
+  }
+  const values = pinnedGroupValues(config, node, columns);
+  return {
+    cells: columns.map((col, idx) => {
+      const { value, formatted } = values[idx];
+      if (formatted === "" && (value == null || value === "")) return { value: { kind: "empty" } as CellValue };
+      return { value: toCellValue({ raw: value, formatted }, col), style: { bold: true, numFmt: resolveNumberFormat(col) } };
+    }),
+    spanMerges: [],
+    fullWidth: false,
+  };
+};
+
+const DEFAULT_HEADER_STYLE: CellStyle = {
+  bold: true,
+  alignment: { horizontal: "center", vertical: "middle", wrapText: true },
+};
+
+/** Build one worksheet for a config: everything but the workbook around it. */
+const buildSheetModel = (config: ExportConfig): SheetModel => {
   const grouped = !!config.groupRoots && config.groupRoots.length > 0;
   const mode: GroupDisplayType = config.groupDisplayType ?? "singleColumn";
   const groupMode = config.groupMode ?? "tree";
@@ -1516,10 +1718,7 @@ export const buildXlsx = async (config: ExportConfig): Promise<Uint8Array> => {
       for (let level = 0; level < headerLayout.depth; level++) {
         sheetRows.push(Array.from({ length: columns.length }, () => ({ value: { kind: "empty" } as CellValue })));
       }
-      const headerStyle: CellStyle = {
-        bold: true,
-        alignment: { horizontal: "center", vertical: "middle", wrapText: true },
-      };
+      const headerStyle = mergeExcelCellStyle(DEFAULT_HEADER_STYLE, config.headerStyle)!;
       headerLayout.cells.forEach((rowCells, rowIdx) => {
         rowCells.forEach(cell => {
           sheetRows[rowIdx][cell.colStart] = {
@@ -1546,7 +1745,7 @@ export const buildXlsx = async (config: ExportConfig): Promise<Uint8Array> => {
     const pinnedTopRows = config.pinnedTopRows ?? [];
     const pinnedBottomRows = config.pinnedBottomRows ?? [];
     pinnedTopRows.forEach((row, rowIndex) => {
-      const built = emitDataRowCells(row, columns, bodyStyles, config, rowIndex, "pinnedTop");
+      const built = emitPinnedRowCells(row, columns, bodyStyles, config, rowIndex, "pinnedTop");
       sheetRows.push(built.cells);
       merges.push(...spanMergesToRanges(built.spanMerges, sheetRows.length));
     });
@@ -1611,11 +1810,13 @@ export const buildXlsx = async (config: ExportConfig): Promise<Uint8Array> => {
     const dataEndRow = sheetRows.length;
 
     pinnedBottomRows.forEach((row, rowIndex) => {
-      const built = emitDataRowCells(row, columns, bodyStyles, config, rowIndex, "pinnedBottom");
+      const built = emitPinnedRowCells(row, columns, bodyStyles, config, rowIndex, "pinnedBottom");
       sheetRows.push(built.cells);
       merges.push(...spanMergesToRanges(built.spanMerges, sheetRows.length));
       if (rowMeta) rowMeta.push({}); // pinned rows sit at the top outline level
     });
+    // The filter covers the last header row through the last data row; the footer stays outside.
+    const lastDataRow = sheetRows.length;
     const footer = config.aggregates
       ? buildAggregateFooter(
           columns,
@@ -1637,34 +1838,61 @@ export const buildXlsx = async (config: ExportConfig): Promise<Uint8Array> => {
 
     settleOpenDecimalFormats(sheetRows);
 
-    const bytes = await writeXlsx({
-      sheets: [
-        {
-          name: "Export",
-          rows: sheetRows,
-          rowMeta,
-          columns: columns.map(col => ({ width: toExcelWidth(col, config) })),
-          merges,
-          frozen: {
-            xSplit: leftPinnedCount || undefined,
-            ySplit: (headerOffset + pinnedTopRows.length) || undefined,
-          },
-        },
-      ],
-    });
+    const autoFilter = config.autoFilter && headerOffset > 0 && columns.length > 0
+      ? { fromRow: headerOffset, fromCol: 1, toRow: Math.max(headerOffset, lastDataRow), toCol: columns.length }
+      : undefined;
 
-  return bytes;
+    return {
+      name: sanitizeSheetName(config.sheetName),
+      rows: sheetRows,
+      rowMeta,
+      columns: columns.map(col => ({ width: toExcelWidth(col, config) })),
+      merges,
+      frozen: {
+        xSplit: leftPinnedCount || undefined,
+        ySplit: (headerOffset + pinnedTopRows.length) || undefined,
+      },
+      autoFilter,
+    };
 };
 
-export const exportExcel = async (config: ExportConfig, fileName = "grid-export.xlsx") => {
-  try {
-    const bytes = await buildXlsx(config);
-    // `bytes` is a freshly allocated, exact-size Uint8Array, so its buffer is a plain ArrayBuffer.
-    const blob = new Blob([bytes.buffer as ArrayBuffer], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
-    triggerDownload(blob, ensureExtension(fileName, "xlsx"));
-  } catch (err) {
-    console.error("Excel export failed", err);
-  }
+/** Build the .xlsx bytes for a config, without downloading. */
+export const buildXlsx = async (config: ExportConfig): Promise<Uint8Array> =>
+  writeXlsx({ sheets: [buildSheetModel(config)] });
+
+// The built sheet behind each handle `buildSheetData` gave out. A handle is opaque to callers, so
+// the model never rides on it where it could be changed.
+const sheetModels = new WeakMap<ExcelSheetData, SheetModel>();
+
+/** Capture a config as one worksheet for {@link buildMultiSheetXlsx}. */
+export const buildSheetData = (config: ExportConfig): ExcelSheetData => {
+  const model = buildSheetModel(config);
+  const handle: ExcelSheetData = Object.freeze({ kind: "excelSheet" as const, name: model.name });
+  sheetModels.set(handle, model);
+  return handle;
+};
+
+/** One workbook from captured sheets, in order; a duplicate name gets a ` (2)` suffix. */
+export const buildMultiSheetXlsx = async (data: readonly ExcelSheetData[]): Promise<Uint8Array> => {
+  const models = data.map(handle => {
+    const model = sheetModels.get(handle);
+    if (!model) throw new TypeError("Excel export: sheet data must come from getSheetDataForExcel.");
+    return model;
+  });
+  const names = uniqueSheetNames(models.map(model => model.name));
+  return writeXlsx({ sheets: models.map((model, i) => ({ ...model, name: names[i] })) });
+};
+
+/** Hand finished .xlsx bytes to the browser as a download. */
+export const downloadXlsx = (bytes: Uint8Array, fileName = "grid-export.xlsx"): void => {
+  // `bytes` is a freshly allocated, exact-size Uint8Array, so its buffer is a plain ArrayBuffer.
+  const blob = new Blob([bytes.buffer as ArrayBuffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  triggerDownload(blob, ensureExtension(fileName, "xlsx"));
+};
+
+/** Build and download. Rejects with the error when the workbook cannot be built. */
+export const exportExcel = async (config: ExportConfig, fileName = "grid-export.xlsx"): Promise<void> => {
+  downloadXlsx(await buildXlsx(config), fileName);
 };

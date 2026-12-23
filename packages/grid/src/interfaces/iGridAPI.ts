@@ -55,6 +55,11 @@ export type {
   ExcelExportCellParams,
   ExcelExportCellResult,
   ExcelExportCellProcessor,
+  ExcelBorderEdge,
+  ExcelBorderLineStyle,
+  ExcelStyleMap,
+  ExcelSheetData,
+  ExcelMultipleSheetsParams,
   ExportParams,
   CsvExportRowType,
   CsvExportCellParams,
@@ -63,7 +68,7 @@ export type {
   CsvExportHeaderProcessor,
   CsvExtraContent,
 } from "./exportParams";
-import type { ExportParams } from "./exportParams";
+import type { ExcelMultipleSheetsParams, ExcelSheetData, ExportParams } from "./exportParams";
 
 /**
  * One entry of the grid's sort model. The model is a list in priority order: entry 0 sorts first,
@@ -1329,8 +1334,13 @@ export interface IGridAPI<TData = any> {
    * renderer on attach).
    */
   exportDataAsCsv(params?: ExportParams<TData>): void;
-  /** Download the grid as an Excel (.xlsx) file. No-op until the grid is rendered. */
-  exportDataAsExcel(params?: ExportParams<TData>): void;
+  /**
+   * Download the grid as an Excel (.xlsx) file. The workbook is built asynchronously; the promise
+   * settles once the download has been handed to the browser, and rejects with the error when
+   * building the workbook fails (a throwing `processCellForExcel`, for one). It resolves without a
+   * download when there is nothing to export, and before the grid is rendered.
+   */
+  exportDataAsExcel(params?: ExportParams<TData>): Promise<void>;
   /**
    * Return the CSV text for the current state + params WITHOUT downloading — for programmatic export
    * (upload, custom filename dialog, further processing). "" before the grid is rendered or when
@@ -1343,6 +1353,21 @@ export interface IGridAPI<TData = any> {
    * upload, etc.). Empty Uint8Array before the grid is rendered or when there's nothing to export.
    */
   getDataAsExcel(params?: ExportParams<TData>): Promise<Uint8Array>;
+  /**
+   * Capture the grid's current view as one worksheet for
+   * {@link exportMultipleSheetsAsExcel}, using the same params as {@link exportDataAsExcel}
+   * (`sheetName` names it). The sheet is built now, so the grid can move on (another view state,
+   * another filter) before the next sheet is captured. `null` before the grid is rendered or when
+   * there's nothing to export.
+   */
+  getSheetDataForExcel(params?: ExportParams<TData>): ExcelSheetData | null;
+  /**
+   * Download one workbook holding several captured sheets, in the given order. Rejects when
+   * building the workbook fails; resolves without a download when `data` is empty.
+   */
+  exportMultipleSheetsAsExcel(params: ExcelMultipleSheetsParams): Promise<void>;
+  /** The .xlsx bytes of {@link exportMultipleSheetsAsExcel}'s workbook, without downloading. */
+  getMultipleSheetsAsExcel(params: ExcelMultipleSheetsParams): Promise<Uint8Array>;
 
   /**
    * Tear the grid down. On the api `createGrid` returns — the one the React and Angular bindings

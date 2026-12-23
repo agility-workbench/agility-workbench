@@ -3,6 +3,8 @@ import { ColDef } from "../interfaces/column";
 import {
   AddSparklineColumnParams,
   ColumnWidthItem,
+  ExcelMultipleSheetsParams,
+  ExcelSheetData,
   ExportParams,
   FlashCellsParams,
   GridApiConfigController,
@@ -83,9 +85,12 @@ import type { GridLocaleKey } from "../interfaces/locale";
 /** Export hooks provided by the renderer once it's attached (it owns the leaf columns + widths). */
 export interface GridApiExporter {
   exportCSV: (params: ExportParams) => void;
-  exportExcel: (params: ExportParams) => void;
+  exportExcel: (params: ExportParams) => Promise<void>;
   getDataAsCsv: (params: ExportParams) => string | null;
   getDataAsExcel: (params: ExportParams) => Promise<Uint8Array | null>;
+  getSheetDataForExcel: (params: ExportParams) => ExcelSheetData | null;
+  exportMultipleSheetsAsExcel: (params: ExcelMultipleSheetsParams) => Promise<void>;
+  getMultipleSheetsAsExcel: (params: ExcelMultipleSheetsParams) => Promise<Uint8Array | null>;
 }
 
 /** Tooltip hooks provided by the renderer once it's attached (it owns the floating layer). */
@@ -1952,12 +1957,12 @@ export class GridAPI implements IGridAPI {
     this._exporter.exportCSV(params);
   }
 
-  exportDataAsExcel(params: ExportParams = {}): void {
+  async exportDataAsExcel(params: ExportParams = {}): Promise<void> {
     if (!this._exporter) {
       console.warn("exportDataAsExcel called before the grid was rendered; ignoring.");
       return;
     }
-    this._exporter.exportExcel(params);
+    await this._exporter.exportExcel(params);
   }
 
   getDataAsCsv(params: ExportParams = {}): string {
@@ -1974,6 +1979,30 @@ export class GridAPI implements IGridAPI {
       return new Uint8Array(0);
     }
     return (await this._exporter.getDataAsExcel(params)) ?? new Uint8Array(0);
+  }
+
+  getSheetDataForExcel(params: ExportParams = {}): ExcelSheetData | null {
+    if (!this._exporter) {
+      console.warn("getSheetDataForExcel called before the grid was rendered; returning null.");
+      return null;
+    }
+    return this._exporter.getSheetDataForExcel(params);
+  }
+
+  async exportMultipleSheetsAsExcel(params: ExcelMultipleSheetsParams): Promise<void> {
+    if (!this._exporter) {
+      console.warn("exportMultipleSheetsAsExcel called before the grid was rendered; ignoring.");
+      return;
+    }
+    await this._exporter.exportMultipleSheetsAsExcel(params);
+  }
+
+  async getMultipleSheetsAsExcel(params: ExcelMultipleSheetsParams): Promise<Uint8Array> {
+    if (!this._exporter) {
+      console.warn("getMultipleSheetsAsExcel called before the grid was rendered; returning empty bytes.");
+      return new Uint8Array(0);
+    }
+    return (await this._exporter.getMultipleSheetsAsExcel(params)) ?? new Uint8Array(0);
   }
 
   destroy(): void {

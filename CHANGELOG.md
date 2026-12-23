@@ -3,6 +3,42 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## 1.24.0 — 2026-12-23
+
+### Features
+
+- **Excel styling: fonts, fills, borders, class-mapped styles, header style and filters.** An
+  Excel cell style now takes `italic`, `underline`, `strikethrough`, `fontColor`, `fontSize`,
+  `fillColor`, `border` (all sides, or per side, in seven line styles) and `alignment.indent`,
+  beside `numFmt`, `bold` and alignment. Colours are `#RGB` / `#RRGGBB`. The new `excelStyles`
+  export parameter maps CSS class names to styles, so a cell takes the style of every class it
+  wears on screen (`getRowClass`, the row presentation's `rowClass` / `cellClass`, the column's
+  `cellClass`), with `processCellForExcel` merging over the result. `headerStyle` restyles the
+  header rows, and `autoFilter: true` puts Excel's filter drop-downs on the last header row over
+  the data rows. (Finding #97.)
+- **Sheet names and multi-sheet workbooks.** `sheetName` names the worksheet (Excel's naming
+  rules applied). `api.getSheetDataForExcel(params)` captures the current view as a sheet,
+  `api.exportMultipleSheetsAsExcel({ data, fileName })` downloads one workbook holding several
+  captures, from one grid or several, and `api.getMultipleSheetsAsExcel` returns its bytes. A
+  repeated name gets ` (2)`, ` (3)`… The export page shows how to write every sheet tab into one
+  workbook. (Finding #96.)
+- **Export hidden columns.** `allColumns: true` exports every exportable column, hidden ones
+  included, in column order, and a hidden column named in `columnIds` is now exported rather than
+  dropped. Both CSV and Excel; a cell-range selection still exports the columns it covers.
+  (Finding #98.)
+
+### Fixes
+
+- **`exportDataAsExcel` reports failures.** It now returns a promise that settles once the
+  download is handed over and rejects with the error when the workbook cannot be built (a
+  throwing `processCellForExcel`, for one). Before, the error was logged and the call returned
+  nothing. Toolbar and menu exports still log. Code that ignores the return value is unaffected.
+  (Finding #100.)
+- **Pinned group rows are exported.** A group row pinned to the top or bottom band (and the
+  ancestors pinned with it) was skipped. It is now written in its band as the band shows it: its
+  label, its aggregates and any `groupValueGetter` values, full width under
+  `groupDisplayType: "groupRows"`, in both CSV and Excel. (Finding #100.)
+
 ## 1.23.0 — 2026-12-22
 
 ### Features

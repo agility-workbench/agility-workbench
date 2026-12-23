@@ -73,6 +73,8 @@ export interface SheetModel {
    * their children, so this defaults to false. Controls Excel's outline button placement.
    */
   summaryBelow?: boolean;
+  /** Excel filter drop-downs over this range (1-based inclusive; its first row is the header). */
+  autoFilter?: MergeRange;
 }
 
 export interface WorkbookModel {
@@ -101,15 +103,33 @@ const ROOT_RELS =
   `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
   `</Relationships>`;
 
+/** An absolute range reference (`$A$1:$C$9`). */
+const absoluteRange = (r: MergeRange): string => {
+  const abs = (col: number, row: number) => cellRef(col, row).replace(/^([A-Z]+)(\d+)$/, "$$$1$$$2");
+  return `${abs(r.fromCol, r.fromRow)}:${abs(r.toCol, r.toRow)}`;
+};
+
+/** A sheet name as a formula reference: always quoted, an inner `'` doubled. */
+const quotedSheetName = (name: string): string => `'${name.replace(/'/g, "''")}'`;
+
 function workbookXml(sheets: SheetModel[]): string {
   const sheetEls = sheets
     .map((s, i) => `<sheet name="${escapeXml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+    .join("");
+  // Excel records each sheet's filter range as a hidden, sheet-scoped defined name; without it
+  // some readers drop the drop-downs.
+  const filterNames = sheets
+    .map((s, i) => s.autoFilter
+      ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">` +
+        `${escapeXml(quotedSheetName(s.name))}!${absoluteRange(s.autoFilter)}</definedName>`
+      : "")
     .join("");
   return (
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ` +
     `xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
     `<sheets>${sheetEls}</sheets>` +
+    (filterNames ? `<definedNames>${filterNames}</definedNames>` : "") +
     `</workbook>`
   );
 }
@@ -171,7 +191,7 @@ function worksheetXml(sheet: SheetModel, styles: StyleRegistry): string {
   );
 
   // Child element order matters per the CT_Worksheet schema: sheetPr -> sheetViews -> cols ->
-  // sheetData -> mergeCells. Emit them in that order.
+  // sheetData -> autoFilter -> mergeCells. Emit them in that order.
   const hasOutline = !!sheet.rowMeta && sheet.rowMeta.some(m => m && (m.outlineLevel ?? 0) > 0);
   if (hasOutline) {
     // summaryBelow="0" tells Excel the group summary sits ABOVE its detail rows (grid convention).
@@ -213,6 +233,11 @@ function worksheetXml(sheet: SheetModel, styles: StyleRegistry): string {
     parts.push(`<row ${attrs.join(" ")}>${cells.join("")}</row>`);
   });
   parts.push(`</sheetData>`);
+
+  if (sheet.autoFilter) {
+    const f = sheet.autoFilter;
+    parts.push(`<autoFilter ref="${cellRef(f.fromCol, f.fromRow)}:${cellRef(f.toCol, f.toRow)}"/>`);
+  }
 
   // Merged cells.
   if (sheet.merges && sheet.merges.length) {

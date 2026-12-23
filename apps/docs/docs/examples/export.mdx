@@ -19,8 +19,9 @@ toolbar, menus, or API.
 
 Excel output is written without runtime dependencies and includes hierarchical
 headers, cell spans, full-width row merges, pinned panes, typed number/date/
-currency values, and application-pinned rows. Aggregate footers become live
-formulas when an equivalent Excel function exists.
+currency values, and pinned rows (a pinned group row with its label and
+aggregates). Aggregate footers become live formulas when an equivalent Excel
+function exists.
 
 Date cells are written on the local calendar, the day the cell shows. CSV
 writes a date column's formatted text (its `format`, `YYYY-MM-DD` by default);
@@ -67,10 +68,15 @@ parameters:
 | --- | --- | --- |
 | `fileName` | by scope: `grid-all`, `grid-selection` or `grid-columns`; a single column's label; `grid-pivot` in pivot mode | The download's name, with `.csv` or `.xlsx` |
 | `scope` | `"all"` | `"all"` the whole view, `"selection"` the selected cell range, `"selectedColumns"` the selected columns (see below) |
-| `columnIds` | every exportable visible column | Restrict the export to these columns, by colId or key |
+| `columnIds` | every exportable visible column | Restrict the export to these columns, by colId or key. A hidden column named here is exported too |
+| `allColumns` | `false` | Export every exportable column, hidden ones included, in column order |
 | `includeHeaders` | `true` | Write the header rows (all levels of a grouped header) |
 | `groupMode` | `"tree"` | For a row-grouped grid: `"tree"` writes group header rows with subtotals, `"leaves"` the data rows only. CSV always writes leaves |
 | `processCellForExcel` | | Excel only; see below |
+| `excelStyles` | | Excel only: styles by CSS class name; see [Styles from cell classes](#styles-from-cell-classes) |
+| `headerStyle` | | Excel only: merges over the header's bold, centered style |
+| `autoFilter` | `false` | Excel only: filter drop-downs on the header row |
+| `sheetName` | `"Export"` | Excel only: the worksheet's name |
 
 The CSV-only parameters follow in [CSV options](#csv-options).
 
@@ -99,11 +105,123 @@ grid writes it, or an object:
 | Field | Effect |
 | --- | --- |
 | `value` | The value to write. Omit it to keep the grid's; `null` empties the cell |
-| `style.numFmt` | An Excel number format code, such as `"0.00%"` or `"yyyy-mm-dd"` |
-| `style.bold` | Bold text |
-| `style.alignment` | `{ horizontal, vertical, wrapText }`: `"left"`, `"center"` or `"right"`; `"top"`, `"middle"` or `"bottom"` |
+| `style` | The cell's style, merged over the column's own number format; see below |
 
-The style merges over the column's own number format.
+A style takes these fields, the same wherever a style is accepted (`processCellForExcel`,
+`excelStyles`, `headerStyle`):
+
+| Field | Effect |
+| --- | --- |
+| `numFmt` | An Excel number format code, such as `"0.00%"` or `"yyyy-mm-dd"` |
+| `bold`, `italic`, `underline`, `strikethrough` | Font emphasis |
+| `fontColor` | Text colour |
+| `fontSize` | Font size in points (11 by default) |
+| `fillColor` | Solid background colour |
+| `border` | `{ style, color }` for all four sides, or `{ top, right, bottom, left }` with one such edge each. `style` is `"thin"` (the default), `"medium"`, `"thick"`, `"dashed"`, `"dotted"`, `"double"` or `"hair"` |
+| `alignment` | `{ horizontal, vertical, wrapText, indent }`: `"left"`, `"center"` or `"right"`; `"top"`, `"middle"` or `"bottom"`; `indent` in levels |
+
+Colours are hex strings, `#RGB` or `#RRGGBB` (the `#` optional). Any other value, such as a CSS
+colour name, is left out of the workbook with a console warning. The exporter never reads the
+page's computed styles, so a style reaches the workbook only through these fields.
+
+### Styles from cell classes
+
+`excelStyles` maps CSS class names to styles, so the classes that colour a cell on screen can
+colour it in the workbook:
+
+```ts
+api.exportDataAsExcel({
+  excelStyles: {
+    "negative": { fontColor: "#C00000" },
+    "overdue-row": { fillColor: "#FCE4D6" },
+  },
+});
+```
+
+A body or pinned cell takes the style of each class it wears, in the order the grid applies
+them: the row's classes (`getRowClass`, then the row presentation's `rowClass`), then the cell's
+(the row presentation's `cellClass`, then the column's `cellClass`). Each later class merges over
+the earlier ones, and `processCellForExcel` merges over the result. Group header, subtotal and
+footer rows keep the grid's own styling.
+
+### Header style and filters
+
+```ts
+api.exportDataAsExcel({
+  headerStyle: { fillColor: "#1F4E78", fontColor: "#FFFFFF" },
+  autoFilter: true,
+});
+```
+
+`headerStyle` merges over the header's default style (bold, centered, wrapped). `autoFilter`
+puts Excel's filter drop-downs on the last header row, covering every exported column and every
+row down to the last data row. The aggregate footer stays outside the range. It needs
+`includeHeaders`.
+
+## Sheet names and several sheets
+
+`sheetName` names the worksheet. Excel's rules apply: `\ / ? * [ ] :` become `_`, a leading or
+trailing `'` is dropped, and the name is cut to 31 characters.
+
+To write several views into one workbook, capture each as a sheet, then export the list:
+
+```ts
+const sheets = [api.getSheetDataForExcel({ sheetName: "All orders" })];
+
+api.setFilterModel([{ colId: "status", filters: [{ type: FilterType.EQ, values: ["open"] }] }]);
+sheets.push(api.getSheetDataForExcel({ sheetName: "Open" }));
+
+await api.exportMultipleSheetsAsExcel({ data: sheets, fileName: "orders" });
+```
+
+`getSheetDataForExcel` builds the sheet when it is called and takes the same parameters as
+`exportDataAsExcel`, so the grid can change between captures. Sheets can come from different
+grids. A name used twice (Excel compares names without case) gets ` (2)`, ` (3)`… on its later
+uses. `getMultipleSheetsAsExcel` returns the bytes instead of downloading.
+
+The grid's [sheet tabs](./sheets.mdx) each hold a view state, so exporting every tab means
+applying each tab's state in turn:
+
+```ts
+const original = api.captureViewState();
+const data = tabs.flatMap(tab => {
+  if (tab.state) api.applyViewState(tab.state);
+  return api.getSheetDataForExcel({ sheetName: tab.name }) ?? [];
+});
+api.applyViewState(original);
+await api.exportMultipleSheetsAsExcel({ data, fileName: "workbook" });
+```
+
+Applying a state changes the grid like any other call, so your listeners see each tab's filter,
+sort and column events as it is applied.
+
+## Hidden columns
+
+An export holds the displayed columns. `allColumns: true` adds the hidden ones, each at its
+place in the column order. Naming a hidden column in `columnIds` exports it without the flag.
+A column with `exportable: false` is never exported, and a cell-range selection always exports
+the columns the range covers.
+
+```ts
+api.exportDataAsCsv({ allColumns: true });
+api.exportDataAsExcel({ columnIds: ["name", "internalCode"] }); // internalCode is hidden
+```
+
+## When an Excel export fails
+
+`exportDataAsExcel` builds the workbook asynchronously and returns a promise. It settles once the
+download has been handed to the browser, and rejects with the error if the workbook cannot be
+built, for example when `processCellForExcel` throws:
+
+```ts
+try {
+  await api.exportDataAsExcel({ processCellForExcel });
+} catch (err) {
+  showToast(`Export failed: ${err}`);
+}
+```
+
+Exports started from the toolbar or a menu log the error to the console instead.
 
 ## CSV options
 

@@ -5,6 +5,7 @@ import { ActiveDescendantTracker, headerAriaRowCount } from "./aria";
 import { centerCellAt, RowPoolDef } from "./types";
 import { isTrue } from "../misc";
 import { ExportOptions } from "../export/export";
+import type { ExcelMultipleSheetsParams, ExcelSheetData } from "../interfaces/exportParams";
 import { ServerSideAggregationSource } from "../ssrm/serverSide";
 import { IServerSideDataSource } from "../interfaces/serverSide";
 import { ServerSideRefreshOptions } from "../interfaces/iRowModel";
@@ -459,9 +460,12 @@ export class GridRenderer {
     const apiWithExporter = this.api as unknown as {
       setExporter?: (e: {
         exportCSV: (p: ExportOptions) => void;
-        exportExcel: (p: ExportOptions) => void;
+        exportExcel: (p: ExportOptions) => Promise<void>;
         getDataAsCsv: (p: ExportOptions) => string | null;
         getDataAsExcel: (p: ExportOptions) => Promise<Uint8Array | null>;
+        getSheetDataForExcel: (p: ExportOptions) => ExcelSheetData | null;
+        exportMultipleSheetsAsExcel: (p: ExcelMultipleSheetsParams) => Promise<void>;
+        getMultipleSheetsAsExcel: (p: ExcelMultipleSheetsParams) => Promise<Uint8Array | null>;
       }) => void;
     };
     apiWithExporter.setExporter?.({
@@ -469,6 +473,9 @@ export class GridRenderer {
       exportExcel: (params) => this._exportRenderer.exportExcel(params),
       getDataAsCsv: (params) => this._exportRenderer.getDataAsCsv(params),
       getDataAsExcel: (params) => this._exportRenderer.getDataAsExcel(params),
+      getSheetDataForExcel: (params) => this._exportRenderer.getSheetDataForExcel(params),
+      exportMultipleSheetsAsExcel: (params) => this._exportRenderer.exportMultipleSheetsAsExcel(params),
+      getMultipleSheetsAsExcel: (params) => this._exportRenderer.getMultipleSheetsAsExcel(params),
     });
     this._columnMenuOpener = new ColumnMenuOpener({
       core: this.core,
@@ -481,7 +488,7 @@ export class GridRenderer {
       const bodyMenuCoordinator = createBodyMenuCoordinator(
         {
           exportCSV: (opts) => this._exportRenderer.exportCSV(opts),
-          exportExcel: (opts) => this._exportRenderer.exportExcel(opts),
+          exportExcel: (opts) => this._exportRenderer.exportExcelFromUi(opts),
         },
         {
           // The menu copies through the same builder as Ctrl/Cmd+C, with the selection it opened on
@@ -1081,7 +1088,7 @@ export class GridRenderer {
       options: this.core.getOptions().toolbar,
       savedViews: this.core.getOptions().savedViews,
       exportCSV: options => this._exportRenderer.exportCSV(options),
-      exportExcel: options => this._exportRenderer.exportExcel(options),
+      exportExcel: options => this._exportRenderer.exportExcelFromUi(options),
     });
     // Sheet tabs live in the footer's left zone; the pagination renderer owns the footer element
     // and keeps that zone intact across its own rebuilds.

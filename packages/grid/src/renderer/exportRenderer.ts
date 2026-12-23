@@ -7,12 +7,27 @@ import {
   exportCSV as downloadCSV,
   exportExcel as downloadExcel,
   buildCSV,
+  buildMultiSheetXlsx,
+  buildSheetData,
   buildXlsx,
   CsvWriteOptions,
+  downloadXlsx,
   ExportConfig,
   ExportOptions,
   ExportScope,
+  PinnedGroupRow,
 } from "../export/export";
+import type { ExcelExportRowType, ExcelMultipleSheetsParams, ExcelSheetData } from "../interfaces/exportParams";
+import type { CellClassParams } from "../interfaces/column";
+import type { RowPinnedPosition, RowPresentation } from "../interfaces/gridOptions";
+
+/** A class result (string with spaces, array, or falsy) as single class tokens. */
+function classTokens(result: string | string[] | null | undefined): string[] {
+  if (!result) return [];
+  return (Array.isArray(result) ? result : [result])
+    .flatMap(value => (typeof value === "string" ? value.split(/\s+/) : []))
+    .filter(Boolean);
+}
 
 
 /** Append every data-bearing node under `node` (pre-order) to `out`. */
@@ -91,8 +106,37 @@ export class ExportRenderer {
     this.performExport("csv", options);
   }
 
-  exportExcel(options: ExportOptions = {}) {
-    this.performExport("excel", options);
+  /** Build and download the workbook; rejects when building it fails. */
+  async exportExcel(options: ExportOptions = {}): Promise<void> {
+    const config = this.buildExportConfig(options);
+    if (!config) return;
+    await downloadExcel(config, options.fileName ?? this.defaultExportFileName("excel", options));
+  }
+
+  /**
+   * For menu and toolbar items, which have no caller to hand a rejection to: export, logging a
+   * failure instead.
+   */
+  exportExcelFromUi(options: ExportOptions = {}): void {
+    this.exportExcel(options).catch(err => console.error("Excel export failed", err));
+  }
+
+  /** Capture the current view as one worksheet. null if nothing to export. */
+  getSheetDataForExcel(options: ExportOptions = {}): ExcelSheetData | null {
+    const config = this.buildExportConfig(options);
+    if (!config) return null;
+    return buildSheetData(config);
+  }
+
+  /** One workbook from captured sheets. null when there are none. */
+  async getMultipleSheetsAsExcel(params: ExcelMultipleSheetsParams): Promise<Uint8Array | null> {
+    if (!params?.data?.length) return null;
+    return buildMultiSheetXlsx(params.data);
+  }
+
+  async exportMultipleSheetsAsExcel(params: ExcelMultipleSheetsParams): Promise<void> {
+    const bytes = await this.getMultipleSheetsAsExcel(params);
+    if (bytes) downloadXlsx(bytes, params.fileName ?? "grid-export.xlsx");
   }
 
   /** Build the CSV text for the current state + options without downloading. null if nothing to export. */
@@ -143,7 +187,8 @@ export class ExportRenderer {
     if (format === "csv") {
       downloadCSV(config, fileName);
     } else {
-      downloadExcel(config, fileName);
+      // Menu-driven exports have no caller to hand a rejection to, so it is logged here.
+      downloadExcel(config, fileName).catch(err => console.error("Excel export failed", err));
     }
   }
 
@@ -153,7 +198,7 @@ export class ExportRenderer {
     }
 
     const scope = this.resolveExportScope(options);
-    const columns = this.params.leafColumns()?.length ? this.params.leafColumns().slice() : [];
+    const columns = this.exportColumns(options, scope);
     if (!columns.length) return null;
 
     const groupColumns = this.params.core.getRowGroupColumns();
@@ -237,12 +282,19 @@ export class ExportRenderer {
   private commonExportConfig(options: ExportOptions): Pick<
     ExportConfig,
     "columnIds" | "includeHeaders" | "processCellForExcel" | "columnTree" | "columnWidths" | "groupLabel"
-    | "groupCellValue" | "aggFuncs" | keyof CsvWriteOptions
+    | "groupCellValue" | "aggFuncs" | "sheetName" | "excelStyles" | "cellClasses" | "headerStyle"
+    | "autoFilter" | keyof CsvWriteOptions
   > {
     return {
       columnIds: options.columnIds,
       includeHeaders: options.includeHeaders,
       processCellForExcel: options.processCellForExcel,
+      // Excel-only workbook options; the CSV writer never reads them.
+      sheetName: options.sheetName,
+      excelStyles: options.excelStyles,
+      cellClasses: options.excelStyles ? this.buildCellClassResolver() : undefined,
+      headerStyle: options.headerStyle,
+      autoFilter: options.autoFilter,
       // CSV-only output options; the Excel writer never reads them.
       columnSeparator: options.columnSeparator,
       lineEnding: options.lineEnding,
@@ -506,6 +558,97 @@ export class ExportRenderer {
     return { nodeIds: null, columnIds: undefined, includeGroupColumn: true };
   }
 
+  /**
+   * The columns an export starts from: the displayed leaves, or every leaf in column order (hidden
+   * ones included) when the caller asks for all columns or names a hidden one in `columnIds`. A
+   * cell range keeps the displayed leaves, since its column indices count displayed columns.
+   */
+  private exportColumns(options: ExportOptions, scope: ExportScope): Column[] {
+    const displayed = this.params.leafColumns()?.length ? this.params.leafColumns().slice() : [];
+    if (scope === "selection" && this.params.selectionRange()) return displayed;
+    const columnModel = this.params.core.getColumnModel();
+    const everyLeaf = [
+      ...columnModel.getLeadingColumns(),
+      ...columnModel.getLeftColumns(),
+      ...columnModel.getCenterColumns(),
+      ...columnModel.getRightColumns(),
+    ].flatMap(col => col.getLeaves()).filter(col => !col.isInternal());
+    const ids = options.columnIds ?? [];
+    const namesHidden = ids.length > 0 && everyLeaf.some(col =>
+      col.hidden && (ids.includes(col.instanceID) || ids.includes(col.colId) || ids.includes(col.key)));
+    return options.allColumns || namesHidden ? everyLeaf : displayed;
+  }
+
+  /**
+   * The classes each data cell wears on screen, for `excelStyles`: the row's (`getRowClass`, then
+   * the row presentation's `rowClass`), then the cell's (the presentation's `cellClass` where the
+   * column inherits it, then the column's `cellClass`). Rows are matched back to their nodes so the
+   * callbacks see what the body renderer gives them.
+   */
+  private buildCellClassResolver(): NonNullable<ExportConfig["cellClasses"]> {
+    const core = this.params.core;
+    const nodeByData = new Map<any, IRowNode>();
+    core.getRowModel().forEachNode(node => {
+      if (!node.isGroup && node.data != null && !nodeByData.has(node.data)) nodeByData.set(node.data, node);
+    });
+    for (const position of ["top", "bottom"] as const) {
+      for (let i = 0; ; i++) {
+        const node = core.getDisplayedPinnedRow(position, i);
+        if (!node) break;
+        if (!node.isGroup && node.data != null && !nodeByData.has(node.data)) nodeByData.set(node.data, node);
+      }
+    }
+    const { getRowClass } = core.getOptions();
+    // Per segment, since a data object can sit both in a band and in the body (a pinned model row).
+    type RowInfo = { node: IRowNode; presentation?: RowPresentation; rowClasses: string[] };
+    const cache = new Map<ExcelExportRowType, Map<any, RowInfo>>();
+    const rowInfo = (rowData: any, rowIndex: number, rowType: ExcelExportRowType): RowInfo => {
+      let segment = cache.get(rowType);
+      if (!segment) cache.set(rowType, segment = new Map());
+      const cached = segment.get(rowData);
+      if (cached) return cached;
+      const node: IRowNode = nodeByData.get(rowData)
+        ?? ({ data: rowData, isGroup: false, level: 0, id: "", viewIndex: rowIndex, selected: false, type: "leaf", isExpanded: false } as IRowNode);
+      const rowPinned: RowPinnedPosition | undefined =
+        rowType === "pinnedTop" ? "top" : rowType === "pinnedBottom" ? "bottom" : undefined;
+      const viewIndex = rowPinned ? rowIndex : (node.viewIndex >= 0 ? node.viewIndex : rowIndex);
+      const presentation = core.resolveRowPresentation(node, viewIndex, rowPinned);
+      const info: RowInfo = {
+        node,
+        presentation,
+        rowClasses: [
+          ...classTokens(getRowClass?.({ data: node.data, rowId: node.id, rowIndex: viewIndex, isGroup: false, node })),
+          ...classTokens(presentation?.rowClass),
+        ],
+      };
+      segment.set(rowData, info);
+      return info;
+    };
+    return (rowData, col, rowIndex, rowType) => {
+      const { node, presentation, rowClasses } = rowInfo(rowData, rowIndex, rowType);
+      const inherited = col.inheritsRowPresentation("cellClass") ? classTokens(presentation?.cellClass) : [];
+      let own: string[] = [];
+      if (col.cellClass != null) {
+        if (typeof col.cellClass === "function") {
+          const params: CellClassParams = {
+            value: core.getNodeCellValue(col, node),
+            data: node.data,
+            rowId: node.id,
+            rowIndex: node.viewIndex >= 0 ? node.viewIndex : rowIndex,
+            colDef: col.col,
+            rowPresentation: presentation,
+            node,
+            isGroup: false,
+          };
+          own = classTokens(col.cellClass(params));
+        } else {
+          own = classTokens(col.cellClass);
+        }
+      }
+      return [...rowClasses, ...inherited, ...own];
+    };
+  }
+
   private resolveExportScope(options: ExportOptions): ExportScope {
     if (options.scope) return options.scope;
     if (options.columnIds && options.columnIds.length > 0) return "all";
@@ -521,8 +664,8 @@ export class ExportRenderer {
   /**
    * The pinned band rows an export should include, in band order. For a cell-range selection the
    * range's pinned segments decide; every other scope exports the full bands (row-id selections
-   * can't cover band rows, so they contribute none). Synthetic group headers carry no data row and
-   * are skipped — pinned group rows of a grouped grid are part of the group tree already.
+   * can't cover band rows, so they contribute none). A pinned group row (and the ancestors pinned
+   * with it) has no data object, so it travels as a {@link PinnedGroupRow}.
    */
   private pinnedRowsForExport(scope: ExportScope): { pinnedTopRows: any[]; pinnedBottomRows: any[] } {
     const range = scope === "selection" ? this.params.selectionRange() : null;
@@ -537,7 +680,8 @@ export class ExportRenderer {
       for (let i = segment?.start ?? 0; segment == null || i <= segment.end; i++) {
         const node = this.params.core.getDisplayedPinnedRow(position, i);
         if (!node) break;
-        if (!node.isGroup) rows.push(node.data);
+        // A group row has no data object: the marker carries its node, written as the band shows it.
+        rows.push(node.isGroup ? new PinnedGroupRow(node) : node.data);
       }
       return rows;
     };

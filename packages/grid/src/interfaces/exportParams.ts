@@ -10,20 +10,65 @@ export type ExportScope = "all" | "selection" | "selectedColumns";
 /** The data-row segment currently being written to an Excel workbook. */
 export type ExcelExportRowType = "body" | "pinnedTop" | "pinnedBottom";
 
+/** A line style Excel can draw on a cell edge. */
+export type ExcelBorderLineStyle =
+  | "thin"
+  | "medium"
+  | "thick"
+  | "dashed"
+  | "dotted"
+  | "double"
+  | "hair";
+
+/** One cell edge. `color` is a hex colour (`#RGB` or `#RRGGBB`); omitted, Excel draws it black. */
+export interface ExcelBorderEdge {
+  style?: ExcelBorderLineStyle;
+  color?: string;
+}
+
 /**
- * The intentionally small set of Excel cell styles supported by the built-in OOXML writer.
- * Colors, fills, borders, and arbitrary browser CSS are outside this contract.
+ * A cell style for the built-in OOXML writer: number format, font, fill, borders and alignment.
+ * Colours are hex strings (`#RGB` or `#RRGGBB`, the `#` optional); a colour Excel cannot read is
+ * ignored with a console warning. Arbitrary browser CSS is outside this contract: the exporter
+ * never reads computed styles, so a style reaches the workbook only through these fields.
  */
 export interface ExcelExportCellStyle {
   /** Excel number-format code (for example `0.00%` or `yyyy-mm-dd`). */
   numFmt?: string;
   bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  /** Font colour. */
+  fontColor?: string;
+  /** Font size in points. Defaults to 11. */
+  fontSize?: number;
+  /** Solid background fill colour. */
+  fillColor?: string;
+  /**
+   * Cell borders. One edge applies to all four sides; an object with `top` / `right` / `bottom` /
+   * `left` sets each side on its own (an omitted side has no border).
+   */
+  border?: ExcelBorderEdge | {
+    top?: ExcelBorderEdge;
+    right?: ExcelBorderEdge;
+    bottom?: ExcelBorderEdge;
+    left?: ExcelBorderEdge;
+  };
   alignment?: {
     horizontal?: "left" | "center" | "right";
     vertical?: "top" | "middle" | "bottom";
     wrapText?: boolean;
+    /** Indent level (Excel indents by about three characters per level). */
+    indent?: number;
   };
 }
+
+/**
+ * Excel styles keyed by CSS class name, for {@link ExportParams.excelStyles}. A data cell takes
+ * the style of every class the grid gives it on screen.
+ */
+export type ExcelStyleMap = Readonly<Record<string, ExcelExportCellStyle>>;
 
 /** Context supplied for each real data cell written to an Excel workbook. `TData` is the row
  * type (default `any`). */
@@ -94,18 +139,53 @@ export interface ExportParams<TData = any> {
   scope?: ExportScope;
   /** Output filename. Auto-derived (e.g. "grid-all.xlsx") when omitted; the extension is enforced. */
   fileName?: string;
-  /** Restrict the export to these column instanceIDs / colIds / keys. */
+  /**
+   * Restrict the export to these column instanceIDs / colIds / keys. A hidden column named here is
+   * exported too, at its place in the column order (see {@link allColumns}).
+   */
   columnIds?: string[];
   /** Include the (hierarchical) header rows. Defaults to true. */
   includeHeaders?: boolean;
   /** For a row-grouped grid: "tree" (group headers + subtotals, default) or "leaves" (flat rows). */
   groupMode?: "tree" | "leaves";
   /**
-   * Customize real data cells in Excel exports without changing grid data. Supports replacement
-   * values plus number format, bold, and alignment. Applies to body and pinned rows; synthetic
-   * group headers/subtotals and CSV output are unchanged.
+   * Customize real data cells in Excel exports without changing grid data: a replacement value
+   * and an {@link ExcelExportCellStyle} (number format, font, fill, borders, alignment) merged over
+   * the cell's style. Applies to body and pinned rows; synthetic group headers/subtotals and CSV
+   * output are unchanged.
    */
   processCellForExcel?: ExcelExportCellProcessor<TData>;
+  /**
+   * Excel only. Worksheet name. Defaults to `"Export"`. Excel's rules are applied: the characters
+   * `\ / ? * [ ] :` become `_`, a leading or trailing `'` is dropped, the name is cut to 31
+   * characters, and an empty result falls back to the default.
+   */
+  sheetName?: string;
+  /**
+   * Excel only. Styles for data cells by CSS class name: a body or pinned cell takes the style of
+   * every class the grid gives it on screen, namely the row's classes (`getRowClass`, the row
+   * presentation's `rowClass`), then the cell's (the row presentation's `cellClass`, then the
+   * column's `cellClass`), each later class merging over the earlier ones.
+   * {@link processCellForExcel}'s style merges over the result. Group header, subtotal and footer
+   * rows are not styled by class.
+   */
+  excelStyles?: ExcelStyleMap;
+  /**
+   * Excel only. Merges over the header rows' default style (bold, centered, wrapped), so
+   * `{ fillColor: "#1F4E78", fontColor: "#FFFFFF" }` gives the header a dark band.
+   */
+  headerStyle?: ExcelExportCellStyle;
+  /**
+   * Excel only. Put Excel's filter drop-downs on the last header row, over every exported column
+   * and the body rows (not the aggregate footer). Needs `includeHeaders`. Defaults to `false`.
+   */
+  autoFilter?: boolean;
+  /**
+   * Export every exportable column, hidden ones included, in column order. Defaults to `false`:
+   * the export holds the displayed columns. Naming a hidden column in {@link columnIds} exports it
+   * as well, without this flag. A cell-range selection always exports the range's own columns.
+   */
+  allColumns?: boolean;
   /**
    * CSV only (Excel ignores it). The text placed between fields. Defaults to `","`; `"\t"` (tab
    * separated values) and `";"` (what Excel expects in locales whose decimal mark is a comma) are
@@ -160,6 +240,30 @@ export interface ExportParams<TData = any> {
    * {@link prependContent}.
    */
   appendContent?: CsvExtraContent;
+}
+
+/**
+ * One worksheet captured by {@link IGridAPI.getSheetDataForExcel}: the grid's view as it was when
+ * captured, ready to be written alongside other sheets by
+ * {@link IGridAPI.exportMultipleSheetsAsExcel}. Opaque: build it with the API, don't construct or
+ * change it.
+ */
+export interface ExcelSheetData {
+  readonly kind: "excelSheet";
+  /** The sheet's name, as {@link ExportParams.sheetName} resolved it. */
+  readonly name: string;
+}
+
+/** Options for {@link IGridAPI.exportMultipleSheetsAsExcel} / `getMultipleSheetsAsExcel`. */
+export interface ExcelMultipleSheetsParams {
+  /**
+   * The sheets, in tab order, each from `getSheetDataForExcel` (of this grid or another). Two
+   * sheets with the same name (Excel compares names case-insensitively) are told apart by a
+   * ` (2)`, ` (3)`… suffix on the later ones.
+   */
+  data: readonly ExcelSheetData[];
+  /** Output filename. Defaults to `"grid-export.xlsx"`; the extension is enforced. */
+  fileName?: string;
 }
 
 /**
