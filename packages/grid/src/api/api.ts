@@ -85,7 +85,7 @@ import type { GridLocaleKey } from "../interfaces/locale";
 /** Export hooks provided by the renderer once it's attached (it owns the leaf columns + widths). */
 export interface GridApiExporter {
   exportCSV: (params: ExportParams) => void;
-  exportExcel: (params: ExportParams) => void;
+  exportExcel: (params: ExportParams) => Promise<void>;
   getDataAsCsv: (params: ExportParams) => string | null;
   getDataAsExcel: (params: ExportParams) => Promise<Uint8Array | null>;
   getSheetDataForExcel: (params: ExportParams) => ExcelSheetData | null;
@@ -1957,12 +1957,12 @@ export class GridAPI implements IGridAPI {
     this._exporter.exportCSV(params);
   }
 
-  exportDataAsExcel(params: ExportParams = {}): void {
+  async exportDataAsExcel(params: ExportParams = {}): Promise<void> {
     if (!this._exporter) {
       console.warn("exportDataAsExcel called before the grid was rendered; ignoring.");
       return;
     }
-    this._exporter.exportExcel(params);
+    await this._exporter.exportExcel(params);
   }
 
   getDataAsCsv(params: ExportParams = {}): string {

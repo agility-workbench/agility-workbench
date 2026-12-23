@@ -15,6 +15,7 @@ import {
   ExportConfig,
   ExportOptions,
   ExportScope,
+  PinnedGroupRow,
 } from "../export/export";
 import type { ExcelExportRowType, ExcelMultipleSheetsParams, ExcelSheetData } from "../interfaces/exportParams";
 import type { CellClassParams } from "../interfaces/column";
@@ -105,8 +106,19 @@ export class ExportRenderer {
     this.performExport("csv", options);
   }
 
-  exportExcel(options: ExportOptions = {}) {
-    this.performExport("excel", options);
+  /** Build and download the workbook; rejects when building it fails. */
+  async exportExcel(options: ExportOptions = {}): Promise<void> {
+    const config = this.buildExportConfig(options);
+    if (!config) return;
+    await downloadExcel(config, options.fileName ?? this.defaultExportFileName("excel", options));
+  }
+
+  /**
+   * For menu and toolbar items, which have no caller to hand a rejection to: export, logging a
+   * failure instead.
+   */
+  exportExcelFromUi(options: ExportOptions = {}): void {
+    this.exportExcel(options).catch(err => console.error("Excel export failed", err));
   }
 
   /** Capture the current view as one worksheet. null if nothing to export. */
@@ -175,7 +187,8 @@ export class ExportRenderer {
     if (format === "csv") {
       downloadCSV(config, fileName);
     } else {
-      downloadExcel(config, fileName);
+      // Menu-driven exports have no caller to hand a rejection to, so it is logged here.
+      downloadExcel(config, fileName).catch(err => console.error("Excel export failed", err));
     }
   }
 
@@ -651,8 +664,8 @@ export class ExportRenderer {
   /**
    * The pinned band rows an export should include, in band order. For a cell-range selection the
    * range's pinned segments decide; every other scope exports the full bands (row-id selections
-   * can't cover band rows, so they contribute none). Synthetic group headers carry no data row and
-   * are skipped — pinned group rows of a grouped grid are part of the group tree already.
+   * can't cover band rows, so they contribute none). A pinned group row (and the ancestors pinned
+   * with it) has no data object, so it travels as a {@link PinnedGroupRow}.
    */
   private pinnedRowsForExport(scope: ExportScope): { pinnedTopRows: any[]; pinnedBottomRows: any[] } {
     const range = scope === "selection" ? this.params.selectionRange() : null;
@@ -667,7 +680,8 @@ export class ExportRenderer {
       for (let i = segment?.start ?? 0; segment == null || i <= segment.end; i++) {
         const node = this.params.core.getDisplayedPinnedRow(position, i);
         if (!node) break;
-        if (!node.isGroup) rows.push(node.data);
+        // A group row has no data object: the marker carries its node, written as the band shows it.
+        rows.push(node.isGroup ? new PinnedGroupRow(node) : node.data);
       }
       return rows;
     };

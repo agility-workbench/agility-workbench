@@ -19,8 +19,9 @@ toolbar, menus, or API.
 
 Excel output is written without runtime dependencies and includes hierarchical
 headers, cell spans, full-width row merges, pinned panes, typed number/date/
-currency values, and application-pinned rows. Aggregate footers become live
-formulas when an equivalent Excel function exists.
+currency values, and pinned rows (a pinned group row with its label and
+aggregates). Aggregate footers become live formulas when an equivalent Excel
+function exists.
 
 Date cells are written on the local calendar, the day the cell shows. CSV
 writes a date column's formatted text (its `format`, `YYYY-MM-DD` by default);
@@ -205,6 +206,22 @@ the columns the range covers.
 api.exportDataAsCsv({ allColumns: true });
 api.exportDataAsExcel({ columnIds: ["name", "internalCode"] }); // internalCode is hidden
 ```
+
+## When an Excel export fails
+
+`exportDataAsExcel` builds the workbook asynchronously and returns a promise. It settles once the
+download has been handed to the browser, and rejects with the error if the workbook cannot be
+built, for example when `processCellForExcel` throws:
+
+```ts
+try {
+  await api.exportDataAsExcel({ processCellForExcel });
+} catch (err) {
+  showToast(`Export failed: ${err}`);
+}
+```
+
+Exports started from the toolbar or a menu log the error to the console instead.
 
 ## CSV options
 

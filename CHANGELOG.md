@@ -27,6 +27,18 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   dropped. Both CSV and Excel; a cell-range selection still exports the columns it covers.
   (Finding #98.)
 
+### Fixes
+
+- **`exportDataAsExcel` reports failures.** It now returns a promise that settles once the
+  download is handed over and rejects with the error when the workbook cannot be built (a
+  throwing `processCellForExcel`, for one). Before, the error was logged and the call returned
+  nothing. Toolbar and menu exports still log. Code that ignores the return value is unaffected.
+  (Finding #100.)
+- **Pinned group rows are exported.** A group row pinned to the top or bottom band (and the
+  ancestors pinned with it) was skipped. It is now written in its band as the band shows it: its
+  label, its aggregates and any `groupValueGetter` values, full width under
+  `groupDisplayType: "groupRows"`, in both CSV and Excel. (Finding #100.)
+
 ## 1.23.0 — 2026-12-22
 
 ### Features

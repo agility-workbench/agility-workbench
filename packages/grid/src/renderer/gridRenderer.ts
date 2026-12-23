@@ -460,7 +460,7 @@ export class GridRenderer {
     const apiWithExporter = this.api as unknown as {
       setExporter?: (e: {
         exportCSV: (p: ExportOptions) => void;
-        exportExcel: (p: ExportOptions) => void;
+        exportExcel: (p: ExportOptions) => Promise<void>;
         getDataAsCsv: (p: ExportOptions) => string | null;
         getDataAsExcel: (p: ExportOptions) => Promise<Uint8Array | null>;
         getSheetDataForExcel: (p: ExportOptions) => ExcelSheetData | null;
@@ -488,7 +488,7 @@ export class GridRenderer {
       const bodyMenuCoordinator = createBodyMenuCoordinator(
         {
           exportCSV: (opts) => this._exportRenderer.exportCSV(opts),
-          exportExcel: (opts) => this._exportRenderer.exportExcel(opts),
+          exportExcel: (opts) => this._exportRenderer.exportExcelFromUi(opts),
         },
         {
           // The menu copies through the same builder as Ctrl/Cmd+C, with the selection it opened on
@@ -1088,7 +1088,7 @@ export class GridRenderer {
       options: this.core.getOptions().toolbar,
       savedViews: this.core.getOptions().savedViews,
       exportCSV: options => this._exportRenderer.exportCSV(options),
-      exportExcel: options => this._exportRenderer.exportExcel(options),
+      exportExcel: options => this._exportRenderer.exportExcelFromUi(options),
     });
     // Sheet tabs live in the footer's left zone; the pagination renderer owns the footer element
     // and keeps that zone intact across its own rebuilds.

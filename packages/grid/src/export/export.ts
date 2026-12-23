@@ -1033,6 +1033,16 @@ export const buildCSV = (config: ExportConfig): string => {
   };
 
   const emitRow = (rowType: CsvExportRowType) => (row: any, rowIndex: number) => {
+    if (row instanceof PinnedGroupRow) {
+      const values = pinnedGroupValues(config, row.node, columns);
+      const fullWidth = config.isFullWidthRow?.(row.node) ?? false;
+      pushRow(columns.map((col, colIdx) => {
+        if (fullWidth && colIdx > 0) return "";
+        const text = fullWidth ? config.fullWidthText?.(row.node) ?? values[colIdx].formatted : values[colIdx].formatted;
+        return isNumericCSVCell(values[colIdx].value, col) && !fullWidth ? field.number(text) : field.text(text);
+      }));
+      return;
+    }
     // CSV has no merged-cell concept, so mirror the grid's *visible* content: a full-width row puts
     // its text in the first column and blanks the rest; a colSpan puts the value in the spanning
     // column and blanks the columns it covers.
@@ -1078,6 +1088,30 @@ export const exportCSV = (config: ExportConfig, fileName = "grid-export.csv") =>
  * and date columns are written as real numbers/dates (so Excel can format/aggregate them), with the
  * formatted string as a fallback when the raw value isn't coercible.
  */
+/**
+ * A group row pinned to a band (a runtime-pinned group row and the ancestors pinned with it). A
+ * pinned band entry is normally a data object; a group row has none, so the renderer wraps its
+ * node in this marker and the exporters write it as the band shows it: the label in the label
+ * column, each other cell the group cell value (its aggregate, or a `groupValueGetter`'s value).
+ */
+export class PinnedGroupRow {
+  constructor(readonly node: IRowNode) {}
+}
+
+/** The cells of a pinned group row: per column, the group cell value the band shows there. */
+const pinnedGroupValues = (config: ExportConfig, node: IRowNode, columns: Column[]): GroupCellValue[] => {
+  const label = groupLabelFor(config, node);
+  const values: GroupCellValue[] = config.groupCellValue
+    ? columns.map(col => config.groupCellValue!(col, node))
+    : columns.map(() => ({ value: undefined, formatted: "" }));
+  // The label's own column may not be exported (a grouped CSV has no group column): the label
+  // then goes in the first column, where a full-width group row puts it too.
+  if (columns.length > 0 && !values.some(v => v.formatted === label) && values[0].formatted === "") {
+    values[0] = { value: label, formatted: label };
+  }
+  return values;
+};
+
 const toCellValue = (bundle: ValueBundle, col: Column): CellValue => {
   const { raw, formatted } = bundle;
   if (raw == null) return { kind: "empty" };
@@ -1609,6 +1643,41 @@ const buildTreeDataBody = (
   return { rows, rowMeta, leafRows, merges };
 };
 
+/** One band row's cells: a data row, or a pinned group row written as the band shows it. */
+const emitPinnedRowCells = (
+  row: any,
+  columns: Column[],
+  bodyStyles: (CellStyle | undefined)[],
+  config: ExportConfig,
+  rowIndex: number,
+  rowType: ExcelExportRowType,
+): BodyRowCells => {
+  if (!(row instanceof PinnedGroupRow)) {
+    return emitDataRowCells(row, columns, bodyStyles, config, rowIndex, rowType);
+  }
+  const node = row.node;
+  if (config.isFullWidthRow?.(node)) {
+    const text = config.fullWidthText?.(node) ?? groupLabelFor(config, node);
+    return {
+      cells: columns.map((_, idx) => idx === 0
+        ? { value: { kind: "string", value: text } as CellValue, style: { bold: true } }
+        : { value: { kind: "empty" } as CellValue }),
+      spanMerges: columns.length > 1 ? [{ colStart: 0, span: columns.length }] : [],
+      fullWidth: true,
+    };
+  }
+  const values = pinnedGroupValues(config, node, columns);
+  return {
+    cells: columns.map((col, idx) => {
+      const { value, formatted } = values[idx];
+      if (formatted === "" && (value == null || value === "")) return { value: { kind: "empty" } as CellValue };
+      return { value: toCellValue({ raw: value, formatted }, col), style: { bold: true, numFmt: resolveNumberFormat(col) } };
+    }),
+    spanMerges: [],
+    fullWidth: false,
+  };
+};
+
 const DEFAULT_HEADER_STYLE: CellStyle = {
   bold: true,
   alignment: { horizontal: "center", vertical: "middle", wrapText: true },
@@ -1676,7 +1745,7 @@ const buildSheetModel = (config: ExportConfig): SheetModel => {
     const pinnedTopRows = config.pinnedTopRows ?? [];
     const pinnedBottomRows = config.pinnedBottomRows ?? [];
     pinnedTopRows.forEach((row, rowIndex) => {
-      const built = emitDataRowCells(row, columns, bodyStyles, config, rowIndex, "pinnedTop");
+      const built = emitPinnedRowCells(row, columns, bodyStyles, config, rowIndex, "pinnedTop");
       sheetRows.push(built.cells);
       merges.push(...spanMergesToRanges(built.spanMerges, sheetRows.length));
     });
@@ -1741,7 +1810,7 @@ const buildSheetModel = (config: ExportConfig): SheetModel => {
     const dataEndRow = sheetRows.length;
 
     pinnedBottomRows.forEach((row, rowIndex) => {
-      const built = emitDataRowCells(row, columns, bodyStyles, config, rowIndex, "pinnedBottom");
+      const built = emitPinnedRowCells(row, columns, bodyStyles, config, rowIndex, "pinnedBottom");
       sheetRows.push(built.cells);
       merges.push(...spanMergesToRanges(built.spanMerges, sheetRows.length));
       if (rowMeta) rowMeta.push({}); // pinned rows sit at the top outline level
@@ -1823,10 +1892,7 @@ export const downloadXlsx = (bytes: Uint8Array, fileName = "grid-export.xlsx"): 
   triggerDownload(blob, ensureExtension(fileName, "xlsx"));
 };
 
-export const exportExcel = async (config: ExportConfig, fileName = "grid-export.xlsx") => {
-  try {
-    downloadXlsx(await buildXlsx(config), fileName);
-  } catch (err) {
-    console.error("Excel export failed", err);
-  }
+/** Build and download. Rejects with the error when the workbook cannot be built. */
+export const exportExcel = async (config: ExportConfig, fileName = "grid-export.xlsx"): Promise<void> => {
+  downloadXlsx(await buildXlsx(config), fileName);
 };

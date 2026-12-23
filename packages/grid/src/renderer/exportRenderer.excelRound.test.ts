@@ -1,8 +1,8 @@
 /**
  * Excel export round (1.24): sheet names and multi-sheet workbooks (#96), cell styles with
  * fonts/fills/borders, class-mapped `excelStyles`, `headerStyle` and `autoFilter` (#97), hidden
- * columns (#98). Every workbook is read back with exceljs, so the assertions hold for what a
- * spreadsheet reader sees.
+ * columns (#98), and failures that reach the caller plus pinned group rows (#100). Every workbook
+ * is read back with exceljs, so the assertions hold for what a spreadsheet reader sees.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import ExcelJS from "exceljs";
@@ -13,6 +13,7 @@ import { ColumnType, type ColDef } from "../interfaces/column";
 import { ITextMeasurer } from "../interfaces/iTextMeasure";
 import { sanitizeSheetName, uniqueSheetNames } from "../export/export";
 import type { ExcelSheetData } from "../interfaces/exportParams";
+import type { IRowNode } from "../interfaces/iRowNode";
 
 const measurer: ITextMeasurer = { measure: (t: string) => t.length * 7 };
 
@@ -330,5 +331,71 @@ describe("#98 hidden columns", () => {
     core.dispatch({ type: "rowGroupSet", colIds: ["team"] });
     const csv = makeExporter(core).getDataAsCsv({ allColumns: true, groupMode: "leaves" })!;
     expect(csv.split("\n")[0]).toContain("Secret");
+  });
+});
+
+describe("#100 failures reach the caller; pinned group rows", () => {
+  it("rejects exportExcel when building the workbook fails, without logging", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const exporter = makeExporter(makeGrid());
+    await expect(exporter.exportExcel({
+      processCellForExcel: () => { throw new Error("boom"); },
+    })).rejects.toThrow("boom");
+    expect(downloads).toHaveLength(0);
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("logs, rather than rejects, for menu and toolbar exports", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    makeExporter(makeGrid()).exportExcelFromUi({ processCellForExcel: () => { throw new Error("boom"); } });
+    await new Promise(r => setTimeout(r, 0));
+    expect(error).toHaveBeenCalledWith("Excel export failed", expect.any(Error));
+    error.mockRestore();
+  });
+
+  it("resolves once the download is handed over", async () => {
+    await makeExporter(makeGrid()).exportExcel({ fileName: "out" });
+    expect(downloadNames).toEqual(["out.xlsx"]);
+  });
+
+  function pinGroup(core: GridCore, position: "top" | "bottom", key: string) {
+    const group = core.getRowModel().getGroupNodes().find(node => node.groupKey === key || (node as any).key === key)!;
+    expect(group).toBeTruthy();
+    core.setDisplayedPinnedRows(position === "top" ? [group] : [], position === "bottom" ? [group] : []);
+    return group as IRowNode;
+  }
+
+  it("writes a pinned group row in its band with its label and aggregates", async () => {
+    const core = makeGrid();
+    core.dispatch({ type: "rowGroupSet", colIds: ["team"] });
+    core.dispatch({
+      type: "aggregateModelSet",
+      aggregateModels: [{ key: core.getColumnModel().getByColId("qty")!.instanceID, type: "sum" as any }],
+    } as any);
+    pinGroup(core, "top", "Red");
+    const exporter = makeExporter(core);
+    const ws = await sheet(await exporter.getDataAsExcel({ includeHeaders: false }));
+    const band = rowValues(ws, 1);
+    expect(String(band[0])).toContain("Red");
+    expect(band).toContain(30);
+    expect(ws.getRow(1).getCell(1).font?.bold).toBe(true);
+    // The frozen pane holds the band, as it holds a pinned data row.
+    expect((ws.views[0] as any).ySplit).toBe(1);
+
+    const csvFirst = exporter.getDataAsCsv({ includeHeaders: false })!.split("\n")[0];
+    expect(csvFirst).toContain("Red");
+    expect(csvFirst).toContain("30");
+  });
+
+  it("writes a pinned group row full width under groupRows", async () => {
+    const core = makeGrid({ groupDisplayType: "groupRows" });
+    core.dispatch({ type: "rowGroupSet", colIds: ["team"] });
+    pinGroup(core, "bottom", "Blue");
+    const bytes = await makeExporter(core).getDataAsExcel({ includeHeaders: false });
+    const ws = await sheet(bytes);
+    const last = ws.rowCount;
+    expect(String(ws.getRow(last).getCell(1).value)).toContain("Blue");
+    expect(await part(bytes, "xl/worksheets/sheet1.xml")).toMatch(new RegExp(`<mergeCell ref="A${last}:[A-Z]+${last}"/>`));
   });
 });

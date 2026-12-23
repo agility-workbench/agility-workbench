@@ -15,7 +15,7 @@ describe("GridAPI export methods", () => {
   function stubExporter(calls: any[]): GridApiExporter {
     return {
       exportCSV: (p) => calls.push({ fn: "csv", p }),
-      exportExcel: (p) => calls.push({ fn: "excel", p }),
+      exportExcel: async (p) => { calls.push({ fn: "excel", p }); },
       getDataAsCsv: (p) => { calls.push({ fn: "getCsv", p }); return "a,b\n1,2"; },
       getDataAsExcel: async (p) => { calls.push({ fn: "getXlsx", p }); return new Uint8Array([80, 75]); },
       getSheetDataForExcel: (p) => { calls.push({ fn: "sheet", p }); return null; },
