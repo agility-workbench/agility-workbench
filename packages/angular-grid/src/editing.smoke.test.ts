@@ -57,6 +57,8 @@ class AngularEditor implements ICellEditorNgComp {
       [commitOnBlur]="commitOnBlur"
       [readOnlyEdit]="readOnlyEdit"
       [onBeforeCellCommit]="beforeCellCommit"
+      [tabToNextCell]="tabToNextCell"
+      [navigateToNextCell]="navigateToNextCell"
       (gridReady)="api = $event"
       (cellValueChanged)="onCellValueChanged($event)"
     />
@@ -71,6 +73,8 @@ class EditingHost {
   commitOnBlur = true;
   readOnlyEdit = false;
   beforeCellCommit?: (params: { value: unknown }) => unknown;
+  tabToNextCell?: () => { rowId: string; colId: string } | null;
+  navigateToNextCell?: () => { rowId: string; colId: string } | null;
   rows = [{ id: "1", name: "AAA" }, { id: "2", name: "BBB" }];
   cols: NgColDef[] = [
     { colId: "id", key: "id", label: "ID" },
@@ -180,6 +184,30 @@ describe("AwbGrid editing", () => {
 
     expect(host.api!.getCore().getCellValue("1", "name")).toBe("Moved");
     expect(host.api!.getCore().getActiveCell()).toMatchObject({ row: 1, colIdx: 1 });
+  });
+
+  it("Tab opens the next editable cell's editor", async () => {
+    const { gridEl, host } = await mountGridHost(EditingHost);
+    const api = host.api!;
+    api.startEditingCell({ rowId: "1", colId: "name" });
+    const press = (name: string) => gridEl.querySelector<HTMLInputElement>(".angular-cell-editor")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+    press("Tab");
+    expect(api.getEditingCell()).toMatchObject({ rowId: "2", colId: "name" });
+  });
+
+  it("calls the tabToNextCell and navigateToNextCell inputs", async () => {
+    const hooked = await mountGridHost(EditingHost, 600, (instance) => {
+      instance.tabToNextCell = () => null;
+      instance.navigateToNextCell = () => ({ rowId: "2", colId: "id" });
+    });
+    hooked.host.api!.startEditingCell({ rowId: "1", colId: "name" });
+    hooked.gridEl.querySelector<HTMLInputElement>(".angular-cell-editor")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect(hooked.host.api!.getEditingCell()).toBeNull();
+    cellWithText(hooked.gridEl, "AAA").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    key(hooked.gridEl, "ArrowUp");
+    expect(hooked.host.api!.getSelection().active).toMatchObject({ row: 1, colIdx: 0 });
   });
 
   it("commits in place when moveAfterEdit is false", async () => {

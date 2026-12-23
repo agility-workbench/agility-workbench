@@ -233,8 +233,7 @@ export class CellEditRenderer {
     // browser's tab switch instead of committing the edit and moving the cursor.
     if (matchesChord(e, { key: "tab", shift: "any" })) {
       e.preventDefault();
-      // Tab advances horizontally after committing (Shift+Tab goes left).
-      if (this.commit()) this.moveAfterCommit(e.shiftKey ? "left" : "right");
+      this.commitAndTab(e.shiftKey);
       return;
     }
 
@@ -265,9 +264,39 @@ export class CellEditRenderer {
     }, 0);
   };
 
-  // After an Enter/Tab commit, move the active cell one step so editing flows like a spreadsheet.
+  // Tab (#53): commit, then open the editor of the next editable cell (the previous one on
+  // Shift+Tab), wrapping from row to row; `tabToNextCell` can name another cell or none. A refused
+  // commit stays put.
+  private commitAndTab(backwards: boolean) {
+    const core = this.params.core;
+    const cell = this.editingCell;
+    if (!cell) return;
+    // The commit can re-sort or re-filter the grid. The neighbour the user saw is found first, by
+    // identity, and used if the edited row moved away from it. Within the row, and wherever the row
+    // did not move, the search after the commit wins: the new value may have changed which cells
+    // are editable.
+    const rowBefore = core.getViewIndexForRowId(cell.rowId);
+    const before = core.getNextTabCell(cell, backwards, true);
+    if (!this.commit()) return;
+    // A listener of the commit already opened another editor: leave it alone.
+    if (core.getEditingCell() || !core.options.moveAfterEdit) return;
+
+    const after = core.getNextTabCell(cell, backwards, true);
+    const rowMoved = core.getViewIndexForRowId(cell.rowId) !== rowBefore;
+    const nextCell = rowMoved && after?.rowId !== cell.rowId ? before : after;
+
+    const chosen = core.options.tabToNextCell?.({ previousCell: cell, nextCell, backwards, editing: true });
+    const target = chosen === undefined ? nextCell : chosen;
+    if (!target || !core.focusCellRef(target)) return;
+    // The core refuses a cell that is not editable, so a hook may name one just to move there.
+    if (!core.options.suppressKeyboardEdit) {
+      core.dispatch({ type: "editStart", cell: target, source: "keyboard" });
+    }
+  }
+
+  // After an Enter commit, move the active cell one step so editing flows like a spreadsheet.
   // Gated by moveAfterEdit; no-op once the option is off (commit stays in place).
-  private moveAfterCommit(dir: "up" | "down" | "left" | "right") {
+  private moveAfterCommit(dir: "up" | "down") {
     if (!this.params.core.options.moveAfterEdit) return;
     this.params.core.dispatch({ type: "navigate", dir });
   }

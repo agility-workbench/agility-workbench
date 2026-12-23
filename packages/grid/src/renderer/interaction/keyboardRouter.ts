@@ -84,6 +84,11 @@ export interface KeyboardBinding {
    */
   run: (e: KeyboardEvent) => boolean | void;
   /**
+   * Leave this binding out of the shortcut table: it consults the application about a key another
+   * binding (or the browser) already describes, so listing it would show the key twice.
+   */
+  unlisted?: boolean;
+  /**
    * Whether a handled key is also `preventDefault`ed. Defaults to true. Set false where the browser
    * must still act on the key (a real `<button>` being activated by Enter).
    */
@@ -194,7 +199,7 @@ export class KeyboardRouter {
 
   /** {@link getBindings}, reduced to the public shortcut-table rows. */
   getShortcutInfo(): readonly KeyboardShortcutInfo[] {
-    return this.scopes.flatMap(({ scope }) => (this.byScope.get(scope) ?? []).map(binding => ({
+    return this.scopes.flatMap(({ scope }) => (this.byScope.get(scope) ?? []).filter(binding => !binding.unlisted).map(binding => ({
       id: binding.id,
       scope,
       chord: binding.spec ?? undefined,

@@ -5,6 +5,16 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 
 ## Unreleased
 
+### Features
+
+- **Tab opens the next editable cell.** In an editor, Tab commits and opens the editor of the next
+  editable cell, skipping cells that cannot be edited and wrapping to the next row; Shift+Tab goes
+  back. **Behaviour change:** Tab used to move one cell to the right without opening an editor, and
+  stopped at the end of the row. When no editable cell is left the cursor stays on the edited cell.
+  Two new options decide where keys go: `tabToNextCell` for Tab, in an editor and outside one, and
+  `navigateToNextCell` for plain arrow keys. Outside an editor Tab still leaves the grid by default.
+  (Finding #53.)
+
 ### Fixes
 
 - **Fast keyboard moves across columns no longer scroll back.** Pressing Tab or an arrow key several

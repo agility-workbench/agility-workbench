@@ -745,6 +745,50 @@ export class SelectionRenderer {
         }),
       })),
 
+      // The application's say on Tab outside an editor (`tabToNextCell`). Declines unless it names a
+      // cell, so by default Tab goes on to leave the grid.
+      {
+        id: "tabToNextCell",
+        chord: { key: "tab", shift: "any" as const },
+        scope: "bodyCursor" as const,
+        unlisted: true,
+        when: () => core.options.tabToNextCell != null,
+        run: (e: KeyboardEvent): boolean => {
+          const previousCell = core.getActiveCellRef();
+          if (!previousCell) return false;
+          const target = core.options.tabToNextCell!({
+            previousCell,
+            nextCell: core.getNextTabCell(previousCell, e.shiftKey, false),
+            backwards: e.shiftKey,
+            editing: false,
+          });
+          return target ? core.focusCellRef(target) : false;
+        },
+      },
+
+      // The application's say on plain arrows (`navigateToNextCell`), ahead of the header and
+      // navigation bindings below; `undefined` hands the key on to them.
+      ...(["up", "down", "left", "right"] as const).map(direction => ({
+        id: `navigateToNextCell.${direction}`,
+        chord: `arrow${direction}`,
+        scope: "bodyCursor" as const,
+        unlisted: true,
+        when: () => core.options.navigateToNextCell != null,
+        run: (event: KeyboardEvent): boolean => {
+          const previousCell = core.getActiveCellRef();
+          if (!previousCell) return false;
+          const target = core.options.navigateToNextCell!({
+            previousCell,
+            nextCell: core.getAdjacentCell(previousCell, mirrorHorizontal(direction, rtl())),
+            direction,
+            event,
+          });
+          if (target === undefined) return false;
+          if (target) core.focusCellRef(target);
+          return true;
+        },
+      })),
+
       // ArrowUp off the top row moves to the column header, row 0 of the grid. Not while extending a
       // range: Shift+ArrowUp is a selection gesture and the header holds nothing selectable. Declines
       // when there is no header to enter, handing the key to the navigation binding below.

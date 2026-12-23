@@ -82,16 +82,38 @@ describe("moveAfterEdit", () => {
     await unmountTestRoot(root);
   });
 
-  it("Tab moves right, Shift+Tab moves left", async () => {
+  it("Tab opens the next editable cell, Shift+Tab the previous", async () => {
     const { container, apiRef, root } = await mount();
     const api = apiRef.current!;
     await openEditor(container, 0);
     await act(async () => { keyOn(editorInput(container)!, "Tab"); });
     expect(active(api)).toMatchObject({ row: 0, colIdx: 1 }); // moved to city
-    // Now editing city (Tab commits in place first? No — just moved). Open editor on city and Shift+Tab back.
-    await act(async () => { gridKey(container, "F2"); });
+    expect(api.getEditingCell()).toMatchObject({ rowId: "1", colId: "city" }); // its editor is open
     await act(async () => { keyOn(editorInput(container)!, "Tab", { shiftKey: true }); });
     expect(active(api)).toMatchObject({ row: 0, colIdx: 0 });
+    expect(api.getEditingCell()).toMatchObject({ rowId: "1", colId: "name" });
+    await unmountTestRoot(root);
+  });
+
+  it("calls the latest tabToNextCell and navigateToNextCell props", async () => {
+    const { container, apiRef, root } = await mount();
+    const api = apiRef.current!;
+    // Neither prop at creation: the defaults apply, and props added later are still called.
+    await act(async () => {
+      root.render(
+        <Grid
+          apiRef={apiRef} data={DATA} columnDefs={COLS} rowIdKey="id"
+          tabToNextCell={() => ({ rowId: "3", colId: "city" })}
+          navigateToNextCell={() => ({ rowId: "2", colId: "name" })}
+        />,
+      );
+    });
+    await openEditor(container, 0);
+    await act(async () => { keyOn(editorInput(container)!, "Tab"); });
+    expect(api.getEditingCell()).toMatchObject({ rowId: "3", colId: "city" });
+    await act(async () => { keyOn(editorInput(container)!, "Escape"); });
+    await act(async () => { gridKey(container, "ArrowLeft"); });
+    expect(active(api)).toMatchObject({ row: 1, colIdx: 0 });
     await unmountTestRoot(root);
   });
 

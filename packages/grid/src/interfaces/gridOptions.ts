@@ -9,6 +9,7 @@ import type { BodyMenuContext } from "../menu/bodyContext";
 import type { ColumnMenuContext } from "../menu/context";
 import type { Column } from "../column/column";
 import type { IRowNode } from "./iRowNode";
+import type { CellRef } from "./selection";
 import type { PivotRowTotalsPosition } from "./pivot";
 import type { CellRenderer } from "../renderer/renderer";
 import type { TooltipComponent } from "../renderer/tooltip/tooltipComponent";
@@ -652,6 +653,32 @@ export interface FillOperationParams<TData = any> {
 export type FillOperationResult =
   | { skipCell: true; value?: undefined }
   | { value: unknown; skipCell?: false | null };
+
+/** What {@link GridOptions.tabToNextCell} learns about one Tab press. */
+export interface TabToNextCellParams {
+  /** The cell Tab was pressed in: the one just edited, or the active cell. */
+  previousCell: CellRef;
+  /**
+   * Where the grid would go. While editing, the next (or previous) cell an editor can open on;
+   * otherwise the next cell in reading order. Both wrap from row to row. `null` when there is none.
+   */
+  nextCell: CellRef | null;
+  /** True for Shift+Tab. */
+  backwards: boolean;
+  /** True when Tab was pressed in a cell editor (whose value has just been committed). */
+  editing: boolean;
+}
+
+/** What {@link GridOptions.navigateToNextCell} learns about one arrow key press. */
+export interface NavigateToNextCellParams {
+  /** The active cell. */
+  previousCell: CellRef;
+  /** The cell the arrow key would move to; `null` at the edge of the grid. */
+  nextCell: CellRef | null;
+  /** The arrow pressed. `"left"` is the left arrow in both text directions. */
+  direction: "up" | "down" | "left" | "right";
+  event: KeyboardEvent;
+}
 
 export interface ResolvedFillHandleOptions {
   mode: FillHandleMode;
@@ -1511,6 +1538,26 @@ export interface GridOptions<TData = any> {
    */
   fillOperation?: (params: FillOperationParams<TData>) => FillOperationResult | null | undefined | void;
   /**
+   * Decide where Tab and Shift+Tab go. Called when Tab commits a cell editor (unless
+   * `moveAfterEdit` is false), and when Tab is pressed on the active cell outside an editor. Return:
+   *   - a cell to move there: while editing its editor opens too, if the cell is editable;
+   *   - `null` to not move. While editing, the commit stands and the cursor stays; outside an
+   *     editor, Tab leaves the grid;
+   *   - nothing (`undefined`) for the default: `nextCell` while editing, leaving the grid otherwise.
+   *
+   * `({ nextCell }) => nextCell` makes Tab walk the cells outside an editor too, and still leaves
+   * the grid after the last cell. Always leave a way out: a callback that never returns `null` or
+   * `undefined` outside an editor traps keyboard users in the grid.
+   */
+  tabToNextCell?: (params: TabToNextCellParams) => CellRef | null | undefined | void;
+  /**
+   * Decide where a plain arrow key goes. Not called for Shift+arrow (extends the range),
+   * Ctrl/Cmd+arrow (jumps a block), or inside an editor. Return a cell to move there, `null` to stay
+   * put, or nothing (`undefined`) for the default, which on the top row includes ArrowUp entering
+   * the header. A cell that is not on view, or cannot hold the cursor, is ignored and nothing moves.
+   */
+  navigateToNextCell?: (params: NavigateToNextCellParams) => CellRef | null | undefined | void;
+  /**
    * Called when a cell edit is committed with a new value. Convenience wrapper over the
    * `editingChanged` event (state "committed").
    */
@@ -2109,10 +2156,12 @@ export interface GridOptions<TData = any> {
    */
   suppressTypeToEdit?: boolean;
   /**
-   * When true (default), committing an edit with Enter or Tab moves the active cell to the next cell
-   * and keeps navigating from there: Enter → down (Shift+Enter → up), Tab → right (Shift+Tab →
-   * left). When false, Enter/Tab commit in place without moving. (Multiline/textarea editors keep
-   * Enter for newlines; Ctrl/Cmd+Enter commits.)
+   * When true (default), committing an edit with Enter or Tab moves on. Enter moves the active cell
+   * down (Shift+Enter up). Tab moves to the next editable cell, wrapping to the following rows, and
+   * opens its editor (Shift+Tab goes back); with `suppressKeyboardEdit` it moves there without
+   * opening. When no editable cell is left the cursor stays on the edited one. `tabToNextCell`
+   * changes where Tab goes. When false, Enter/Tab commit in place without moving. (Multiline/textarea
+   * editors keep Enter for newlines; Ctrl/Cmd+Enter commits.)
    */
   moveAfterEdit?: boolean;
   /**
@@ -2688,7 +2737,7 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   domLayout: true, getRowClass: true, getRowStyle: true, getRowPresentation: true, onCellClicked: true,
   onRowClicked: true, onCellDoubleClicked: true, onRowDoubleClicked: true,
   onBeforeCellCommit: true, isExternalFilterPresent: true, doesExternalFilterPass: true,
-  fillOperation: true, onCellValueChanged: true,
+  fillOperation: true, tabToNextCell: true, navigateToNextCell: true, onCellValueChanged: true,
   onSelectionChanged: true, onSortChanged: true, onColumnsChanged: true,
   onPaginationChanged: true, onError: true, onFilterChanged: true,
   onQuickFilterFindChanged: true, onHistoryChanged: true, onColumnWidthsChanged: true,
@@ -2733,8 +2782,8 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
  * it follows the live lists automatically. Changing one of these on a mounted grid has no effect;
  * the grid must be created again.
  *
- * Event callbacks (`onCellClicked`, …), `onBeforeCellCommit`, `fillOperation` and `multiColumnMenu`
- * are in this list because the core reads them once; the framework bindings bridge them so the
+ * Event callbacks (`onCellClicked`, …), `onBeforeCellCommit`, `fillOperation`, `tabToNextCell`,
+ * `navigateToNextCell` and `multiColumnMenu` are in this list because the core reads them once; the framework bindings bridge them so the
  * latest prop/input is always called, and exempt them from their creation-only warning.
  */
 export const CREATION_ONLY_OPTION_KEYS: readonly (keyof GridOptions)[] = (

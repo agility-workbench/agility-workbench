@@ -373,6 +373,63 @@ export const SCENARIOS = [
     },
   },
 
+  // Finding #53: Tab walks the editors, bringing virtualized columns in as it goes, and wraps.
+  {
+    name: "editing-tab",
+    directions: ["ltr", "rtl"],
+    config: { ...HUGE, editing: true },
+    async run(t) {
+      const at = async () => { const c = await t.api("api.getEditingCell()"); return c && `${c.rowId}.${c.colId}`; };
+      const expectAt = async (cell, what) => {
+        await t.settle();
+        t.expectEqual(await at(), cell, what);
+        const e = await t.q("editor");
+        // onScreen measures against the centre section; the pinned columns are always in view.
+        const pinned = /\.(region|country|margin|notes)$/.test(cell);
+        t.expect(e.open && e.focused && (pinned || e.onScreen), `the editor in ${cell} is on screen and focused`, e);
+      };
+      await t.step("tab-through-columns", async () => {
+        await t.api(`api.startEditingCell({ rowId: "r2", colId: "c01" })`);
+        await t.settle();
+        for (let i = 2; i <= 14; i++) await t.page.press("Tab");
+        await expectAt("r2.c14", "thirteen Tabs open the editor thirteen columns on");
+        const v = await t.q("virtualization", 50);
+        for (const p of v.problems) t.expect(false, `${p.id}: ${p.message}`, p.details);
+      });
+      await t.step("shift-tab-back", async () => {
+        for (let i = 0; i < 13; i++) await t.page.press("Tab", { modifiers: ["Shift"] });
+        await expectAt("r2.c01", "Shift+Tab walks back");
+      });
+      await t.step("wraps-to-the-next-row", async () => {
+        await t.api(`api.startEditingCell({ rowId: "r2", colId: "notes" })`);
+        await t.settle();
+        await t.page.press("Tab");
+        await expectAt("r3.region", "Tab on the last column opens the first one of the next row");
+        await t.page.press("Tab", { modifiers: ["Shift"] });
+        await expectAt("r2.notes", "Shift+Tab goes back over the row edge");
+      });
+      // The same moves with the arrow keys, faster than the header's scroll echo comes back.
+      await t.step("fast-arrows-keep-the-cursor-in-view", async () => {
+        await t.page.press("Escape");
+        await t.page.click(await t.q("cellPoint", 1, C(1)));
+        for (let i = 0; i < 14; i++) await t.page.press(t.rtl ? "ArrowLeft" : "ArrowRight");
+        await t.settle();
+        const { active } = await t.api("api.getSelection()");
+        t.expectEqual([active.row, active.colIdx], [1, C(15)], "fourteen arrow presses move fourteen columns");
+        const cell = await t.q("cellRect", 1, C(15));
+        const box = await t.q("centerBox");
+        t.expect(!!cell && cell.left >= box.left - 1 && cell.right <= box.right + 1, "the active cell is in view", { cell, box });
+      });
+      await t.step("tab-leaves-the-grid", async () => {
+        await t.page.press("Tab");
+        await t.settle();
+        t.expect(!(await t.q("editor")).open, "outside an editor Tab opens nothing", {});
+        t.expect(!(await t.page.evaluate("document.activeElement === document.querySelector('.pte-root')")),
+          "outside an editor Tab leaves the grid root", {});
+      });
+    },
+  },
+
   /* -------------------------------------------------------------- column resize ------------ */
   {
     name: "column-resize",

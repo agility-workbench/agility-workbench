@@ -208,6 +208,8 @@ export class AwbGrid<TData = any> implements OnDestroy {
   readonly isExternalFilterPresent = input<GridOptions<TData>["isExternalFilterPresent"]>();
   readonly doesExternalFilterPass = input<GridOptions<TData>["doesExternalFilterPass"]>();
   readonly fillOperation = input<GridOptions<TData>["fillOperation"]>();
+  readonly tabToNextCell = input<GridOptions<TData>["tabToNextCell"]>();
+  readonly navigateToNextCell = input<GridOptions<TData>["navigateToNextCell"]>();
   readonly readOnlyEdit = input<GridOptions["readOnlyEdit"]>();
   readonly pinnedRowsEditable = input<GridOptions["pinnedRowsEditable"]>();
   readonly suppressKeyboardEdit = input<GridOptions["suppressKeyboardEdit"]>();
@@ -488,6 +490,15 @@ export class AwbGrid<TData = any> implements OnDestroy {
       options.fillOperation = (params) => {
         const operation = this.fillOperation();
         return operation ? this.zone.run(() => operation(params)) : undefined;
+      };
+      // Absent hooks return undefined, which core reads as "the default".
+      options.tabToNextCell = (params) => {
+        const hook = this.tabToNextCell();
+        return hook ? this.zone.run(() => hook(params)) : undefined;
+      };
+      options.navigateToNextCell = (params) => {
+        const hook = this.navigateToNextCell();
+        return hook ? this.zone.run(() => hook(params)) : undefined;
       };
 
       // createGrid applies columnDefs and rowData right after init, in the same synchronous

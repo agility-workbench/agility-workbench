@@ -129,6 +129,42 @@ const options = {
 } satisfies GridOptions;
 ```
 
+### Where Tab and the arrow keys go
+
+Tab in an editor commits, then opens the next editable cell: cells that cannot be edited, group
+rows and cells covered by a `colSpan` are skipped, and the end of a row wraps to the next one.
+Shift+Tab goes back the same way. When no editable cell is left, the cursor stays on the cell just
+edited. The search covers the rows on the current page, and pinned rows when `pinnedRowsEditable`
+is on. With `suppressKeyboardEdit`, Tab moves to that cell without opening it, and with
+`moveAfterEdit: false` it commits in place.
+
+Outside an editor, Tab leaves the grid, so keyboard users can reach the rest of the page.
+
+Two callbacks change this. Each receives `previousCell` and the grid's own `nextCell` (or `null`),
+and returns a cell to go to, `null` to not move, or nothing for the default:
+
+```ts
+const options = {
+  // Tab outside an editor walks the cells too. After the last cell nextCell is null, which lets
+  // Tab leave the grid.
+  tabToNextCell: ({ nextCell }) => nextCell,
+
+  // ArrowUp on the top row stays there instead of entering the header.
+  navigateToNextCell: ({ nextCell, direction }) =>
+    direction === "up" && !nextCell ? null : undefined,
+} satisfies GridOptions;
+```
+
+`tabToNextCell` also receives `backwards` (Shift+Tab) and `editing`. While editing, the cell it
+returns opens for editing if it is editable. Keep a way out: a callback that always returns a cell
+outside an editor traps keyboard users in the grid.
+
+`navigateToNextCell` is called for plain arrow keys only, not for Shift+arrow (which extends the
+range) or Ctrl/Cmd+arrow (which jumps a block). `direction` is the arrow pressed, and `nextCell`
+already accounts for the text direction.
+
+### API-only editing
+
 Use `editTrigger: "none"` with `suppressKeyboardEdit: true` for API-only
 editing:
 
@@ -220,7 +256,7 @@ the column's `valueParser` (or the built-in parser for its `type`), or
   readers. `reject("message")` supplies it; a plain `REJECT` or a parser
   refusal uses the `invalidCellValue` locale text ("Invalid value");
 - Enter, Tab, blur or `api.stopEditing()` retries; Escape cancels and the cell
-  keeps its old value. Enter and Tab do not move the active cell until a
+  keeps its old value. Enter and Tab do not move on until a
   commit succeeds.
 
 ```ts

@@ -180,6 +180,44 @@ export class SelectionModel {
     return null;
   }
 
+  /**
+   * The cell one arrow step away from `from`, without moving the cursor. Null at an edge, and for a
+   * sideways step out of a row whose only stop is its checkbox cell.
+   */
+  peekStep(from: CellPos, dir: NavDir): CellPos | null {
+    if (dir === "left" || dir === "right") {
+      if (this.isCheckboxOnlyStop(from)) return null;
+      const colIdx = this.stepNavigableColumn(from.colIdx, dir === "left" ? -1 : 1, from.rowPinned);
+      return colIdx == null ? null : { ...from, colIdx };
+    }
+    const next = this.stepVertical(from, dir === "up" ? -1 : 1);
+    return next.row === from.row && this.sameRegion(next, from) ? null : next;
+  }
+
+  /**
+   * The columns a reading-order walk (Tab) stops at in one row, in order. Pinned bands have no
+   * row-number stop.
+   */
+  navigableColIndexes(rowPinned?: "top" | "bottom"): number[] {
+    return this.leafColumns()
+      .map((col, idx) => (this.isNavigableColumn(col) && !(rowPinned && this.isRowNumberColumn(col)) ? idx : -1))
+      .filter(idx => idx >= 0);
+  }
+
+  /** The next row that takes the cell cursor (data columns), or null past the last one. */
+  peekRow(from: CellPos, direction: 1 | -1): CellPos | null {
+    return this.peekStep({ ...from, colIdx: this.firstDataColIdx() }, direction < 0 ? "up" : "down");
+  }
+
+  /** Whether the cursor may rest on this cell (see moveActiveToPosition's refusals). */
+  canHoldCursor(position: CellPos): boolean {
+    const column = this.leafColumns()[position.colIdx];
+    if (!this.isNavigableColumn(column)) return false;
+    if (position.rowPinned) return !this.isRowNumberColumn(column);
+    if (this.deps.isRowSelectable(position.row)) return true;
+    return this.isCheckboxColumn(column) && this.isCheckboxOnlyStop(position);
+  }
+
   private maxRow(): number {
     return this.deps.getRowModel().getViewCount() - 1;
   }
