@@ -1,7 +1,7 @@
 /**
- * Excel export round (1.24): cell styles with fonts/fills/borders, class-mapped `excelStyles`,
- * `headerStyle` and `autoFilter` (#97). Every workbook is read back with exceljs, so the
- * assertions hold for what a spreadsheet reader sees.
+ * Excel export round (1.24): sheet names and multi-sheet workbooks (#96), cell styles with
+ * fonts/fills/borders, class-mapped `excelStyles`, `headerStyle` and `autoFilter` (#97). Every
+ * workbook is read back with exceljs, so the assertions hold for what a spreadsheet reader sees.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import ExcelJS from "exceljs";
@@ -10,6 +10,8 @@ import { GridCore } from "../core/core";
 import { ExportRenderer } from "./exportRenderer";
 import { ColumnType, type ColDef } from "../interfaces/column";
 import { ITextMeasurer } from "../interfaces/iTextMeasure";
+import { sanitizeSheetName, uniqueSheetNames } from "../export/export";
+import type { ExcelSheetData } from "../interfaces/exportParams";
 
 const measurer: ITextMeasurer = { measure: (t: string) => t.length * 7 };
 
@@ -94,6 +96,69 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("#96 sheet names and multi-sheet workbooks", () => {
+  it("names the sheet from sheetName, defaulting to Export", async () => {
+    const exporter = makeExporter(makeGrid());
+    expect((await sheet(await exporter.getDataAsExcel())).name).toBe("Export");
+    expect((await sheet(await exporter.getDataAsExcel({ sheetName: "Q3 sales" }))).name).toBe("Q3 sales");
+  });
+
+  it("applies Excel's sheet-name rules", () => {
+    expect(sanitizeSheetName("a/b\\c?d*e[f]g:h")).toBe("a_b_c_d_e_f_g_h");
+    expect(sanitizeSheetName("'quoted'")).toBe("quoted");
+    expect(sanitizeSheetName("x".repeat(40))).toHaveLength(31);
+    expect(sanitizeSheetName("   ")).toBe("Export");
+    expect(sanitizeSheetName(undefined)).toBe("Export");
+    expect(uniqueSheetNames(["Data", "data", "Other", "DATA"])).toEqual(["Data", "data (2)", "Other", "DATA (3)"]);
+    expect(uniqueSheetNames(["y".repeat(31), "y".repeat(31)])[1]).toBe(`${"y".repeat(27)} (2)`);
+  });
+
+  it("captures each sheet when asked, so the grid can change between captures", async () => {
+    const core = makeGrid();
+    const exporter = makeExporter(core);
+    const all = exporter.getSheetDataForExcel({ sheetName: "All" })!;
+    core.dispatch({ type: "quickFilterSet", text: "Carol" } as any);
+    const blue = exporter.getSheetDataForExcel({ sheetName: "All" })!;
+    expect(all.name).toBe("All");
+
+    const wb = await workbook(await exporter.getMultipleSheetsAsExcel({ data: [all, blue] }));
+    expect(wb.worksheets.map(ws => ws.name)).toEqual(["All", "All (2)"]);
+    expect(wb.worksheets[0].rowCount).toBe(4); // header + three rows
+    expect(rowValues(wb.worksheets[1], 2)).toEqual(["Carol", "Blue", 30]);
+  });
+
+  it("writes sheets from different grids into one workbook, styles shared", async () => {
+    const a = makeExporter(makeGrid()).getSheetDataForExcel({ sheetName: "A", headerStyle: { fillColor: "#112233" } })!;
+    const b = makeExporter(makeGrid()).getSheetDataForExcel({ sheetName: "B", headerStyle: { fillColor: "#112233" } })!;
+    const bytes = await makeExporter(makeGrid()).getMultipleSheetsAsExcel({ data: [a, b] });
+    const wb = await workbook(bytes);
+    expect(wb.worksheets.map(ws => ws.name)).toEqual(["A", "B"]);
+    expect((wb.worksheets[1].getCell("A1").fill as any).fgColor.argb).toBe("FF112233");
+    // One solid fill entry serves both sheets.
+    expect((await part(bytes, "xl/styles.xml")).match(/patternType="solid"/g)).toHaveLength(1);
+  });
+
+  it("downloads the workbook, and refuses sheet data it did not build", async () => {
+    const exporter = makeExporter(makeGrid());
+    const s = exporter.getSheetDataForExcel()!;
+    await exporter.exportMultipleSheetsAsExcel({ data: [s], fileName: "book" });
+    expect(downloadNames).toEqual(["book.xlsx"]);
+    expect(downloads).toHaveLength(1);
+
+    await exporter.exportMultipleSheetsAsExcel({ data: [] });
+    expect(downloads).toHaveLength(1);
+
+    const forged = { kind: "excelSheet", name: "x" } as ExcelSheetData;
+    await expect(exporter.getMultipleSheetsAsExcel({ data: [forged] })).rejects.toThrow(/getSheetDataForExcel/);
+  });
+
+  it("keeps a captured sheet frozen", () => {
+    const s = makeExporter(makeGrid()).getSheetDataForExcel()!;
+    expect(Object.isFrozen(s)).toBe(true);
+    expect(Object.keys(s)).toEqual(["kind", "name"]);
+  });
 });
 
 describe("#97 Excel styling", () => {
@@ -201,13 +266,13 @@ describe("#97 Excel styling", () => {
       type: "aggregateModelSet",
       aggregateModels: [{ key: core.getColumnModel().getByColId("qty")!.instanceID, type: "sum" as any }],
     } as any);
-    const bytes = await makeExporter(core).getDataAsExcel({ autoFilter: true });
+    const bytes = await makeExporter(core).getDataAsExcel({ autoFilter: true, sheetName: "It's" });
     const xml = await part(bytes, "xl/worksheets/sheet1.xml");
     // Two header rows, three body rows, the footer on row 6 stays outside.
     expect(xml).toContain(`<autoFilter ref="A2:B5"/>`);
     expect(xml.indexOf("<autoFilter")).toBeLessThan(xml.indexOf("<mergeCells"));
     const wbXml = await part(bytes, "xl/workbook.xml");
-    expect(wbXml).toContain(`<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">&apos;Export&apos;!$A$2:$B$5</definedName>`);
+    expect(wbXml).toContain(`<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">&apos;It&apos;&apos;s&apos;!$A$2:$B$5</definedName>`);
     const ws = await sheet(bytes);
     expect(ws.autoFilter).toBe("A2:B5");
   });

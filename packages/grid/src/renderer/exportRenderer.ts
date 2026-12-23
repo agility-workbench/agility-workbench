@@ -7,13 +7,16 @@ import {
   exportCSV as downloadCSV,
   exportExcel as downloadExcel,
   buildCSV,
+  buildMultiSheetXlsx,
+  buildSheetData,
   buildXlsx,
   CsvWriteOptions,
+  downloadXlsx,
   ExportConfig,
   ExportOptions,
   ExportScope,
 } from "../export/export";
-import type { ExcelExportRowType } from "../interfaces/exportParams";
+import type { ExcelExportRowType, ExcelMultipleSheetsParams, ExcelSheetData } from "../interfaces/exportParams";
 import type { CellClassParams } from "../interfaces/column";
 import type { RowPinnedPosition, RowPresentation } from "../interfaces/gridOptions";
 
@@ -104,6 +107,24 @@ export class ExportRenderer {
 
   exportExcel(options: ExportOptions = {}) {
     this.performExport("excel", options);
+  }
+
+  /** Capture the current view as one worksheet. null if nothing to export. */
+  getSheetDataForExcel(options: ExportOptions = {}): ExcelSheetData | null {
+    const config = this.buildExportConfig(options);
+    if (!config) return null;
+    return buildSheetData(config);
+  }
+
+  /** One workbook from captured sheets. null when there are none. */
+  async getMultipleSheetsAsExcel(params: ExcelMultipleSheetsParams): Promise<Uint8Array | null> {
+    if (!params?.data?.length) return null;
+    return buildMultiSheetXlsx(params.data);
+  }
+
+  async exportMultipleSheetsAsExcel(params: ExcelMultipleSheetsParams): Promise<void> {
+    const bytes = await this.getMultipleSheetsAsExcel(params);
+    if (bytes) downloadXlsx(bytes, params.fileName ?? "grid-export.xlsx");
   }
 
   /** Build the CSV text for the current state + options without downloading. null if nothing to export. */
@@ -248,7 +269,7 @@ export class ExportRenderer {
   private commonExportConfig(options: ExportOptions): Pick<
     ExportConfig,
     "columnIds" | "includeHeaders" | "processCellForExcel" | "columnTree" | "columnWidths" | "groupLabel"
-    | "groupCellValue" | "aggFuncs" | "excelStyles" | "cellClasses" | "headerStyle"
+    | "groupCellValue" | "aggFuncs" | "sheetName" | "excelStyles" | "cellClasses" | "headerStyle"
     | "autoFilter" | keyof CsvWriteOptions
   > {
     return {
@@ -256,6 +277,7 @@ export class ExportRenderer {
       includeHeaders: options.includeHeaders,
       processCellForExcel: options.processCellForExcel,
       // Excel-only workbook options; the CSV writer never reads them.
+      sheetName: options.sheetName,
       excelStyles: options.excelStyles,
       cellClasses: options.excelStyles ? this.buildCellClassResolver() : undefined,
       headerStyle: options.headerStyle,

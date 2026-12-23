@@ -8,6 +8,8 @@ export type {
   ExcelBorderEdge,
   ExcelBorderLineStyle,
   ExcelStyleMap,
+  ExcelSheetData,
+  ExcelMultipleSheetsParams,
   CsvExportRowType,
   CsvExportCellParams,
   CsvExportCellProcessor,

@@ -16,6 +16,12 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   `cellClass`), with `processCellForExcel` merging over the result. `headerStyle` restyles the
   header rows, and `autoFilter: true` puts Excel's filter drop-downs on the last header row over
   the data rows. (Finding #97.)
+- **Sheet names and multi-sheet workbooks.** `sheetName` names the worksheet (Excel's naming
+  rules applied). `api.getSheetDataForExcel(params)` captures the current view as a sheet,
+  `api.exportMultipleSheetsAsExcel({ data, fileName })` downloads one workbook holding several
+  captures, from one grid or several, and `api.getMultipleSheetsAsExcel` returns its bytes. A
+  repeated name gets ` (2)`, ` (3)`… The export page shows how to write every sheet tab into one
+  workbook. (Finding #96.)
 
 ## 1.23.0 — 2026-12-22
 

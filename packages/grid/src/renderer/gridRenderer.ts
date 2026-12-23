@@ -5,6 +5,7 @@ import { ActiveDescendantTracker, headerAriaRowCount } from "./aria";
 import { centerCellAt, RowPoolDef } from "./types";
 import { isTrue } from "../misc";
 import { ExportOptions } from "../export/export";
+import type { ExcelMultipleSheetsParams, ExcelSheetData } from "../interfaces/exportParams";
 import { ServerSideAggregationSource } from "../ssrm/serverSide";
 import { IServerSideDataSource } from "../interfaces/serverSide";
 import { ServerSideRefreshOptions } from "../interfaces/iRowModel";
@@ -462,6 +463,9 @@ export class GridRenderer {
         exportExcel: (p: ExportOptions) => void;
         getDataAsCsv: (p: ExportOptions) => string | null;
         getDataAsExcel: (p: ExportOptions) => Promise<Uint8Array | null>;
+        getSheetDataForExcel: (p: ExportOptions) => ExcelSheetData | null;
+        exportMultipleSheetsAsExcel: (p: ExcelMultipleSheetsParams) => Promise<void>;
+        getMultipleSheetsAsExcel: (p: ExcelMultipleSheetsParams) => Promise<Uint8Array | null>;
       }) => void;
     };
     apiWithExporter.setExporter?.({
@@ -469,6 +473,9 @@ export class GridRenderer {
       exportExcel: (params) => this._exportRenderer.exportExcel(params),
       getDataAsCsv: (params) => this._exportRenderer.getDataAsCsv(params),
       getDataAsExcel: (params) => this._exportRenderer.getDataAsExcel(params),
+      getSheetDataForExcel: (params) => this._exportRenderer.getSheetDataForExcel(params),
+      exportMultipleSheetsAsExcel: (params) => this._exportRenderer.exportMultipleSheetsAsExcel(params),
+      getMultipleSheetsAsExcel: (params) => this._exportRenderer.getMultipleSheetsAsExcel(params),
     });
     this._columnMenuOpener = new ColumnMenuOpener({
       core: this.core,

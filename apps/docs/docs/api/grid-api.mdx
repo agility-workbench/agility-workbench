@@ -461,6 +461,9 @@ like the grid around them. See [Localization](../examples/localization.mdx).
 | `exportDataAsExcel(params?)` | Download the view as an `.xlsx` workbook |
 | `getDataAsCsv(params?)` | The CSV text, without downloading |
 | `getDataAsExcel(params?)` | The `.xlsx` bytes, without downloading |
+| `getSheetDataForExcel(params?)` | Capture the view now as one worksheet for a multi-sheet workbook; `null` when there is nothing to export |
+| `exportMultipleSheetsAsExcel({ data, fileName? })` | Download one workbook holding the captured sheets, in order |
+| `getMultipleSheetsAsExcel({ data })` | That workbook's bytes, without downloading |
 
 The `get*` methods return content for custom upload, encryption, or storage. All of them take
 the parameters in [CSV and Excel export](../examples/export.mdx#download-csv-or-excel).

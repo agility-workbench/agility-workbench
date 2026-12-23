@@ -74,6 +74,7 @@ parameters:
 | `excelStyles` | | Excel only: styles by CSS class name; see [Styles from cell classes](#styles-from-cell-classes) |
 | `headerStyle` | | Excel only: merges over the header's bold, centered style |
 | `autoFilter` | `false` | Excel only: filter drop-downs on the header row |
+| `sheetName` | `"Export"` | Excel only: the worksheet's name |
 
 The CSV-only parameters follow in [CSV options](#csv-options).
 
@@ -154,6 +155,43 @@ api.exportDataAsExcel({
 puts Excel's filter drop-downs on the last header row, covering every exported column and every
 row down to the last data row. The aggregate footer stays outside the range. It needs
 `includeHeaders`.
+
+## Sheet names and several sheets
+
+`sheetName` names the worksheet. Excel's rules apply: `\ / ? * [ ] :` become `_`, a leading or
+trailing `'` is dropped, and the name is cut to 31 characters.
+
+To write several views into one workbook, capture each as a sheet, then export the list:
+
+```ts
+const sheets = [api.getSheetDataForExcel({ sheetName: "All orders" })];
+
+api.setFilterModel([{ colId: "status", filters: [{ type: FilterType.EQ, values: ["open"] }] }]);
+sheets.push(api.getSheetDataForExcel({ sheetName: "Open" }));
+
+await api.exportMultipleSheetsAsExcel({ data: sheets, fileName: "orders" });
+```
+
+`getSheetDataForExcel` builds the sheet when it is called and takes the same parameters as
+`exportDataAsExcel`, so the grid can change between captures. Sheets can come from different
+grids. A name used twice (Excel compares names without case) gets ` (2)`, ` (3)`… on its later
+uses. `getMultipleSheetsAsExcel` returns the bytes instead of downloading.
+
+The grid's [sheet tabs](./sheets.mdx) each hold a view state, so exporting every tab means
+applying each tab's state in turn:
+
+```ts
+const original = api.captureViewState();
+const data = tabs.flatMap(tab => {
+  if (tab.state) api.applyViewState(tab.state);
+  return api.getSheetDataForExcel({ sheetName: tab.name }) ?? [];
+});
+api.applyViewState(original);
+await api.exportMultipleSheetsAsExcel({ data, fileName: "workbook" });
+```
+
+Applying a state changes the grid like any other call, so your listeners see each tab's filter,
+sort and column events as it is applied.
 
 ## CSV options
 

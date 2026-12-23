@@ -20,6 +20,7 @@ import type {
   ExcelBorderEdge,
   ExcelExportCellStyle,
   ExcelExportRowType,
+  ExcelSheetData,
   ExcelStyleMap,
   ExportParams,
 } from "../interfaces/exportParams";
@@ -147,6 +148,8 @@ export interface ExportConfig extends CsvWriteOptions {
   groupCellValue?: (col: Column, node: IRowNode) => GroupCellValue;
   /** Public, Excel-only customization hook forwarded by ExportRenderer. */
   processCellForExcel?: ExcelExportCellProcessor;
+  /** Worksheet name (sanitized by {@link sanitizeSheetName}); "Export" when omitted. */
+  sheetName?: string;
   /** Excel styles by CSS class name, applied through {@link cellClasses}. */
   excelStyles?: ExcelStyleMap;
   /**
@@ -746,6 +749,39 @@ const mergeExcelCellStyle = (
     borders: next.borders || base?.borders ? { ...base?.borders, ...next.borders } : undefined,
     alignment: next.alignment || base?.alignment ? { ...base?.alignment, ...next.alignment } : undefined,
   };
+};
+
+/**
+ * Excel's sheet-name rules: no `\ / ? * [ ] :`, no leading or trailing `'`, at most 31 characters,
+ * not empty. Invalid characters become `_`; an empty result falls back to `fallback`.
+ */
+export const sanitizeSheetName = (name: string | undefined, fallback = "Export"): string => {
+  const cleaned = String(name ?? "")
+    .replace(/[\\/?*[\]:]/g, "_")
+    .replace(/[\u0000-\u001f]/g, "")
+    .trim()
+    .replace(/^'+|'+$/g, "")
+    .slice(0, 31)
+    .replace(/'+$/g, "")
+    .trim();
+  return cleaned || fallback;
+};
+
+/**
+ * Names a workbook's sheets apart: Excel compares names case-insensitively, so a later duplicate
+ * gets ` (2)`, ` (3)`… (cut to fit 31 characters).
+ */
+export const uniqueSheetNames = (names: readonly string[]): string[] => {
+  const used = new Set<string>();
+  return names.map(name => {
+    let candidate = name;
+    for (let n = 2; used.has(candidate.toLowerCase()); n++) {
+      const suffix = ` (${n})`;
+      candidate = name.slice(0, 31 - suffix.length) + suffix;
+    }
+    used.add(candidate.toLowerCase());
+    return candidate;
+  });
 };
 
 /** The class-mapped style of one data cell, over its default (number-format) style. */
@@ -1738,7 +1774,7 @@ const buildSheetModel = (config: ExportConfig): SheetModel => {
       : undefined;
 
     return {
-      name: "Export",
+      name: sanitizeSheetName(config.sheetName),
       rows: sheetRows,
       rowMeta,
       columns: columns.map(col => ({ width: toExcelWidth(col, config) })),
@@ -1754,6 +1790,29 @@ const buildSheetModel = (config: ExportConfig): SheetModel => {
 /** Build the .xlsx bytes for a config, without downloading. */
 export const buildXlsx = async (config: ExportConfig): Promise<Uint8Array> =>
   writeXlsx({ sheets: [buildSheetModel(config)] });
+
+// The built sheet behind each handle `buildSheetData` gave out. A handle is opaque to callers, so
+// the model never rides on it where it could be changed.
+const sheetModels = new WeakMap<ExcelSheetData, SheetModel>();
+
+/** Capture a config as one worksheet for {@link buildMultiSheetXlsx}. */
+export const buildSheetData = (config: ExportConfig): ExcelSheetData => {
+  const model = buildSheetModel(config);
+  const handle: ExcelSheetData = Object.freeze({ kind: "excelSheet" as const, name: model.name });
+  sheetModels.set(handle, model);
+  return handle;
+};
+
+/** One workbook from captured sheets, in order; a duplicate name gets a ` (2)` suffix. */
+export const buildMultiSheetXlsx = async (data: readonly ExcelSheetData[]): Promise<Uint8Array> => {
+  const models = data.map(handle => {
+    const model = sheetModels.get(handle);
+    if (!model) throw new TypeError("Excel export: sheet data must come from getSheetDataForExcel.");
+    return model;
+  });
+  const names = uniqueSheetNames(models.map(model => model.name));
+  return writeXlsx({ sheets: models.map((model, i) => ({ ...model, name: names[i] })) });
+};
 
 /** Hand finished .xlsx bytes to the browser as a download. */
 export const downloadXlsx = (bytes: Uint8Array, fileName = "grid-export.xlsx"): void => {

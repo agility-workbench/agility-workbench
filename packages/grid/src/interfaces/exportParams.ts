@@ -153,6 +153,12 @@ export interface ExportParams<TData = any> {
    */
   processCellForExcel?: ExcelExportCellProcessor<TData>;
   /**
+   * Excel only. Worksheet name. Defaults to `"Export"`. Excel's rules are applied: the characters
+   * `\ / ? * [ ] :` become `_`, a leading or trailing `'` is dropped, the name is cut to 31
+   * characters, and an empty result falls back to the default.
+   */
+  sheetName?: string;
+  /**
    * Excel only. Styles for data cells by CSS class name: a body or pinned cell takes the style of
    * every class the grid gives it on screen, namely the row's classes (`getRowClass`, the row
    * presentation's `rowClass`), then the cell's (the row presentation's `cellClass`, then the
@@ -225,6 +231,30 @@ export interface ExportParams<TData = any> {
    * {@link prependContent}.
    */
   appendContent?: CsvExtraContent;
+}
+
+/**
+ * One worksheet captured by {@link IGridAPI.getSheetDataForExcel}: the grid's view as it was when
+ * captured, ready to be written alongside other sheets by
+ * {@link IGridAPI.exportMultipleSheetsAsExcel}. Opaque: build it with the API, don't construct or
+ * change it.
+ */
+export interface ExcelSheetData {
+  readonly kind: "excelSheet";
+  /** The sheet's name, as {@link ExportParams.sheetName} resolved it. */
+  readonly name: string;
+}
+
+/** Options for {@link IGridAPI.exportMultipleSheetsAsExcel} / `getMultipleSheetsAsExcel`. */
+export interface ExcelMultipleSheetsParams {
+  /**
+   * The sheets, in tab order, each from `getSheetDataForExcel` (of this grid or another). Two
+   * sheets with the same name (Excel compares names case-insensitively) are told apart by a
+   * ` (2)`, ` (3)`… suffix on the later ones.
+   */
+  data: readonly ExcelSheetData[];
+  /** Output filename. Defaults to `"grid-export.xlsx"`; the extension is enforced. */
+  fileName?: string;
 }
 
 /**
