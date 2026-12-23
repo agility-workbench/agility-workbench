@@ -3,7 +3,7 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
-## Unreleased
+## 1.25.0 — 2026-12-23
 
 ### Features
 
@@ -14,13 +14,11 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   Two new options decide where keys go: `tabToNextCell` for Tab, in an editor and outside one, and
   `navigateToNextCell` for plain arrow keys. Outside an editor Tab still leaves the grid by default.
   (Finding #53.)
-
 - **Popup editors.** `ColDef.cellEditorPopup: true` opens a column's editor in a popup over the cell,
   so a tall editor is no longer cut off at the row height, and the `textarea` editor becomes
   resizable. The popup follows its cell, and keeps its text and focus while the cell is scrolled out
   of view. A custom editor can ask for a popup with the new optional `isPopup()` method, also on
   React handles and Angular components. (Finding #49.)
-
 - **Searchable select editor.** `cellEditor: "searchSelect"` opens a search box over the options, for
   lists too long for the browser's own dropdown: typing filters by label, the arrow keys move the
   highlight, and Enter, Tab or a click chooses. It takes the same `cellEditorParams.values` as
