@@ -185,7 +185,7 @@ export class ExportRenderer {
     }
 
     const scope = this.resolveExportScope(options);
-    const columns = this.params.leafColumns()?.length ? this.params.leafColumns().slice() : [];
+    const columns = this.exportColumns(options, scope);
     if (!columns.length) return null;
 
     const groupColumns = this.params.core.getRowGroupColumns();
@@ -543,6 +543,27 @@ export class ExportRenderer {
     }
 
     return { nodeIds: null, columnIds: undefined, includeGroupColumn: true };
+  }
+
+  /**
+   * The columns an export starts from: the displayed leaves, or every leaf in column order (hidden
+   * ones included) when the caller asks for all columns or names a hidden one in `columnIds`. A
+   * cell range keeps the displayed leaves, since its column indices count displayed columns.
+   */
+  private exportColumns(options: ExportOptions, scope: ExportScope): Column[] {
+    const displayed = this.params.leafColumns()?.length ? this.params.leafColumns().slice() : [];
+    if (scope === "selection" && this.params.selectionRange()) return displayed;
+    const columnModel = this.params.core.getColumnModel();
+    const everyLeaf = [
+      ...columnModel.getLeadingColumns(),
+      ...columnModel.getLeftColumns(),
+      ...columnModel.getCenterColumns(),
+      ...columnModel.getRightColumns(),
+    ].flatMap(col => col.getLeaves()).filter(col => !col.isInternal());
+    const ids = options.columnIds ?? [];
+    const namesHidden = ids.length > 0 && everyLeaf.some(col =>
+      col.hidden && (ids.includes(col.instanceID) || ids.includes(col.colId) || ids.includes(col.key)));
+    return options.allColumns || namesHidden ? everyLeaf : displayed;
   }
 
   /**

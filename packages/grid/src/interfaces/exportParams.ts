@@ -139,7 +139,10 @@ export interface ExportParams<TData = any> {
   scope?: ExportScope;
   /** Output filename. Auto-derived (e.g. "grid-all.xlsx") when omitted; the extension is enforced. */
   fileName?: string;
-  /** Restrict the export to these column instanceIDs / colIds / keys. */
+  /**
+   * Restrict the export to these column instanceIDs / colIds / keys. A hidden column named here is
+   * exported too, at its place in the column order (see {@link allColumns}).
+   */
   columnIds?: string[];
   /** Include the (hierarchical) header rows. Defaults to true. */
   includeHeaders?: boolean;
@@ -177,6 +180,12 @@ export interface ExportParams<TData = any> {
    * and the body rows (not the aggregate footer). Needs `includeHeaders`. Defaults to `false`.
    */
   autoFilter?: boolean;
+  /**
+   * Export every exportable column, hidden ones included, in column order. Defaults to `false`:
+   * the export holds the displayed columns. Naming a hidden column in {@link columnIds} exports it
+   * as well, without this flag. A cell-range selection always exports the range's own columns.
+   */
+  allColumns?: boolean;
   /**
    * CSV only (Excel ignores it). The text placed between fields. Defaults to `","`; `"\t"` (tab
    * separated values) and `";"` (what Excel expects in locales whose decimal mark is a comma) are

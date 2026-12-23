@@ -1,7 +1,8 @@
 /**
  * Excel export round (1.24): sheet names and multi-sheet workbooks (#96), cell styles with
- * fonts/fills/borders, class-mapped `excelStyles`, `headerStyle` and `autoFilter` (#97). Every
- * workbook is read back with exceljs, so the assertions hold for what a spreadsheet reader sees.
+ * fonts/fills/borders, class-mapped `excelStyles`, `headerStyle` and `autoFilter` (#97), hidden
+ * columns (#98). Every workbook is read back with exceljs, so the assertions hold for what a
+ * spreadsheet reader sees.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import ExcelJS from "exceljs";
@@ -282,5 +283,52 @@ describe("#97 Excel styling", () => {
     expect(await part(await exporter.getDataAsExcel({ autoFilter: true, includeHeaders: false }), "xl/worksheets/sheet1.xml"))
       .not.toContain("autoFilter");
     expect(await part(await exporter.getDataAsExcel(), "xl/workbook.xml")).not.toContain("definedName");
+  });
+});
+
+describe("#98 hidden columns", () => {
+  it("exports the displayed columns by default", async () => {
+    const ws = await sheet(await makeExporter(makeGrid()).getDataAsExcel());
+    expect(rowValues(ws, 1)).toEqual(["Name", "Team", "Qty"]);
+  });
+
+  it("exports every column with allColumns, hidden ones in column order", async () => {
+    const core = makeGrid({}, [
+      COLUMNS[0],
+      { ...COLUMNS[3] },
+      COLUMNS[1],
+      COLUMNS[2],
+    ]);
+    const exporter = makeExporter(core);
+    const ws = await sheet(await exporter.getDataAsExcel({ allColumns: true }));
+    expect(rowValues(ws, 1)).toEqual(["Name", "Secret", "Team", "Qty"]);
+    expect(rowValues(ws, 2)).toEqual(["Alice", "a1", "Red", 10]);
+    expect(exporter.getDataAsCsv({ allColumns: true })!.split("\n")[0]).toBe("Name,Secret,Team,Qty");
+  });
+
+  it("exports a hidden column named in columnIds", async () => {
+    const exporter = makeExporter(makeGrid());
+    expect(exporter.getDataAsCsv({ columnIds: ["name", "secret"] })).toBe("Name,Secret\nAlice,a1\nBob,b2\nCarol,c3");
+    const ws = await sheet(await exporter.getDataAsExcel({ columnIds: ["secret"] }));
+    expect(rowValues(ws, 1)).toEqual(["Secret"]);
+  });
+
+  it("still skips columns marked not exportable", async () => {
+    const core = makeGrid({}, [COLUMNS[0], { ...COLUMNS[3], exportable: false } as ColDef]);
+    expect(makeExporter(core).getDataAsCsv({ allColumns: true })).toBe("Name\nAlice\nBob\nCarol");
+  });
+
+  it("keeps a cell range to the displayed columns it covers", async () => {
+    const core = makeGrid();
+    core.dispatch({ type: "selectAll" });
+    const csv = makeExporter(core).getDataAsCsv({ scope: "selection", allColumns: true })!;
+    expect(csv.split("\n")[0]).toBe("Name,Team,Qty");
+  });
+
+  it("exports hidden columns of a grouped grid too", async () => {
+    const core = makeGrid();
+    core.dispatch({ type: "rowGroupSet", colIds: ["team"] });
+    const csv = makeExporter(core).getDataAsCsv({ allColumns: true, groupMode: "leaves" })!;
+    expect(csv.split("\n")[0]).toContain("Secret");
   });
 });

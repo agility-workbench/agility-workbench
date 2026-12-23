@@ -22,6 +22,10 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   captures, from one grid or several, and `api.getMultipleSheetsAsExcel` returns its bytes. A
   repeated name gets ` (2)`, ` (3)`… The export page shows how to write every sheet tab into one
   workbook. (Finding #96.)
+- **Export hidden columns.** `allColumns: true` exports every exportable column, hidden ones
+  included, in column order, and a hidden column named in `columnIds` is now exported rather than
+  dropped. Both CSV and Excel; a cell-range selection still exports the columns it covers.
+  (Finding #98.)
 
 ## 1.23.0 — 2026-12-22
 

@@ -67,7 +67,8 @@ parameters:
 | --- | --- | --- |
 | `fileName` | by scope: `grid-all`, `grid-selection` or `grid-columns`; a single column's label; `grid-pivot` in pivot mode | The download's name, with `.csv` or `.xlsx` |
 | `scope` | `"all"` | `"all"` the whole view, `"selection"` the selected cell range, `"selectedColumns"` the selected columns (see below) |
-| `columnIds` | every exportable visible column | Restrict the export to these columns, by colId or key |
+| `columnIds` | every exportable visible column | Restrict the export to these columns, by colId or key. A hidden column named here is exported too |
+| `allColumns` | `false` | Export every exportable column, hidden ones included, in column order |
 | `includeHeaders` | `true` | Write the header rows (all levels of a grouped header) |
 | `groupMode` | `"tree"` | For a row-grouped grid: `"tree"` writes group header rows with subtotals, `"leaves"` the data rows only. CSV always writes leaves |
 | `processCellForExcel` | | Excel only; see below |
@@ -192,6 +193,18 @@ await api.exportMultipleSheetsAsExcel({ data, fileName: "workbook" });
 
 Applying a state changes the grid like any other call, so your listeners see each tab's filter,
 sort and column events as it is applied.
+
+## Hidden columns
+
+An export holds the displayed columns. `allColumns: true` adds the hidden ones, each at its
+place in the column order. Naming a hidden column in `columnIds` exports it without the flag.
+A column with `exportable: false` is never exported, and a cell-range selection always exports
+the columns the range covers.
+
+```ts
+api.exportDataAsCsv({ allColumns: true });
+api.exportDataAsExcel({ columnIds: ["name", "internalCode"] }); // internalCode is hidden
+```
 
 ## CSV options
 
