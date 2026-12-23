@@ -50,6 +50,8 @@ const BRIDGED_PROPS: ReadonlySet<string> = new Set([
   "isExternalFilterPresent",
   "doesExternalFilterPass",
   "fillOperation",
+  "tabToNextCell",
+  "navigateToNextCell",
   "multiColumnMenu",
 ]);
 

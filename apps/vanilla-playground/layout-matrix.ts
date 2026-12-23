@@ -69,6 +69,9 @@ export interface LayoutMatrixConfig {
   rtl?: boolean;
   /** Every column editable (`defaultColDef.editable`), for the interaction probe's edit and fill steps. */
   editing?: boolean;
+  /** With `editing`: every editor opens in a popup (`cellEditorPopup`), a textarea on Notes
+   * and a searchable select of 300 values on Status. */
+  popupEditors?: boolean;
   /** `columnVirtualization` (creation-only); false renders every centre cell, the benchmark baseline. */
   columnVirtualization?: boolean;
   /** `floatingFilter: true`: the floating filter row under the header levels. */
@@ -109,6 +112,7 @@ export const LAYOUT_MATRIX_DEFAULTS: Required<LayoutMatrixConfig> = {
   headerWrap: false,
   rtl: false,
   editing: false,
+  popupEditors: false,
   columnVirtualization: true,
   domAutoHeight: false,
   floatingFilter: false,
@@ -352,6 +356,14 @@ function buildOptions(config: Required<LayoutMatrixConfig>, rows: Row[]): Create
   if (config.headerWrap) options.defaultColDef = { wrapHeaderText: true, autoHeaderHeight: true };
   if (!config.columnVirtualization) options.columnVirtualization = false;
   if (config.editing) options.defaultColDef = { ...options.defaultColDef, editable: true };
+  if (config.popupEditors) {
+    options.defaultColDef = { ...options.defaultColDef, cellEditorPopup: true };
+    const statuses = Array.from({ length: 300 }, (_, i) => `Status ${i + 1}`);
+    options.columnDefs = options.columnDefs!.map((def) =>
+      def.key === "notes" ? { ...def, cellEditor: "textarea" }
+        : def.key === "status" ? { ...def, cellEditor: "searchSelect", cellEditorParams: { values: statuses } }
+          : def);
+  }
   if (config.rowDrag) {
     options.rowDragManaged = true;
     const [first, ...rest] = options.columnDefs!;
@@ -681,6 +693,7 @@ const FIELDS: FieldSpec[] = [
   { key: "headerWrap", label: "Wrapped headers", kind: "bool" },
   { key: "rtl", label: "Right-to-left", kind: "bool" },
   { key: "editing", label: "Editable", kind: "bool" },
+  { key: "popupEditors", label: "Popup editors", kind: "bool" },
   { key: "rowDrag", label: "Row drag", kind: "bool" },
   { key: "domAutoHeight", label: "domLayout autoHeight", kind: "bool" },
   { key: "columnVirtualization", label: "Column virtualization", kind: "bool" },

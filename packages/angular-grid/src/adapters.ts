@@ -403,6 +403,7 @@ export class NgAdapters {
       isCancelBeforeStart?: () => boolean;
       isCancelAfterEnd?: () => boolean;
       getValidationMessage?: () => string | null | undefined;
+      isPopup?: () => boolean;
     };
     return class NgCellEditorAdapter implements ICellEditor {
       private el = document.createElement("div");
@@ -442,6 +443,10 @@ export class NgAdapters {
 
       getValidationMessage(): string | null | undefined {
         return this.mounted?.instance.getValidationMessage?.();
+      }
+
+      isPopup(): boolean {
+        return this.mounted?.instance.isPopup?.() ?? false;
       }
 
       destroy(): void {

@@ -28,6 +28,8 @@ export interface ReactCellEditorHandle {
    * the message shown and announced. Return null/undefined/"" to let the commit proceed.
    */
   getValidationMessage?: () => string | null | undefined;
+  /** Return true to open in a popup over the cell. The column's `cellEditorPopup` wins when set. */
+  isPopup?: () => boolean;
 }
 
 /**
@@ -92,6 +94,10 @@ function createReactEditorClass(Component: ReactCellEditor): CellEditorClass {
 
     getValidationMessage(): string | null | undefined {
       return this.handle.current?.getValidationMessage?.();
+    }
+
+    isPopup(): boolean {
+      return this.handle.current?.isPopup?.() ?? false;
     }
 
     destroy(): void {

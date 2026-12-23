@@ -23,6 +23,14 @@ export type FloatingPlacement = "top" | "bottom" | "left" | "right" | "auto";
 export type FloatingMode =
   /** Pinned to an anchor rectangle (a cell). Stable; supports interactive content. */
   | { kind: "anchored"; getAnchorRect: () => DOMRect | null; placement?: FloatingPlacement }
+  /**
+   * Lies over an anchor rectangle (a popup cell editor): its top inline-start corner on the
+   * anchor's, never smaller than the anchor, and kept inside the viewport rather than the grid, so
+   * an editor taller than a small grid is not squeezed into it. Always sticky: while the anchor is
+   * out of view the floater is parked off-screen, not hidden, so a focused control inside keeps
+   * both its focus and its text.
+   */
+  | { kind: "over"; getAnchorRect: () => DOMRect | null }
   /** Follows the pointer. Display-only (you can't click a floater you're chasing). */
   | { kind: "follow"; x: number; y: number };
 
@@ -52,6 +60,8 @@ export interface FloatingShowOptions {
 
 /** Margin kept between the floating element and the clamp-bounds edge. */
 const EDGE_MARGIN = 8;
+/** Where a parked floater goes. Fixed-position, so it adds no scrollable overflow. */
+const PARKED = "-20000px";
 
 export class FloatingAnchor {
   private overlay: HTMLDivElement | null = null;
@@ -157,6 +167,20 @@ export class FloatingAnchor {
     if (this.overlay) this.overlay.style.display = "none";
   }
 
+  /** Move the overlay out of the viewport without touching its visibility (see `kind: "over"`). */
+  private park(): void {
+    const overlay = this.overlay;
+    if (!overlay) return;
+    overlay.style.left = PARKED;
+    overlay.style.top = PARKED;
+    overlay.style.visibility = "inherit";
+  }
+
+  /** True while an `"over"` floater is parked because its anchor is out of view. */
+  isParked(): boolean {
+    return this.overlay?.style.left === PARKED;
+  }
+
   /** Tear down entirely. */
   destroy(): void {
     this.hide();
@@ -214,12 +238,23 @@ export class FloatingAnchor {
     if (!overlay || !opts) return;
 
     const offset = opts.offset ?? 8;
+    const over = opts.mode.kind === "over" ? opts.mode.getAnchorRect() : null;
+    if (opts.mode.kind === "over") {
+      if (!over) {
+        this.park();
+        return;
+      }
+      overlay.style.minWidth = `${over.width}px`;
+      overlay.style.minHeight = `${over.height}px`;
+    }
 
     // Measure the overlay while hidden (like MenuRenderer does) so width/height are real.
     overlay.style.visibility = "hidden";
     overlay.style.display = "block";
     const size = overlay.getBoundingClientRect();
-    const bounds = this.getBounds();
+    const bounds = over
+      ? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
+      : this.getBounds();
 
     let left: number;
     let top: number;
@@ -232,6 +267,9 @@ export class FloatingAnchor {
     if (opts.mode.kind === "follow") {
       left = rtl ? opts.mode.x - offset - size.width : opts.mode.x + offset;
       top = opts.mode.y + offset;
+    } else if (opts.mode.kind === "over") {
+      left = rtl ? over!.right - size.width : over!.left;
+      top = over!.top;
     } else {
       const rect = opts.mode.getAnchorRect();
       if (!rect) {

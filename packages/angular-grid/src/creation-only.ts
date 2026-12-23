@@ -12,6 +12,8 @@ const BRIDGED_INPUTS: ReadonlySet<string> = new Set([
   "isExternalFilterPresent",
   "doesExternalFilterPass",
   "fillOperation",
+  "tabToNextCell",
+  "navigateToNextCell",
   "multiColumnMenu",
 ]);
 

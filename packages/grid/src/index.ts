@@ -159,6 +159,8 @@ export type {
   FillTrigger,
   FillOperationParams,
   FillOperationResult,
+  TabToNextCellParams,
+  NavigateToNextCellParams,
   PaginationControl,
   PaginationControlsOptions,
   AggregateScopeControlOptions,

@@ -7,6 +7,7 @@ import { NumberCellEditor } from "./editors/numberCellEditor";
 import { DateCellEditor } from "./editors/dateCellEditor";
 import { BooleanCellEditor } from "./editors/booleanCellEditor";
 import { SelectCellEditor } from "./editors/selectCellEditor";
+import { SearchSelectCellEditor } from "./editors/searchSelectCellEditor";
 
 const BUILTIN: Record<CellEditorAlias, CellEditorClass> = {
   text: TextCellEditor,
@@ -15,6 +16,7 @@ const BUILTIN: Record<CellEditorAlias, CellEditorClass> = {
   date: DateCellEditor,
   boolean: BooleanCellEditor,
   select: SelectCellEditor,
+  searchSelect: SearchSelectCellEditor,
 };
 
 /** Default editor alias for a column type when the column doesn't set cellEditor explicitly. */
@@ -71,5 +73,6 @@ class FactoryEditorAdapter implements ICellEditor {
   isCancelBeforeStart(): boolean { return this.inner.isCancelBeforeStart?.() ?? false; }
   isCancelAfterEnd(): boolean { return this.inner.isCancelAfterEnd?.() ?? false; }
   getValidationMessage(): string | null | undefined { return this.inner.getValidationMessage?.(); }
+  isPopup(): boolean { return this.inner.isPopup?.() ?? false; }
   destroy(): void { this.inner.destroy?.(); }
 }

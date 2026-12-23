@@ -54,6 +54,8 @@ export class Column {
   valueParser?: (params: ValueParserParams) => any;
   cellEditor?: CellEditor;
   cellEditorParams?: any;
+  // Whether the editor opens in a popup; undefined lets the editor decide (ICellEditor.isPopup).
+  cellEditorPopup?: boolean;
   // Whether the column can edit at all: true for `editable: true` and for a function (decided per
   // row by isCellEditable). Column-level gates (the fill handle's grip) read this.
   editable: boolean = false;
@@ -210,6 +212,7 @@ export class Column {
     this.valueParser = col.valueParser;
     this.cellEditor = col.cellEditor;
     this.cellEditorParams = col.cellEditorParams;
+    this.cellEditorPopup = col.cellEditorPopup;
     this.editableCallback = typeof col.editable === "function" ? col.editable : undefined;
     this.editable = this.editableCallback != null || isTrue(col.editable);
     this.valueSetter = col.valueSetter;
@@ -519,6 +522,7 @@ export class Column {
     dup.valueParser = this.valueParser;
     dup.cellEditor = this.cellEditor;
     dup.cellEditorParams = this.cellEditorParams;
+    dup.cellEditorPopup = this.cellEditorPopup;
     dup.headerComponent = this.headerComponent;
     dup.headerCellComponent = this.headerCellComponent;
     dup.tooltipField = this.tooltipField;

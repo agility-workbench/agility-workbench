@@ -3,6 +3,41 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## 1.25.0 — 2026-12-23
+
+### Features
+
+- **Tab opens the next editable cell.** In an editor, Tab commits and opens the editor of the next
+  editable cell, skipping cells that cannot be edited and wrapping to the next row; Shift+Tab goes
+  back. **Behaviour change:** Tab used to move one cell to the right without opening an editor, and
+  stopped at the end of the row. When no editable cell is left the cursor stays on the edited cell.
+  Two new options decide where keys go: `tabToNextCell` for Tab, in an editor and outside one, and
+  `navigateToNextCell` for plain arrow keys. Outside an editor Tab still leaves the grid by default.
+  (Finding #53.)
+- **Popup editors.** `ColDef.cellEditorPopup: true` opens a column's editor in a popup over the cell,
+  so a tall editor is no longer cut off at the row height, and the `textarea` editor becomes
+  resizable. The popup follows its cell, and keeps its text and focus while the cell is scrolled out
+  of view. A custom editor can ask for a popup with the new optional `isPopup()` method, also on
+  React handles and Angular components. (Finding #49.)
+- **Searchable select editor.** `cellEditor: "searchSelect"` opens a search box over the options, for
+  lists too long for the browser's own dropdown: typing filters by label, the arrow keys move the
+  highlight, and Enter, Tab or a click chooses. It takes the same `cellEditorParams.values` as
+  `"select"`, async loaders included. New locale keys: `selectEditorSearch`, `selectEditorNoMatches`.
+  (Finding #50.)
+
+### Fixes
+
+- **Cell editors receive the grid API.** `ICellEditorParams.api` was always `null`; it is now the
+  grid API, as documented, and typed as `IGridAPI`. The select editor's "Loading…" text follows the
+  grid's locale again.
+- **`api.startEditingCell` opens an editor on a row far outside the rendered ones.** It scrolled to
+  the row but opened nothing, and `getEditingCell()` went on reporting the cell. A cell that cannot
+  be shown (on another page, for example) now ends the edit with `editingChanged`
+  `state: "cancelled"`.
+- **Fast keyboard moves across columns no longer scroll back.** Pressing Tab or an arrow key several
+  times within a frame or two could leave the active cell outside the visible columns, because the
+  header's copy of an earlier scroll position was applied to the body again.
+
 ## 1.24.0 — 2026-12-23
 
 ### Features

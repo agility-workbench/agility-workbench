@@ -17,7 +17,7 @@ navigation after commit, history, and spreadsheet-style clipboard workflows.
 
 ## Built-in editors
 
-Choose `text`, `number`, `date`, `boolean`, `select`, or `textarea`. If
+Choose `text`, `number`, `date`, `boolean`, `select`, `searchSelect`, or `textarea`. If
 `cellEditor` is omitted, the grid chooses from `ColumnType`. `valueParser`
 converts raw text before writing; typed editors can report already-parsed values.
 
@@ -41,6 +41,33 @@ const columnDefs: ColDef[] = [
 The select editor's `values` is a list of options, `"fromRows"` (the column's distinct values),
 or a loader that receives `{ col, row, success, error, signal }`: call `success(options)` or
 `error(err)`, and stop when `signal` aborts, which happens when the editor closes.
+
+### Searchable select
+
+`select` is the browser's own dropdown. For a long list, `searchSelect` takes the same `values` and
+opens a search box over the options, in a [popup](#popup-editors):
+
+```ts
+const column: ColDef = {
+  key: "country",
+  label: "Country",
+  editable: true,
+  cellEditor: "searchSelect",
+  cellEditorParams: {
+    values: [
+      { value: "DE", label: "Germany" },
+      { value: "JP", label: "Japan" },
+    ],
+  },
+};
+```
+
+Typing keeps the options whose label contains the text and highlights the first; the arrow keys and
+PageUp/PageDown move the highlight. Enter, Tab or a click chooses the highlighted option. Leaving any
+other way (Escape, a click elsewhere, `api.stopEditing()`) keeps the cell's value, and Enter on a
+search with no match is refused as an [invalid edit](#invalid-edits-keep-the-editor-open). To let
+users clear the cell, include an option such as `{ value: null, label: "None" }`. The texts are the
+`selectEditorSearch`, `selectEditorNoMatches` and `selectEditorLoading` locale keys.
 
 Without a `valueParser`, text is parsed by the column's `type` — and this
 applies to every path that carries text, not just the editors: paste, the fill
@@ -129,6 +156,42 @@ const options = {
 } satisfies GridOptions;
 ```
 
+### Where Tab and the arrow keys go
+
+Tab in an editor commits, then opens the next editable cell: cells that cannot be edited, group
+rows and cells covered by a `colSpan` are skipped, and the end of a row wraps to the next one.
+Shift+Tab goes back the same way. When no editable cell is left, the cursor stays on the cell just
+edited. The search covers the rows on the current page, and pinned rows when `pinnedRowsEditable`
+is on. With `suppressKeyboardEdit`, Tab moves to that cell without opening it, and with
+`moveAfterEdit: false` it commits in place.
+
+Outside an editor, Tab leaves the grid, so keyboard users can reach the rest of the page.
+
+Two callbacks change this. Each receives `previousCell` and the grid's own `nextCell` (or `null`),
+and returns a cell to go to, `null` to not move, or nothing for the default:
+
+```ts
+const options = {
+  // Tab outside an editor walks the cells too. After the last cell nextCell is null, which lets
+  // Tab leave the grid.
+  tabToNextCell: ({ nextCell }) => nextCell,
+
+  // ArrowUp on the top row stays there instead of entering the header.
+  navigateToNextCell: ({ nextCell, direction }) =>
+    direction === "up" && !nextCell ? null : undefined,
+} satisfies GridOptions;
+```
+
+`tabToNextCell` also receives `backwards` (Shift+Tab) and `editing`. While editing, the cell it
+returns opens for editing if it is editable. Keep a way out: a callback that always returns a cell
+outside an editor traps keyboard users in the grid.
+
+`navigateToNextCell` is called for plain arrow keys only, not for Shift+arrow (which extends the
+range) or Ctrl/Cmd+arrow (which jumps a block). `direction` is the arrow pressed, and `nextCell`
+already accounts for the text direction.
+
+### API-only editing
+
 Use `editTrigger: "none"` with `suppressKeyboardEdit: true` for API-only
 editing:
 
@@ -151,6 +214,35 @@ as Enter would, and an editor whose `isCancelAfterEnd()` returns true cancels.
 if it is refused, closes the editor as before. Both are no-ops when nothing is
 being edited; `api.getEditingCell()` says whether something is.
 
+## Popup editors
+
+An editor normally takes the place of the cell's content, so it has only the cell's space. Set
+`cellEditorPopup: true` to open it in a popup over the cell instead:
+
+```ts
+const columnDefs: ColDef[] = [
+  {
+    key: "notes",
+    label: "Notes",
+    editable: true,
+    cellEditor: "textarea",
+    cellEditorPopup: true,
+    cellEditorParams: { rows: 6 },
+  },
+];
+```
+
+The popup starts at the cell's size and grows with its content; the `textarea` editor also gets a
+grip to resize it. Everything else works as in the cell: Enter commits (Ctrl/Cmd+Enter in a
+textarea), Tab goes to the next editable cell, Escape cancels, and focus leaving the popup commits
+under `commitOnBlur`. The popup follows its cell when the grid scrolls. When the cell scrolls out of
+view the popup goes with it and keeps its text, and the next key press brings both back.
+
+A custom editor can ask for a popup itself by returning `true` from `isPopup()`; the column's
+`cellEditorPopup` wins when it is set. Enter, Tab and Escape reach the grid from anywhere in the
+popup, so an editor with several fields that wants Tab to move between them stops the event
+(`event.stopPropagation()`) in its own `keydown` handler.
+
 ## Custom editors
 
 ```ts
@@ -172,6 +264,9 @@ const column = {
   cellEditor: uppercaseEditor,
 } satisfies ColDef;
 ```
+
+An editor that commits on its own, such as a picker where a click is the choice, calls
+`params.api.stopEditing()`; `params.api.cancelEditing()` closes it without writing.
 
 The React and Angular bindings accept framework components in the same
 `cellEditor` slot, with editor handles for value, focus, and parse state.
@@ -202,7 +297,7 @@ const skuEditor = (params: ICellEditorParams) => {
 };
 ```
 
-React editors expose the same two methods on their imperative handle, Angular
+React editors expose these methods, and `isPopup()`, on their imperative handle, Angular
 editors as component methods. Validation that belongs to the column rather
 than to one editor fits better in its `valueParser` or in
 `onBeforeCellCommit`, where paste and fill also see it.
@@ -220,7 +315,7 @@ the column's `valueParser` (or the built-in parser for its `type`), or
   readers. `reject("message")` supplies it; a plain `REJECT` or a parser
   refusal uses the `invalidCellValue` locale text ("Invalid value");
 - Enter, Tab, blur or `api.stopEditing()` retries; Escape cancels and the cell
-  keeps its old value. Enter and Tab do not move the active cell until a
+  keeps its old value. Enter and Tab do not move on until a
   commit succeeds.
 
 ```ts

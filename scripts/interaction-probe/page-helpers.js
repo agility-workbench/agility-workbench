@@ -284,6 +284,22 @@
     };
   }
 
+  /** The popup editor's panel and the cell under it; `cell` is null while the cell is not rendered. */
+  function popupEditor() {
+    var panel = root().querySelector(".pte-cell-editor-popup");
+    if (!panel) return { open: false };
+    var cell = root().querySelector(".pte-cell-editing-popup");
+    var input = panel.querySelector("input, textarea, select");
+    var p = panel.getBoundingClientRect();
+    return {
+      open: true, panel: rect(panel), cell: cell ? rect(cell) : null,
+      focused: panel.contains(document.activeElement), inputFocused: document.activeElement === input,
+      value: input ? input.value : null, input: input ? rect(input) : null,
+      inViewport: p.left >= 0 && p.top >= 0 && p.right <= innerWidth && p.bottom <= innerHeight,
+      viewport: { w: innerWidth, h: innerHeight },
+    };
+  }
+
   function fillHandle() { return rect(root().querySelector(".pte-fill-handle")); }
   /** The row-drag grip of a body row (any section), or null. */
   function rowDragGrip(viewIdx) {
@@ -341,7 +357,7 @@
     root: function () { return !!root(); }, rtl: rtl, centerBox: centerBox, virtualization: virtualization,
     pinnedSnapshot: pinnedSnapshot, cellRect: cellRect, cellPoint: cellPoint, activeCell: activeCell,
     centerLeafIds: centerLeafIds, leafRect: leafRect, resizeHandleRect: resizeHandleRect, columnWidths: columnWidths,
-    stripState: stripState, menus: menus, viewport: viewport, editor: editor, fillHandle: fillHandle,
+    stripState: stripState, menus: menus, viewport: viewport, editor: editor, popupEditor: popupEditor, fillHandle: fillHandle,
     rowDragGrip: rowDragGrip, rowDropLine: rowDropLine, rowDragGhost: rowDragGhost,
     scrollState: scrollState, bandAlignment: bandAlignment,
   };

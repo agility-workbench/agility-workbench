@@ -54,6 +54,7 @@ import { COLUMN_CHANGE_ACTION_TYPES, GridAction } from "../events/action";
 import { IRowModelOnAggregatesParams, IRowModelOnRowsParams } from "@grid/interfaces/iRowModelListener";
 import { IServerSideDataSource } from "../interfaces/serverSide";
 import { SelectionModel, SubtreeSelectionState } from "./selectionModel";
+import { resolveColSpan } from "../renderer/body/colSpan";
 import { CellEdit, cellStep, GridHistoryState, HistoryEntry, HistoryModel, HistorySortItem, HistoryStep } from "./historyModel";
 import { CellPos, CellRef, RowSelectionState, SelectionRange, SelectionSnapshot } from "../interfaces/selection";
 import { ColumnChangeSource, GridEventColumnsChangedParams, GridEventFocusChangedParams, GridEventModelUpdatedParams, GridEventRowDragEndParams, RowDataUpdatedReason } from "../events/events";
@@ -525,6 +526,8 @@ export class GridCore implements IGridCore {
       isExternalFilterPresent: options.isExternalFilterPresent,
       doesExternalFilterPass: options.doesExternalFilterPass,
       fillOperation: options.fillOperation,
+      tabToNextCell: options.tabToNextCell,
+      navigateToNextCell: options.navigateToNextCell,
       onCellValueChanged: options.onCellValueChanged,
       onSelectionChanged: options.onSelectionChanged,
       onSortChanged: options.onSortChanged,
@@ -4174,6 +4177,120 @@ export class GridCore implements IGridCore {
       : undefined);
     if (pinned && !this.options.pinnedRowsEditable) return false;
     return col.isCellEditable(row, this.resolveCellRowPresentation(cell, row));
+  }
+
+  /* ----- Where Tab and the arrow keys go (#53) ----- */
+
+  /** The position a cell reference is displayed at right now, or null when it is not on view. */
+  private cellPosition(cell: CellRef): CellPos | null {
+    const col = this.resolveCellColumn(cell);
+    const colIdx = col ? this.columnModel.getLeaves().findIndex(c => c.instanceID === col.instanceID) : -1;
+    if (colIdx < 0) return null;
+    const viewIdx = cell.rowPinned ? null : this.getViewIndexForRowId(cell.rowId);
+    // A model row pinned into a band leaves its body slot, so a body index counts only for a row
+    // the body shows.
+    if (viewIdx != null && !this.isBodyRowPinned(cell.rowId)) return { row: viewIdx, colIdx };
+    const pinned = this.getDisplayedPinnedRowRef(cell.rowId);
+    return pinned ? { row: pinned.rowIndex, colIdx, rowPinned: pinned.position } : null;
+  }
+
+  /** The normalized reference for a displayed position; null for a row that is not loaded. */
+  private cellAtPosition(pos: CellPos): CellRef | null {
+    const col = this.columnModel.getLeaves()[pos.colIdx];
+    const rowId = pos.rowPinned
+      ? this.getDisplayedPinnedRow(pos.rowPinned, pos.row)?.id
+      : this.getRowIdAtViewIndex(pos.row);
+    if (!col || rowId == null) return null;
+    return this.normalizeCellRef({ rowId, colId: col.colId, rowPinned: pos.rowPinned }, col);
+  }
+
+  /** The active cell as a reference, or null (no active cell, or its row is not loaded). */
+  getActiveCellRef(): CellRef | null {
+    const active = this.selectionModel.getActiveCell();
+    return active ? this.cellAtPosition(active) : null;
+  }
+
+  /** The cell a plain arrow key would move to from `cell`; `dir` is logical ("right" = next). */
+  getAdjacentCell(cell: CellRef, dir: "up" | "down" | "left" | "right"): CellRef | null {
+    const from = this.cellPosition(cell);
+    const next = from && this.selectionModel.peekStep(from, dir);
+    return next ? this.cellAtPosition(next) : null;
+  }
+
+  /**
+   * The cell after (or before) `cell` in reading order: along the row, then on to the next row,
+   * through the pinned top band, the body's displayed rows and the pinned bottom band. Cells a
+   * `colSpan` neighbour covers are skipped, and so are group rows. With `editableOnly`, only cells
+   * an editor can open on count. Null past the last one; the walk also stops at a row the server
+   * has not sent, because what lies past it is unknown.
+   */
+  getNextTabCell(cell: CellRef, backwards: boolean, editableOnly: boolean): CellRef | null {
+    const from = this.cellPosition(cell);
+    if (!from) return null;
+    const leaves = this.columnModel.getLeaves();
+    const step = backwards ? -1 : 1;
+    let row: CellPos | null = from;
+    while (row) {
+      const { rowPinned }: CellPos = row;
+      const node = rowPinned
+        ? this.getDisplayedPinnedRow(rowPinned, row.row)
+        : this.rowModel.getRowNodeAtViewIndex(row.row);
+      if (!node) return null;
+      const sameRow = row === from;
+      let stops: number[] = !editableOnly
+        ? this.selectionModel.navigableColIndexes(rowPinned)
+        // The column's own flag first: one pass over the columns rules out most of them.
+        : node.isGroup ? [] : leaves.map((col, idx) => (col.editable ? idx : -1)).filter(idx => idx >= 0);
+      if (sameRow) stops = stops.filter(idx => (backwards ? idx < from.colIdx : idx > from.colIdx));
+      if (backwards) stops.reverse();
+      if (stops.length > 0) {
+        const covered = this.coveredColIndexes(node, row.row);
+        for (const colIdx of stops) {
+          if (covered.has(colIdx)) continue;
+          const pos: CellPos = { ...row, colIdx };
+          if (!this.selectionModel.canHoldCursor(pos)) continue;
+          const ref = this.cellAtPosition(pos);
+          if (!ref) continue;
+          if (!editableOnly || this.isResolvedCellEditable(ref, leaves[colIdx], node)) return ref;
+        }
+      }
+      row = this.selectionModel.peekRow(row, step);
+    }
+    return null;
+  }
+
+  /** Leaf indexes hidden behind a `colSpan` neighbour in this row (spans stay within a section). */
+  private coveredColIndexes(row: IRowNode, rowIndex: number): Set<number> {
+    const covered = new Set<number>();
+    const leaves = this.columnModel.getLeaves();
+    if (row.isGroup || !leaves.some(col => col.colSpan != null)) return covered;
+    let start = 0;
+    for (const section of [
+      this.columnModel.getLeftLeaves(), this.columnModel.getCenterLeaves(), this.columnModel.getRightLeaves(),
+    ]) {
+      for (let c = 0; c < section.length;) {
+        const col = section[c];
+        const raw = col.colSpan
+          ? col.colSpan({ value: col.getValue(row), data: row.data, rowId: row.id, rowIndex, colDef: col.col })
+          : 1;
+        const span = resolveColSpan(raw, section.length - c);
+        for (let k = 1; k < span; k++) covered.add(start + c + k);
+        c += span;
+      }
+      start += section.length;
+    }
+    return covered;
+  }
+
+  /**
+   * Move the active cell to a cell the application named (or the grid found). Returns false, and
+   * moves nothing, when the cell is not on view or cannot hold the cursor.
+   */
+  focusCellRef(cell: CellRef): boolean {
+    const pos = this.cellPosition(cell);
+    if (!pos || !this.selectionModel.canHoldCursor(pos)) return false;
+    this.dispatch({ type: "focusSet", viewIdx: pos.row, colIdx: pos.colIdx, rowPinned: pos.rowPinned, reason: "keyboard" });
+    return true;
   }
 
   // A5: run the application's pre-commit hook for one proposed write. The hook sees the stored

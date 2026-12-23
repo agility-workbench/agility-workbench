@@ -517,8 +517,13 @@ export interface GridLocaleText {
   rowsLoadedOther: string;
 
   // ---- Editors ----
-  /** The select cell editor's placeholder while its values load. */
+  /** The select cell editors' text while their values load. */
   selectEditorLoading: string;
+  /** Accessible name of the searchable select editor's search box, and its placeholder when the
+   * cell is empty. */
+  selectEditorSearch: string;
+  /** The searchable select editor's text when no option matches the search. */
+  selectEditorNoMatches: string;
   /** Shown on (and announced for) a cell whose edit was refused without a message of its own. */
   invalidCellValue: string;
 
@@ -1023,6 +1028,8 @@ export const DEFAULT_LOCALE_TEXT: GridLocaleText = {
 
   // Editors
   selectEditorLoading: "Loading…",
+  selectEditorSearch: "Search",
+  selectEditorNoMatches: "No matches",
   invalidCellValue: "Invalid value",
 
   // Cell renderers

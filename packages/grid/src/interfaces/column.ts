@@ -332,10 +332,17 @@ export interface ColDef<TData = any> {
   // refused.
   valueParser?: (params: ValueParserParams<TData>) => any;
   // The editor used when a cell in this column is edited. A built-in alias ("text" | "number" |
-  // "date" | "boolean" | "select" | "textarea"), a custom editor class, or a factory function.
+  // "date" | "boolean" | "select" | "searchSelect" | "textarea"), a custom editor class, or a factory function.
   // When omitted, a default is chosen from `type` (number→number, date→date, boolean→boolean,
   // else text).
   cellEditor?: CellEditor<TData>;
+  /**
+   * Open the editor in a popup over the cell instead of inside it. The popup starts at the cell's
+   * size and grows with its content, so a tall editor is not cut off at the row height; the
+   * `"textarea"` editor also becomes resizable. `false` keeps an editor in the cell that asks for a
+   * popup itself (`ICellEditor.isPopup`). When omitted, the editor decides.
+   */
+  cellEditorPopup?: boolean;
   /**
    * Writes an edited value back to the row. Called for every write path — editor commit,
    * `api.setCellValue`, paste, fill, clear, undo/redo — after `valueParser` and
@@ -350,7 +357,7 @@ export interface ColDef<TData = any> {
    * turns the row on). Defaults to true for a column that has a filter; `false` leaves its slot empty.
    */
   floatingFilter?: boolean;
-  // Config passed to the editor (e.g. { values } for the select editor).
+  // Config passed to the editor (e.g. { values } for the select editors).
   cellEditorParams?: any;
   formatterOptions?: FormatterOptions | ((params: FormatterOptionsParams) => FormatterOptions);
   /**

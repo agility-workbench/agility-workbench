@@ -120,6 +120,7 @@ export class GridRenderer {
   // setTooltipOptions so the React wrapper can reconfigure tooltips without remounting the grid.
   _tooltipOptions: boolean | TooltipOptions | undefined;
   _actionFrameFloating: FloatingAnchor;
+  _editorFloating: FloatingAnchor;
   _actionFrameRenderer: ActionFrameRenderer;
   _headerRenderer: HeaderRenderer;
   _paginationRenderer: PaginationRenderer;
@@ -424,7 +425,19 @@ export class GridRenderer {
         return { body: refs.body, center: refs.centerSpacer };
       },
     });
+    // Popup editors: above tooltips and the ActionFrame, below menus.
+    this._editorFloating = new FloatingAnchor(this.root, 9860);
     this._cellEditRenderer = new CellEditRenderer({
+      popup: this._editorFloating,
+      renderWindow: () => this._bodyWindowRenderer?.update(false),
+      findBodyCellEl: (rowId, colIdx) =>
+        findLiveCellElement(this.core, this._bodyViewportRenderer.getRefs().body, rowId, colIdx),
+      cellClip: (section, rowPinned) => {
+        const refs = this._bodyViewportRenderer.getRefs();
+        const vertical = (rowPinned ? this.root : refs.body).getBoundingClientRect();
+        const horizontal = (section === "center" ? refs.centerSpacer : this.root).getBoundingClientRect();
+        return { left: horizontal.left, right: horizontal.right, top: vertical.top, bottom: vertical.bottom };
+      },
       core: this.core,
       root: this.root,
       rowPool: () => this._rowPool,
@@ -435,7 +448,7 @@ export class GridRenderer {
       findPinnedCellEl: (position, rowIndex, colIdx) =>
         this._pinnedRowsRenderer?.findCellElement(position, rowIndex, colIdx) ?? null,
       repaintCell: (rowId, colId) => this._repaintCell(rowId, colId),
-      api: () => null,
+      api: () => this.api,
       announce: (message) => this._announcer.announce(message),
     });
     // `api.stopEditing()` with no value commits the open editor's own value (probed structurally,
@@ -598,7 +611,7 @@ export class GridRenderer {
         bodyWrapper.body.scrollTop += deltaY;
         if (deltaX) bodyWrapper.centerSpacer.scrollLeft += deltaX;
       },
-      onStickyRebuilt: () => this._actionFrameRenderer?.onWindowUpdate(),
+      onStickyRebuilt: () => this._followAnchoredCells(),
       onBandsRendered: () => this._refreshAriaCounts(),
     });
     const apiWithPinnedRows = this.api as unknown as {
@@ -882,7 +895,7 @@ export class GridRenderer {
         // without a pool rebuild.
         this._bodyWindowRenderer?.syncColumns();
         this._bodyWindowRenderer?.refreshFullWidthWidths();
-        this._actionFrameRenderer?.onWindowUpdate();
+        this._followAnchoredCells();
       },
       syncFlexViewport: () => this._syncFlexViewport(),
     });
@@ -925,7 +938,7 @@ export class GridRenderer {
         this._bodyWindowRenderer?.syncColumns();
         this._bodyWindowRenderer?.refreshFullWidthWidths();
         this._pinnedRowsRenderer.updateLayout();
-        this._actionFrameRenderer?.onWindowUpdate();
+        this._followAnchoredCells();
         // Last: a wider or narrower centre re-shares the flex columns (a no-op without any), and
         // the width pass that starts runs every step above again over the new widths.
         this._syncFlexViewport();
@@ -955,7 +968,7 @@ export class GridRenderer {
         // same frame-batched window update the vertical scroll uses (the echoes coalesce into it).
         this._scrollSyncRenderer.scheduleWindowUpdate(bodyWrapper.body);
         // The ActionFrame popover is position: fixed; horizontal scroll moves its cell under it.
-        this._actionFrameRenderer?.onWindowUpdate();
+        this._followAnchoredCells();
       },
       // The body's vertical scroll and the centre section's horizontal offset, reported once per
       // movement: the header, scrollbar strip and centre section echo each other's scrollLeft, so
@@ -986,7 +999,7 @@ export class GridRenderer {
         );
         // Keep a persistent ActionFrame pinned to its (possibly recycled) cell across scroll. Runs
         // after the sticky render above, so a mirror rebuilt this frame is the one re-stamped.
-        this._actionFrameRenderer.onWindowUpdate();
+        this._followAnchoredCells();
       },
     });
     this._bodyWindowRenderer = new BodyWindowRenderer({
@@ -2032,6 +2045,7 @@ export class GridRenderer {
     this._bodyColumnHoverRenderer.destroy();
     this._bodyTooltipRenderer.destroy();
     this._actionFrameRenderer.destroy();
+    this._editorFloating.destroy();
     this._headerRenderer.destroy();
     this._destroyRowPool();
     this._pinnedRowsRenderer.destroy();
@@ -2451,6 +2465,12 @@ export class GridRenderer {
     return this._rtl;
   }
   private _rtl: boolean | null = null;
+
+  /** Whatever floats over a cell (an ActionFrame, a popup editor) follows it: cells move and recycle. */
+  private _followAnchoredCells() {
+    this._actionFrameRenderer?.onWindowUpdate();
+    this._cellEditRenderer?.onWindowUpdate();
+  }
 
   _buildRowPool() {
     this._syncLeafColumns();

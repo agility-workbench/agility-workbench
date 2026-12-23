@@ -27,6 +27,13 @@ interface GridScrollSyncRendererParams {
 
 export class GridScrollSyncRenderer {
   private rafPending = false;
+  /**
+   * The position the last sync left each scroller at. Writing `scrollLeft` fires a scroll event of
+   * its own a frame later, and by then the section may have moved on (Tab or a held arrow key across
+   * columns): an event that finds its scroller exactly where the sync put it is that echo, not a
+   * scroll, and following it would drag the section back to the old position.
+   */
+  private readonly echoed = new WeakMap<HTMLDivElement, number>();
 
   constructor(private params: GridScrollSyncRendererParams) { }
 
@@ -38,46 +45,11 @@ export class GridScrollSyncRenderer {
       this.scheduleWindowUpdate(this.params.body);
     });
 
-    this.params.leftSpacer.addEventListener("scroll", () => {
-      this.syncLeftScroll(this.params.leftSpacer.scrollLeft);
-    });
-    this.params.centerSpacer.addEventListener("scroll", () => {
-      this.syncCenterScroll(this.params.centerSpacer.scrollLeft);
-    });
-    this.params.rightSpacer.addEventListener("scroll", () => {
-      this.syncRightScroll(this.params.rightSpacer.scrollLeft);
-    });
-    this.params.hScrollLeft.addEventListener("scroll", () => {
-      this.syncLeftScroll(this.params.hScrollLeft.scrollLeft);
-    });
-    this.params.hScrollCenter.addEventListener("scroll", () => {
-      this.syncCenterScroll(this.params.hScrollCenter.scrollLeft);
-    });
-    this.params.hScrollRight.addEventListener("scroll", () => {
-      this.syncRightScroll(this.params.hScrollRight.scrollLeft);
-    });
-    this.params.leftHeader.addEventListener("scroll", () => {
-      this.syncLeftScroll(this.params.leftHeader.scrollLeft);
-    });
-    this.params.centerHeader.addEventListener("scroll", () => {
-      this.syncCenterScroll(this.params.centerHeader.scrollLeft);
-    });
-    this.params.rightHeader.addEventListener("scroll", () => {
-      this.syncRightScroll(this.params.rightHeader.scrollLeft);
-    });
-    this.params.aggregateLeft.addEventListener("scroll", () => {
-      this.syncLeftScroll(this.params.aggregateLeft.scrollLeft);
-    });
-    this.params.aggregateCenter.addEventListener("scroll", () => {
-      this.syncCenterScroll(this.params.aggregateCenter.scrollLeft);
-    });
-    this.params.aggregateRight.addEventListener("scroll", () => {
-      this.syncRightScroll(this.params.aggregateRight.scrollLeft);
-    });
-    const { floatingLeft, floatingCenter, floatingRight } = this.params;
-    floatingLeft?.addEventListener("scroll", () => this.syncLeftScroll(floatingLeft.scrollLeft));
-    floatingCenter?.addEventListener("scroll", () => this.syncCenterScroll(floatingCenter.scrollLeft));
-    floatingRight?.addEventListener("scroll", () => this.syncRightScroll(floatingRight.scrollLeft));
+    // Horizontally, each section's scrollers follow whichever of them scrolled.
+    const p = this.params;
+    this.bindSection([p.leftSpacer, p.leftHeader, p.hScrollLeft, p.aggregateLeft, p.floatingLeft]);
+    this.bindSection([p.centerSpacer, p.centerHeader, p.hScrollCenter, p.aggregateCenter, p.floatingCenter]);
+    this.bindSection([p.rightSpacer, p.rightHeader, p.hScrollRight, p.aggregateRight, p.floatingRight]);
   }
 
   scheduleWindowUpdate(scrollSrc: HTMLDivElement) {
@@ -89,31 +61,27 @@ export class GridScrollSyncRenderer {
     });
   }
 
-  private syncLeftScroll(scrollLeft: number) {
-    this.params.leftSpacer.scrollLeft = scrollLeft;
-    this.params.leftHeader.scrollLeft = scrollLeft;
-    this.params.hScrollLeft.scrollLeft = scrollLeft;
-    this.params.aggregateLeft.scrollLeft = scrollLeft;
-    if (this.params.floatingLeft) this.params.floatingLeft.scrollLeft = scrollLeft;
-    this.notifyHorizontalSync();
+  private bindSection(members: (HTMLDivElement | undefined)[]) {
+    const scrollers = members.filter((el): el is HTMLDivElement => el != null);
+    for (const source of scrollers) {
+      source.addEventListener("scroll", () => {
+        const scrollLeft = source.scrollLeft;
+        if (this.echoed.get(source) !== scrollLeft) this.syncSection(scrollers, scrollLeft);
+        // Either way: what follows the sections reads their live positions.
+        this.notifyHorizontalSync();
+      });
+    }
   }
 
-  private syncCenterScroll(scrollLeft: number) {
-    this.params.centerSpacer.scrollLeft = scrollLeft;
-    this.params.centerHeader.scrollLeft = scrollLeft;
-    this.params.hScrollCenter.scrollLeft = scrollLeft;
-    this.params.aggregateCenter.scrollLeft = scrollLeft;
-    if (this.params.floatingCenter) this.params.floatingCenter.scrollLeft = scrollLeft;
-    this.notifyHorizontalSync();
-  }
-
-  private syncRightScroll(scrollLeft: number) {
-    this.params.rightSpacer.scrollLeft = scrollLeft;
-    this.params.rightHeader.scrollLeft = scrollLeft;
-    this.params.hScrollRight.scrollLeft = scrollLeft;
-    this.params.aggregateRight.scrollLeft = scrollLeft;
-    if (this.params.floatingRight) this.params.floatingRight.scrollLeft = scrollLeft;
-    this.notifyHorizontalSync();
+  private syncSection(scrollers: HTMLDivElement[], scrollLeft: number) {
+    for (const el of scrollers) {
+      el.scrollLeft = scrollLeft;
+      // Read back, because the browser may round. A scroller that could not reach the position (a
+      // shorter range) is not an echo of it: its event still pulls the others into line.
+      const applied = el.scrollLeft;
+      if (Math.abs(applied - scrollLeft) < 1) this.echoed.set(el, applied);
+      else this.echoed.delete(el);
+    }
   }
 
   private notifyHorizontalSync() {

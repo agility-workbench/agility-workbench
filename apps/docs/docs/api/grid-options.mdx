@@ -27,10 +27,10 @@ names are live.
 
 ### Creation-only
 
-`aggFuncs`, `allowExportAsCSV`, `allowExportAsExcel`, `cellFadeDuration`, `cellFlashDuration`, `clearSelectionOnBodyClick`, `clipboard`, `columnVirtualization`, `defaultColDef`, `doesExternalFilterPass`, `enableRtl`, `fillOperation`, `filterDebounceMs`, `fullWidthCellRenderer`, `getGroupChildCount`, `getLocaleText`, `getRowId`, `groupColumnDef`, `groupDefaultExpanded`, `initialFilterModel`, `initialSort`, `isExternalFilterPresent`, `isFullWidthRow`, `localeText`, `maxColumnWidth`, `maxPivotColumns`, `minResizeWidth`, `multiColumnMenu`, `overscanColumnCount`, `overscanRowCount`, `paginationUnknownTotalTooltip`, `pivotEmptyMessage`, `pivotNoValuesMessage`, `pivotResultColumnDef`, `reevaluateOnEdit`, `resetPageOn`, `rowDataMode`, `rowHeight`, `rowIdKey`, `rowModelType`, `rowNumbers`, `selectAllRowsOnHeaderClick`, `selectAllScope`, `selectionPersistence`, `serverSideBlockSize`, `serverSideMaxBlocks`, `showSortPriority`, `styleNonce`, `suppressStyleInjection`, `treeData`, `undoLimit`.
+`aggFuncs`, `allowExportAsCSV`, `allowExportAsExcel`, `cellFadeDuration`, `cellFlashDuration`, `clearSelectionOnBodyClick`, `clipboard`, `columnVirtualization`, `defaultColDef`, `doesExternalFilterPass`, `enableRtl`, `fillOperation`, `filterDebounceMs`, `fullWidthCellRenderer`, `getGroupChildCount`, `getLocaleText`, `getRowId`, `groupColumnDef`, `groupDefaultExpanded`, `initialFilterModel`, `initialSort`, `isExternalFilterPresent`, `isFullWidthRow`, `localeText`, `maxColumnWidth`, `maxPivotColumns`, `minResizeWidth`, `multiColumnMenu`, `navigateToNextCell`, `overscanColumnCount`, `overscanRowCount`, `paginationUnknownTotalTooltip`, `pivotEmptyMessage`, `pivotNoValuesMessage`, `pivotResultColumnDef`, `reevaluateOnEdit`, `resetPageOn`, `rowDataMode`, `rowHeight`, `rowIdKey`, `rowModelType`, `rowNumbers`, `selectAllRowsOnHeaderClick`, `selectAllScope`, `selectionPersistence`, `serverSideBlockSize`, `serverSideMaxBlocks`, `showSortPriority`, `styleNonce`, `suppressStyleInjection`, `tabToNextCell`, `treeData`, `undoLimit`.
 
 Every `on*` callback is read at creation too, as are `onBeforeCellCommit`, `fillOperation`,
-`isExternalFilterPresent`, `doesExternalFilterPass` and `multiColumnMenu`. The React and Angular bindings bridge these, so passing a new function there
+`tabToNextCell`, `navigateToNextCell`, `isExternalFilterPresent`, `doesExternalFilterPass` and `multiColumnMenu`. The React and Angular bindings bridge these, so passing a new function there
 takes effect without recreating the grid. In the core, subscribe with `api.on` to listen after
 creation.
 
@@ -114,7 +114,9 @@ changing them does not remount the grid or replace its API instance.
 | `editTrigger` | `doubleClick \| singleClick \| none` | `doubleClick` |
 | `suppressKeyboardEdit` | `boolean` | `false` |
 | `suppressTypeToEdit` | `boolean` | `false` |
-| `moveAfterEdit` | `boolean` | `true` |
+| `moveAfterEdit` | `boolean` | `true`. Enter commits and moves down; Tab commits and opens the next editable cell. `false` commits in place |
+| `tabToNextCell` | `(params: TabToNextCellParams) => CellRef \| null \| void` | Not set. Decide where Tab goes, in an editor and outside one. See [Where Tab and the arrow keys go](../examples/editing.mdx#where-tab-and-the-arrow-keys-go) |
+| `navigateToNextCell` | `(params: NavigateToNextCellParams) => CellRef \| null \| void` | Not set. Decide where a plain arrow key goes. See [Where Tab and the arrow keys go](../examples/editing.mdx#where-tab-and-the-arrow-keys-go) |
 | `commitOnBlur` | `boolean` | `true` |
 | `reevaluateOnEdit` | `boolean` | `true` |
 | `undoLimit` | `number` | `100` |

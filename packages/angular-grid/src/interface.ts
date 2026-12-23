@@ -102,6 +102,8 @@ export interface ICellEditorNgComp<P extends ICellEditorParams = ICellEditorPara
    * the message shown and announced. Return null/undefined/"" to let the commit proceed.
    */
   getValidationMessage?(): string | null | undefined;
+  /** Return true to open in a popup over the cell. The column's `cellEditorPopup` wins when set. */
+  isPopup?(): boolean;
 }
 
 /** An Angular component class usable as a cell renderer / tooltip / ActionFrame / editor / header. */

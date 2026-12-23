@@ -194,8 +194,11 @@ describe("exact chord matching frees supersets the grid used to swallow", () => 
     expect(editorPress("Enter", { altKey: true })).toBe(false);
     expect(api.getEditingCell()).not.toBeNull();
 
+    const before = api.getEditingCell();
     expect(editorPress("Tab")).toBe(true);
-    expect(api.getEditingCell()).toBeNull();
+    // Committed, and on to the next editable cell's editor.
+    expect(api.getEditingCell()).not.toBeNull();
+    expect(api.getEditingCell()).not.toEqual(before);
   });
 
   it("cancels an edit on Escape whatever modifiers are held", () => {

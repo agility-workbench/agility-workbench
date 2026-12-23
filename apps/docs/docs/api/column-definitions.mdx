@@ -111,7 +111,8 @@ default. See [Floating filters](../examples/filtering.mdx#floating-filters).
 | `cellRenderer` / `cellEditor` | Cell presentation and editing; the renderer runs on group rows too (`isGroup: true`, `value` = the group cell value), except on label columns. `cellRenderer` also takes a built-in name: `"link"`, `"image"`, `"progress"`, `"rating"` (options in `cellRendererParams`, see [Built-in renderers](../examples/rendering.mdx#built-in-renderers)) or `"text"` (plain text, opting a boolean column out of its checkbox) |
 | `headerComponent` | Header content while retaining controls |
 | `headerCellComponent` | Entire header cell except resize handle |
-| `cellRendererParams` / `cellEditorParams` | Configuration handed to the column's renderer or editor (`{ values }` for the select editor, the built-in renderers' options, your own component's props) |
+| `cellRendererParams` / `cellEditorParams` | Configuration handed to the column's renderer or editor (`{ values }` for the `select` and `searchSelect` editors, the built-in renderers' options, your own component's props) |
+| `cellEditorPopup` | `true` opens the editor in a popup over the cell, with room to grow past the row height; `false` keeps in the cell an editor that asks for a popup. When omitted, the editor's `isPopup()` decides. See [Popup editors](../examples/editing.mdx#popup-editors) |
 | `tooltipComponent` / `headerTooltip` | Body and header floating content |
 | `tooltipComponentParams` | Extra params merged into the tooltip component's params |
 | `actionFrameComponent` | Persistent cell-attached form content |

@@ -373,6 +373,233 @@ export const SCENARIOS = [
     },
   },
 
+  // Finding #53: Tab walks the editors, bringing virtualized columns in as it goes, and wraps.
+  {
+    name: "editing-tab",
+    directions: ["ltr", "rtl"],
+    config: { ...HUGE, editing: true },
+    async run(t) {
+      const at = async () => { const c = await t.api("api.getEditingCell()"); return c && `${c.rowId}.${c.colId}`; };
+      const expectAt = async (cell, what) => {
+        await t.settle();
+        t.expectEqual(await at(), cell, what);
+        const e = await t.q("editor");
+        // onScreen measures against the centre section; the pinned columns are always in view.
+        const pinned = /\.(region|country|margin|notes)$/.test(cell);
+        t.expect(e.open && e.focused && (pinned || e.onScreen), `the editor in ${cell} is on screen and focused`, e);
+      };
+      await t.step("tab-through-columns", async () => {
+        await t.api(`api.startEditingCell({ rowId: "r2", colId: "c01" })`);
+        await t.settle();
+        for (let i = 2; i <= 14; i++) await t.page.press("Tab");
+        await expectAt("r2.c14", "thirteen Tabs open the editor thirteen columns on");
+        const v = await t.q("virtualization", 50);
+        for (const p of v.problems) t.expect(false, `${p.id}: ${p.message}`, p.details);
+      });
+      await t.step("shift-tab-back", async () => {
+        for (let i = 0; i < 13; i++) await t.page.press("Tab", { modifiers: ["Shift"] });
+        await expectAt("r2.c01", "Shift+Tab walks back");
+      });
+      await t.step("wraps-to-the-next-row", async () => {
+        await t.api(`api.startEditingCell({ rowId: "r2", colId: "notes" })`);
+        await t.settle();
+        await t.page.press("Tab");
+        await expectAt("r3.region", "Tab on the last column opens the first one of the next row");
+        await t.page.press("Tab", { modifiers: ["Shift"] });
+        await expectAt("r2.notes", "Shift+Tab goes back over the row edge");
+      });
+      await t.step("opens-on-a-row-far-outside-the-rendered-ones", async () => {
+        await t.page.press("Escape");
+        await t.api(`api.startEditingCell({ rowId: "r300", colId: "c02" })`);
+        await expectAt("r300.c02", "the row scrolls in and its editor opens");
+        await t.page.press("Escape");
+        await t.api("api.scrollTo({ topPx: 0 })");
+        await t.settle();
+        await t.api(`api.startEditingCell({ rowId: "r2", colId: "c01" })`);
+        await t.settle();
+      });
+      // The same moves with the arrow keys, faster than the header's scroll echo comes back.
+      await t.step("fast-arrows-keep-the-cursor-in-view", async () => {
+        await t.page.press("Escape");
+        await t.page.click(await t.q("cellPoint", 1, C(1)));
+        for (let i = 0; i < 14; i++) await t.page.press(t.rtl ? "ArrowLeft" : "ArrowRight");
+        await t.settle();
+        const { active } = await t.api("api.getSelection()");
+        t.expectEqual([active.row, active.colIdx], [1, C(15)], "fourteen arrow presses move fourteen columns");
+        const cell = await t.q("cellRect", 1, C(15));
+        const box = await t.q("centerBox");
+        t.expect(!!cell && cell.left >= box.left - 1 && cell.right <= box.right + 1, "the active cell is in view", { cell, box });
+      });
+      await t.step("tab-leaves-the-grid", async () => {
+        await t.page.press("Tab");
+        await t.settle();
+        t.expect(!(await t.q("editor")).open, "outside an editor Tab opens nothing", {});
+        t.expect(!(await t.page.evaluate("document.activeElement === document.querySelector('.pte-root')")),
+          "outside an editor Tab leaves the grid root", {});
+      });
+    },
+  },
+
+  // Finding #49: popup editors lie over their cell, follow it, and survive it scrolling away.
+  {
+    name: "editing-popup",
+    directions: ["ltr", "rtl"],
+    config: { ...HUGE, editing: true, popupEditors: true },
+    async run(t) {
+      const near = (a, b) => Math.abs(a - b) <= 1;
+      const over = (e) => !!e.cell && near(e.panel.top, e.cell.top)
+        && (t.rtl ? near(e.panel.right, e.cell.right) : near(e.panel.left, e.cell.left))
+        && e.panel.width >= e.cell.width - 1 && e.panel.height >= e.cell.height - 1;
+      const edit = async (rowId, colId) => {
+        await t.api(`api.startEditingCell({ rowId: "${rowId}", colId: "${colId}" })`);
+        await t.settle();
+        return t.q("popupEditor");
+      };
+      const value = (rowId, colId) => t.api(`api.getCellValue({ rowId: "${rowId}", colId: "${colId}" })`);
+      await t.step("opens-over-the-cell", async () => {
+        const e = await edit("r3", "c03");
+        t.expect(e.open && e.inputFocused, "the popup is open with its input focused", e);
+        t.expect(over(e), "the panel covers its cell from the inline-start corner", e);
+      });
+      await t.step("scrolls-out-and-back-both-ways", async () => {
+        await t.page.evaluate("document.activeElement.select()");
+        await t.page.type("321");
+        for (let i = 0; i < 5; i++) await wheelInline(t, 900);
+        await t.settle();
+        let e = await t.q("popupEditor");
+        t.expect(e.open && e.inputFocused && !e.inViewport && e.value === "321",
+          "with its column scrolled away the panel is out of sight, still focused, with its text", e);
+        for (let i = 0; i < 5; i++) await wheelInline(t, -900);
+        await t.settle();
+        for (let i = 0; i < 4; i++) await t.page.wheel(await centerPoint(t), { deltaY: 900 });
+        await t.settle();
+        e = await t.q("popupEditor");
+        t.expect(e.open && e.inputFocused && !e.inViewport && !e.cell && e.value === "321",
+          "with its row scrolled away (and its pooled cell reused) likewise", e);
+      });
+      await t.step("a-key-brings-it-back", async () => {
+        await t.page.press("End");
+        await t.page.type("0");
+        await t.settle();
+        const e = await t.q("popupEditor");
+        t.expect(e.inViewport && over(e) && e.value === "3210", "the cell scrolls into view under the panel", e);
+        await t.page.press("Enter");
+        await t.settle();
+        t.expect(!(await t.q("popupEditor")).open, "Enter closes the popup", {});
+        t.expectEqual(await value("r3", "c03"), 3210, "Enter commits the value");
+      });
+      await t.step("textarea-has-room-and-resizes", async () => {
+        const before = await edit("r2", "notes");
+        t.expect(before.panel.height > before.cell.height * 2 && before.inViewport,
+          "the textarea is taller than the row and inside the window", before);
+        // The resize grip, at the textarea's bottom corner (bottom left in RTL).
+        const grip = { x: t.rtl ? before.input.left + 5 : before.input.right - 5, y: before.input.bottom - 5 };
+        await t.page.drag(grip, { x: grip.x, y: grip.y + 60 }, { steps: 6 });
+        await t.settle();
+        const e = await t.q("popupEditor");
+        t.expect(e.open && e.focused, "dragging the grip does not close the editor", e);
+        t.expect(e.panel.height > before.panel.height + 40, "the panel grows with the textarea", { before: before.panel, after: e.panel });
+      });
+      await t.step("click-outside-commits", async () => {
+        await t.page.evaluate("document.activeElement.select()");
+        await t.page.type("line");
+        await t.page.click(await t.q("cellPoint", 8, 1));
+        await t.settle();
+        t.expect(!(await t.q("popupEditor")).open, "clicking another cell closes the popup", {});
+        t.expectEqual(await value("r2", "notes"), "line", "and commits what was typed");
+      });
+      await t.step("last-visible-row-stays-in-the-window", async () => {
+        await t.api("api.ensureRowVisible ? api.ensureRowVisible('r60') : null");
+        const e = await edit("r60", "notes");
+        t.expect(e.open && e.inViewport && e.panel.top <= e.cell.top + 1, "the panel moves up rather than off the window", e);
+        await t.page.press("Escape");
+        await t.settle();
+        t.expect(!(await t.q("popupEditor")).open, "Escape closes it", {});
+      });
+      await t.step("tab-through-popups", async () => {
+        await edit("r3", "c01");
+        for (let i = 0; i < 8; i++) await t.page.press("Tab");
+        await t.settle();
+        const c = await t.api("api.getEditingCell()");
+        t.expectEqual(`${c.rowId}.${c.colId}`, "r3.c09", "Tab opens the next popup each time");
+        const e = await t.q("popupEditor");
+        t.expect(e.inputFocused && e.inViewport && over(e), "the popup lies over its cell, focused", e);
+        await t.page.press("Escape");
+      });
+    },
+  },
+
+  // Finding #50: the searchable select, typed into, arrowed through and clicked.
+  {
+    name: "editing-search-select",
+    directions: ["ltr", "rtl"],
+    config: { columns: "flat", editing: true, popupEditors: true },
+    async run(t) {
+      const value = (rowId) => t.api(`api.getCellValue({ rowId: "${rowId}", colId: "status" })`);
+      const list = () => t.page.evaluate(`(() => {
+        const list = document.querySelector(".pte-search-select-list");
+        const active = list.querySelector(".pte-search-select-option-active");
+        const l = list.getBoundingClientRect(), a = active && active.getBoundingClientRect();
+        const input = document.querySelector(".pte-search-select-input");
+        return { active: active && active.textContent, options: list.childElementCount, height: l.height,
+          activeInView: !!a && a.top >= l.top - 1 && a.bottom <= l.bottom + 1, focused: document.activeElement === input,
+          inputTop: input.getBoundingClientRect().top,
+          described: input.getAttribute("aria-activedescendant") === (active && active.id) };
+      })()`);
+      const open = async (rowId) => {
+        await t.api(`api.startEditingCell({ rowId: "${rowId}", colId: "status" })`);
+        await t.settle();
+        const e = await t.q("popupEditor");
+        t.expect(e.open && e.inputFocused && e.inViewport, "the list opens in a popup with the search box focused", e);
+      };
+      await t.step("type-to-filter-and-enter", async () => {
+        await open("r2");
+        const before = await list();
+        t.expect(before.height > 100 && before.options <= 200, "a long list scrolls and is drawn in part", before);
+        await t.page.type("us 24");
+        await t.settle();
+        const l = await list();
+        t.expectEqual([l.active, l.options, l.described], ["Status 24", 11, true], "typing filters the list and highlights the first match");
+        t.expectEqual(l.inputTop, before.inputTop, "the search box does not move while the list shrinks");
+        await t.page.press("ArrowDown");
+        t.expectEqual((await list()).active, "Status 240", "ArrowDown moves the highlight");
+        await t.page.press("Enter");
+        await t.settle();
+        t.expect(!(await t.q("popupEditor")).open, "Enter closes the list", {});
+        t.expectEqual(await value("r2"), "Status 240", "Enter commits the highlighted option");
+      });
+      await t.step("opens-on-the-current-value", async () => {
+        await open("r2");
+        const l = await list();
+        t.expect(l.active === "Status 240" && l.activeInView, "the cell's own value is highlighted and scrolled to", l);
+        for (let i = 0; i < 5; i++) await t.page.press("PageDown");
+        const m = await list();
+        t.expect(m.active === "Status 280" && m.activeInView && m.focused, "PageDown pages through the list", m);
+        await t.page.press("Escape");
+        await t.settle();
+        t.expectEqual(await value("r2"), "Status 240", "Escape keeps the value");
+      });
+      await t.step("click-an-option", async () => {
+        await open("r3");
+        await t.page.type("Status 1");
+        await t.settle();
+        const p = await t.page.evaluate(`(() => { const r = document.querySelectorAll(".pte-search-select-option")[2].getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+        await t.page.click(p);
+        await t.settle();
+        t.expect(!(await t.q("popupEditor")).open, "clicking an option closes the list", {});
+        t.expectEqual(await value("r3"), "Status 11", "and commits it");
+      });
+      await t.step("click-elsewhere-keeps-the-value", async () => {
+        await open("r3");
+        await t.page.type("99");
+        await t.page.click(await t.q("cellPoint", 9, 1));
+        await t.settle();
+        t.expect(!(await t.q("popupEditor")).open, "clicking another cell closes the list", {});
+        t.expectEqual(await value("r3"), "Status 11", "a search that was not chosen from changes nothing");
+      });
+    },
+  },
+
   /* -------------------------------------------------------------- column resize ------------ */
   {
     name: "column-resize",

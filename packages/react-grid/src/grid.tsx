@@ -108,6 +108,8 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
     const isExternalFilterPresentRef = useRef(props.isExternalFilterPresent);
     const doesExternalFilterPassRef = useRef(props.doesExternalFilterPass);
     const fillOperationRef = useRef(props.fillOperation);
+    const tabToNextCellRef = useRef(props.tabToNextCell);
+    const navigateToNextCellRef = useRef(props.navigateToNextCell);
 
     onGridReadyRef.current = props.onGridReady;
     getColumnMenuItemsRef.current = props.getColumnMenuItems;
@@ -156,6 +158,8 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
     isExternalFilterPresentRef.current = props.isExternalFilterPresent;
     doesExternalFilterPassRef.current = props.doesExternalFilterPass;
     fillOperationRef.current = props.fillOperation;
+    tabToNextCellRef.current = props.tabToNextCell;
+    navigateToNextCellRef.current = props.navigateToNextCell;
 
     // Create, attach, announce, and destroy the lifecycle-sensitive grid resources
     // from the layout effect so React render stays pure and StrictMode can replay it safely.
@@ -214,6 +218,9 @@ export const Grid = React.forwardRef<IGridAPI | null, GridProps>(
       options.doesExternalFilterPass = (node) => doesExternalFilterPassRef.current?.(node) ?? true;
       // Same shape: an absent callback returns undefined, which the fill reads as "the grid's value".
       options.fillOperation = (params) => fillOperationRef.current?.(params);
+      // Absent callbacks return undefined, which core reads as "the default".
+      options.tabToNextCell = (params) => tabToNextCellRef.current?.(params);
+      options.navigateToNextCell = (params) => navigateToNextCellRef.current?.(params);
       // `false` at mount is core's hard veto (no adapter runs) and stays as forwarded. Otherwise a
       // stable bridge reads the latest prop: a function customizes, omitted keeps the built-ins, and
       // a later `false` yields no items.
