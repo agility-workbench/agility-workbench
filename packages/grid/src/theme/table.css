@@ -4824,6 +4824,46 @@
   background: var(--pte-input-bg-color, #fff);
 }
 
+/* A popup editor's panel (ColDef.cellEditorPopup). It lies over the cell at least as large as it
+   (FloatingAnchor sets min-width / min-height) and grows with the editor inside. */
+.pte-cell-editor-popup {
+  box-sizing: border-box;
+  max-width: 100vw;
+  color: var(--pte-text-color);
+  background: var(--pte-input-bg-color, #fff);
+  border: 1px solid var(--pte-focus-ring-color);
+  border-radius: 4px;
+  box-shadow: 0 6px 20px var(--pte-shadow-color);
+  outline: none;
+}
+
+.pte-cell-editor-popup.pte-cell-invalid {
+  border-color: var(--pte-invalid-color, #dc2626);
+  box-shadow: 0 0 0 1px var(--pte-invalid-color, #dc2626), 0 6px 20px var(--pte-shadow-color);
+}
+
+.pte-cell-editor-popup > .pte-cell-editor-input,
+.pte-cell-editor-popup > .pte-cell-editor-select,
+.pte-cell-editor-popup > .pte-cell-editor-boolean {
+  height: auto;
+  min-height: inherit;
+  border-radius: 3px;
+}
+
+/* Room to write in, and a grip for more. `editorParams.rows` sets the height instead. */
+.pte-cell-editor-popup > .pte-cell-editor-textarea {
+  min-width: 20em;
+  max-width: calc(100vw - 2px);
+  min-height: inherit;
+  max-height: 70vh;
+  border-radius: 3px;
+  resize: both;
+}
+
+.pte-cell-editor-popup > .pte-cell-editor-textarea:not([rows]) {
+  height: 8em;
+}
+
 /* Select / dropdown editor — fills the cell like the text input. */
 .pte-cell-editor-select {
   display: block;

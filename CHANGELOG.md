@@ -15,8 +15,18 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   `navigateToNextCell` for plain arrow keys. Outside an editor Tab still leaves the grid by default.
   (Finding #53.)
 
+- **Popup editors.** `ColDef.cellEditorPopup: true` opens a column's editor in a popup over the cell,
+  so a tall editor is no longer cut off at the row height, and the `textarea` editor becomes
+  resizable. The popup follows its cell, and keeps its text and focus while the cell is scrolled out
+  of view. A custom editor can ask for a popup with the new optional `isPopup()` method, also on
+  React handles and Angular components. (Finding #49.)
+
 ### Fixes
 
+- **`api.startEditingCell` opens an editor on a row far outside the rendered ones.** It scrolled to
+  the row but opened nothing, and `getEditingCell()` went on reporting the cell. A cell that cannot
+  be shown (on another page, for example) now ends the edit with `editingChanged`
+  `state: "cancelled"`.
 - **Fast keyboard moves across columns no longer scroll back.** Pressing Tab or an arrow key several
   times within a frame or two could leave the active cell outside the visible columns, because the
   header's copy of an earlier scroll position was applied to the body again.

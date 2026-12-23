@@ -187,6 +187,35 @@ as Enter would, and an editor whose `isCancelAfterEnd()` returns true cancels.
 if it is refused, closes the editor as before. Both are no-ops when nothing is
 being edited; `api.getEditingCell()` says whether something is.
 
+## Popup editors
+
+An editor normally takes the place of the cell's content, so it has only the cell's space. Set
+`cellEditorPopup: true` to open it in a popup over the cell instead:
+
+```ts
+const columnDefs: ColDef[] = [
+  {
+    key: "notes",
+    label: "Notes",
+    editable: true,
+    cellEditor: "textarea",
+    cellEditorPopup: true,
+    cellEditorParams: { rows: 6 },
+  },
+];
+```
+
+The popup starts at the cell's size and grows with its content; the `textarea` editor also gets a
+grip to resize it. Everything else works as in the cell: Enter commits (Ctrl/Cmd+Enter in a
+textarea), Tab goes to the next editable cell, Escape cancels, and focus leaving the popup commits
+under `commitOnBlur`. The popup follows its cell when the grid scrolls. When the cell scrolls out of
+view the popup goes with it and keeps its text, and the next key press brings both back.
+
+A custom editor can ask for a popup itself by returning `true` from `isPopup()`; the column's
+`cellEditorPopup` wins when it is set. Enter, Tab and Escape reach the grid from anywhere in the
+popup, so an editor with several fields that wants Tab to move between them stops the event
+(`event.stopPropagation()`) in its own `keydown` handler.
+
 ## Custom editors
 
 ```ts
@@ -238,7 +267,7 @@ const skuEditor = (params: ICellEditorParams) => {
 };
 ```
 
-React editors expose the same two methods on their imperative handle, Angular
+React editors expose these methods, and `isPopup()`, on their imperative handle, Angular
 editors as component methods. Validation that belongs to the column rather
 than to one editor fits better in its `valueParser` or in
 `onBeforeCellCommit`, where paste and fill also see it.

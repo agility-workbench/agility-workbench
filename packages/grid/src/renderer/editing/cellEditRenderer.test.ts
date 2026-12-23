@@ -71,6 +71,16 @@ function openQty(rowId = "1") {
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+describe("startEditingCell", () => {
+  it("does not leave the grid editing a cell it could not open an editor in", () => {
+    mount({ pagination: true, pageSize: 2 });
+    api.startEditingCell(cellRef("3", "name")); // on the next page
+    expect(input()).toBeNull();
+    expect(api.getEditingCell()).toBeNull();
+    expect(editing.map(e => e.state)).toEqual(["started", "cancelled"]);
+  });
+});
+
 describe("invalid edits keep the editor open (#48)", () => {
   it("a parser REJECT keeps the editor with the typed text and marks the cell invalid", async () => {
     mount();

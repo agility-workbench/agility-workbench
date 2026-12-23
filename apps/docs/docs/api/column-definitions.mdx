@@ -112,6 +112,7 @@ default. See [Floating filters](../examples/filtering.mdx#floating-filters).
 | `headerComponent` | Header content while retaining controls |
 | `headerCellComponent` | Entire header cell except resize handle |
 | `cellRendererParams` / `cellEditorParams` | Configuration handed to the column's renderer or editor (`{ values }` for the select editor, the built-in renderers' options, your own component's props) |
+| `cellEditorPopup` | `true` opens the editor in a popup over the cell, with room to grow past the row height; `false` keeps in the cell an editor that asks for a popup. When omitted, the editor's `isPopup()` decides. See [Popup editors](../examples/editing.mdx#popup-editors) |
 | `tooltipComponent` / `headerTooltip` | Body and header floating content |
 | `tooltipComponentParams` | Extra params merged into the tooltip component's params |
 | `actionFrameComponent` | Persistent cell-attached form content |

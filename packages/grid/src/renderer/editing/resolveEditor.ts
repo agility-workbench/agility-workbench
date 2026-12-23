@@ -71,5 +71,6 @@ class FactoryEditorAdapter implements ICellEditor {
   isCancelBeforeStart(): boolean { return this.inner.isCancelBeforeStart?.() ?? false; }
   isCancelAfterEnd(): boolean { return this.inner.isCancelAfterEnd?.() ?? false; }
   getValidationMessage(): string | null | undefined { return this.inner.getValidationMessage?.(); }
+  isPopup(): boolean { return this.inner.isPopup?.() ?? false; }
   destroy(): void { this.inner.destroy?.(); }
 }

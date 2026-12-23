@@ -337,6 +337,13 @@ export interface ColDef<TData = any> {
   // else text).
   cellEditor?: CellEditor<TData>;
   /**
+   * Open the editor in a popup over the cell instead of inside it. The popup starts at the cell's
+   * size and grows with its content, so a tall editor is not cut off at the row height; the
+   * `"textarea"` editor also becomes resizable. `false` keeps an editor in the cell that asks for a
+   * popup itself (`ICellEditor.isPopup`). When omitted, the editor decides.
+   */
+  cellEditorPopup?: boolean;
+  /**
    * Writes an edited value back to the row. Called for every write path — editor commit,
    * `api.setCellValue`, paste, fill, clear, undo/redo — after `valueParser` and
    * `onBeforeCellCommit` have run, instead of the default `row.data[key] = value`. Return `true`

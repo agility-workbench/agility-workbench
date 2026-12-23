@@ -9,7 +9,8 @@ export interface ICellEditorParams<TData = any> {
   col: Column;
   // Column-level editor config (colDef.cellEditorParams).
   editorParams?: any;
-  // The cell element the editor is mounted into.
+  // The cell element the editor is mounted into (or over, in a popup). Rows are recycled, so while a
+  // popup editor is open this element can come to show another row: do not keep it.
   eCell: HTMLElement;
   // Grid API reference (for editors that need to read row/column data, distinct values, etc.).
   api: any;
@@ -61,6 +62,12 @@ export interface ICellEditor<TData = any> {
    * `valueParser` (return `reject("message")`) or in `onBeforeCellCommit`.
    */
   getValidationMessage?(): string | null | undefined;
+  /**
+   * Return true to open in a popup over the cell instead of inside it, for an editor that needs
+   * more room than the cell has. Asked once, after `init`. The column's `cellEditorPopup` wins when
+   * it is set. Defaults to false.
+   */
+  isPopup?(): boolean;
   destroy?(): void;
 }
 

@@ -5,6 +5,8 @@ import { IRowNode } from "../../interfaces/iRowNode";
 import { GridEventEditingChangedParams } from "../../events/events";
 import { anyModifiers, hasMod, matchesChord } from "../interaction/keyChord";
 import { centerCellAt, RowPoolDef } from "../types";
+import type { FloatingAnchor } from "../floating/floatingAnchor";
+import type { Unsubscribe } from "../../events/events";
 import { ICellEditor } from "./cellEditor";
 import { createEditorForColumn } from "./resolveEditor";
 
@@ -20,8 +22,16 @@ interface CellEditRendererParams {
   leafColumnLookup: () => SectionLookup;
   leafColumns: () => Column[];
   ensureCellVisible: (viewIdx: number, colIdx: number, rowPinned?: "top" | "bottom") => void;
+  // Draw the rows for the current scroll position now instead of on the next frame.
+  renderWindow: () => void;
   // The rendered cell element of a pinned band row, for mounting an editor there.
   findPinnedCellEl?: (position: "top" | "bottom", rowIndex: number, colIdx: number) => HTMLDivElement | null;
+  // The layer popup editors open in.
+  popup: FloatingAnchor;
+  // The live body cell showing a row and column right now, or null when it is not rendered.
+  findBodyCellEl: (rowId: string, colIdx: number) => HTMLElement | null;
+  // The part of the screen a section's cells show in, for deciding when a popup's cell is out of view.
+  cellClip: (section: "left" | "center" | "right", rowPinned: boolean) => { left: number; right: number; top: number; bottom: number };
   // Re-render a single cell's content in place (used to restore the cell when editing stops).
   repaintCell: (rowId: string, colId: string) => void;
   // Grid API reference passed to editors.
@@ -31,6 +41,9 @@ interface CellEditRendererParams {
 }
 
 const EDITING_CELL_CLASS = "pte-cell-editing";
+// The cell under a popup editor: it keeps its content, unlike a cell holding its editor.
+const POPUP_CELL_CLASS = "pte-cell-editing-popup";
+const POPUP_CLASS = "pte-cell-editor-popup";
 const INVALID_CELL_CLASS = "pte-cell-invalid";
 
 /**
@@ -47,11 +60,22 @@ const INVALID_CELL_CLASS = "pte-cell-invalid";
  * message becomes the GUI's `title` and is announced. Escape cancels; the next Enter/Tab/blur
  * retries. A refused blur commit takes focus back into the editor when focus moved elsewhere in
  * the grid (or nowhere), so the user is not left with an invisible open editor.
+ *
+ * Popup editors (#49): with `ColDef.cellEditorPopup` or `ICellEditor.isPopup()`, the GUI goes into a
+ * floating panel over the cell and the cell keeps its content. Rows recycle under it, so the cell is
+ * looked up again on every layout or scroll tick ({@link onWindowUpdate}); while it is out of view
+ * the panel is parked off-screen, still focused, and the next key brings the cell back.
  */
 export class CellEditRenderer {
   private editor: ICellEditor | null = null;
   private gui: HTMLElement | null = null;
-  private cellEl: HTMLDivElement | null = null;
+  // What holds the editor's focus and events: the GUI itself, or the popup panel around it.
+  private host: HTMLElement | null = null;
+  // The edited cell's element. For a popup, the one showing the cell now (null while scrolled out).
+  private cellEl: HTMLElement | null = null;
+  private popupOpen = false;
+  private popupFrame = 0;
+  private popupUnsubscribers: Unsubscribe[] = [];
   private editingCell: CellRef | null = null;
   // Textarea editors keep Enter for newlines and commit on blur / Ctrl+Enter only.
   private multiline = false;
@@ -74,7 +98,8 @@ export class CellEditRenderer {
    */
   getBodyEditColumnId(): string | null {
     const cell = this.editingCell;
-    if (!cell || cell.rowPinned || !this.cellEl) return null;
+    // A popup lives outside the cell, which may go.
+    if (!cell || cell.rowPinned || !this.cellEl || this.popupOpen) return null;
     return this.cellEl.dataset.colId ?? null;
   }
 
@@ -124,10 +149,12 @@ export class CellEditRenderer {
     // Application-pinned data rows never enter the row model; resolve them from the band.
     const pinnedRef = cell.rowPinned ? core.getDisplayedPinnedRowRef(cell.rowId) : null;
     const row = pinnedRef?.node ?? core.getRowModel().getRowNode(cell.rowId);
-    if (!col || !row) return;
+    // No cell to edit in: hand the edit back, so the core does not go on reporting it as open.
+    const giveUp = () => core.dispatch({ type: "editCancel", cell });
+    if (!col || !row) return giveUp();
 
     const lookup = this.params.leafColumnLookup().get(col.instanceID);
-    if (!lookup) return;
+    if (!lookup) return giveUp();
 
     let cellEl: HTMLDivElement | null;
     if (pinnedRef) {
@@ -135,11 +162,12 @@ export class CellEditRenderer {
       cellEl = this.params.findPinnedCellEl?.(pinnedRef.position, pinnedRef.rowIndex, lookup.globalIndex) ?? null;
     } else {
       const viewIdx = core.getViewIndexForRowId(cell.rowId);
-      if (viewIdx == null) return;
+      if (viewIdx == null) return giveUp();
       this.params.ensureCellVisible(viewIdx, lookup.globalIndex);
+      this.params.renderWindow(); // the row may have been far outside the rendered ones
       cellEl = this.findCellEl(viewIdx, lookup.section, lookup.localIndex);
     }
-    if (!cellEl) return;
+    if (!cellEl) return giveUp();
 
     const editor = createEditorForColumn(col);
     editor.init({
@@ -163,20 +191,153 @@ export class CellEditRenderer {
     const gui = editor.getGui();
     this.multiline = gui instanceof HTMLTextAreaElement;
 
-    gui.addEventListener("keydown", this.onEditorKeyDown);
-    gui.addEventListener("blur", this.onEditorBlur, true);
-    gui.addEventListener("mousedown", stopPropagation);
-    gui.addEventListener("dblclick", stopPropagation);
-
-    cellEl.classList.add(EDITING_CELL_CLASS);
-    cellEl.replaceChildren(gui);
-
     this.editor = editor;
     this.gui = gui;
     this.cellEl = cellEl;
     this.editingCell = cell;
 
+    let host = gui;
+    if (col.cellEditorPopup ?? editor.isPopup?.() ?? false) {
+      host = this.openPopup(gui, col);
+    } else {
+      cellEl.classList.add(EDITING_CELL_CLASS);
+      cellEl.replaceChildren(gui);
+    }
+    this.host = host;
+    host.addEventListener("keydown", this.onEditorKeyDown);
+    host.addEventListener("blur", this.onEditorBlur, true);
+    host.addEventListener("mousedown", stopPropagation);
+    host.addEventListener("dblclick", stopPropagation);
+
     editor.focus?.();
+  }
+
+  /* ----- Popup editors ----- */
+
+  private openPopup(gui: HTMLElement, col: Column): HTMLElement {
+    this.popupOpen = true;
+    const panel = this.params.popup.show(gui, {
+      mode: { kind: "over", getAnchorRect: () => this.popupAnchorRect() },
+      className: POPUP_CLASS,
+    });
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-modal", "false");
+    panel.setAttribute("aria-label", col.label || col.key);
+    // Focusable, so pressing on a part of the editor that takes no focus (a label, padding) moves
+    // focus to the panel instead of out of the editor, which would commit it.
+    panel.tabIndex = -1;
+    this.markPopupCell();
+
+    // The page, or anything the grid sits in, can scroll or resize under the panel.
+    window.addEventListener("scroll", this.onOuterScroll, { capture: true, passive: true });
+    window.addEventListener("resize", this.onWindowUpdate);
+    // Rows can re-sort, change or go while it is open. The body repaints in the same tick, in no
+    // particular order with this listener, so look again on the next frame.
+    const core = this.params.core;
+    this.popupUnsubscribers = [
+      core.on("rowsChanged", this.schedulePopupUpdate),
+      core.on("columnsChanged", this.schedulePopupUpdate),
+      core.on("viewportChanged", this.schedulePopupUpdate),
+    ];
+    return panel;
+  }
+
+  private closePopup() {
+    if (!this.popupOpen) return;
+    this.popupOpen = false;
+    window.removeEventListener("scroll", this.onOuterScroll, { capture: true });
+    window.removeEventListener("resize", this.onWindowUpdate);
+    cancelAnimationFrame(this.popupFrame);
+    this.popupFrame = 0;
+    for (const off of this.popupUnsubscribers) off();
+    this.popupUnsubscribers = [];
+    this.params.popup.hide();
+  }
+
+  /** Keep a popup editor over its cell. Called on every layout, scroll and window tick. */
+  onWindowUpdate = () => {
+    if (!this.popupOpen || !this.editingCell) return;
+    const { core } = this.params;
+    const { rowId } = this.editingCell;
+    if (!core.getRowModel().getRowNode(rowId) && !core.getDisplayedPinnedRowRef(rowId)) {
+      this.cancel(); // the row was removed
+      return;
+    }
+    this.markPopupCell();
+    this.params.popup.reposition();
+  };
+
+  private schedulePopupUpdate = () => {
+    if (this.popupFrame) return;
+    this.popupFrame = requestAnimationFrame(() => {
+      this.popupFrame = 0;
+      this.onWindowUpdate();
+    });
+  };
+
+  private onOuterScroll = (e: Event) => {
+    // The editor's own scrolling (a long textarea, an option list) moves nothing.
+    if (e.target instanceof Node && this.host?.contains(e.target)) return;
+    this.onWindowUpdate();
+  };
+
+  /** Where the edited cell is rendered now, whichever pooled row holds it. */
+  private findPopupCell(): { el: HTMLElement; section: "left" | "center" | "right"; pinned: boolean } | null {
+    const cell = this.editingCell;
+    if (!cell) return null;
+    const { core } = this.params;
+    const lookup = this.params.leafColumnLookup().get(cell.colInstanceId ?? "");
+    if (!lookup) return null;
+    const pinnedRef = core.getDisplayedPinnedRowRef(cell.rowId);
+    const el = pinnedRef
+      ? this.params.findPinnedCellEl?.(pinnedRef.position, pinnedRef.rowIndex, lookup.globalIndex) ?? null
+      : this.params.findBodyCellEl(cell.rowId, lookup.globalIndex);
+    return el && { el, section: lookup.section, pinned: pinnedRef != null };
+  }
+
+  /** The cell's rectangle, or null while no part of it is in view. */
+  private popupAnchorRect(): DOMRect | null {
+    const found = this.findPopupCell();
+    if (!found) return null;
+    const rect = found.el.getBoundingClientRect();
+    const clip = this.params.cellClip(found.section, found.pinned);
+    // A clip with no size has not been laid out; there is nothing to compare with.
+    const outside = (start: number, end: number, from: number, to: number) => to > from && (end <= from || start >= to);
+    return outside(rect.left, rect.right, clip.left, clip.right) || outside(rect.top, rect.bottom, clip.top, clip.bottom)
+      ? null
+      : rect;
+  }
+
+  /** Move the marker classes to the element that shows the cell now. */
+  private markPopupCell() {
+    const el = this.findPopupCell()?.el ?? null;
+    if (this.cellEl && this.cellEl !== el) this.unmarkCell(this.cellEl);
+    this.cellEl = el;
+    el?.classList.add(POPUP_CELL_CLASS);
+    if (this.invalid) this.markCellInvalid(el);
+  }
+
+  private unmarkCell(el: HTMLElement) {
+    el.classList.remove(EDITING_CELL_CLASS, POPUP_CELL_CLASS, INVALID_CELL_CLASS);
+    el.removeAttribute("aria-invalid");
+  }
+
+  private markCellInvalid(el: HTMLElement | null) {
+    el?.classList.add(INVALID_CELL_CLASS);
+    el?.setAttribute("aria-invalid", "true");
+  }
+
+  /** Scroll the edited cell back into view, as typing in an ordinary input does. */
+  private revealPopupCell() {
+    const cell = this.editingCell;
+    const lookup = cell && this.params.leafColumnLookup().get(cell.colInstanceId ?? "");
+    if (!cell || !lookup) return;
+    const pinnedRef = this.params.core.getDisplayedPinnedRowRef(cell.rowId);
+    const viewIdx = pinnedRef ? pinnedRef.rowIndex : this.params.core.getViewIndexForRowId(cell.rowId);
+    if (viewIdx == null) return;
+    this.params.ensureCellVisible(viewIdx, lookup.globalIndex, pinnedRef?.position);
+    this.params.renderWindow();
+    this.onWindowUpdate();
   }
 
   private teardown(repaint = true) {
@@ -184,23 +345,25 @@ export class CellEditRenderer {
     this.tearingDown = true;
 
     const cell = this.editingCell;
-    if (this.gui) {
-      this.gui.removeEventListener("keydown", this.onEditorKeyDown);
-      this.gui.removeEventListener("blur", this.onEditorBlur, true);
-      this.gui.removeEventListener("mousedown", stopPropagation);
-      this.gui.removeEventListener("dblclick", stopPropagation);
+    if (this.host) {
+      this.host.removeEventListener("keydown", this.onEditorKeyDown);
+      this.host.removeEventListener("blur", this.onEditorBlur, true);
+      this.host.removeEventListener("mousedown", stopPropagation);
+      this.host.removeEventListener("dblclick", stopPropagation);
     }
     this.clearInvalid();
-    this.cellEl?.classList.remove(EDITING_CELL_CLASS);
+    if (this.cellEl) this.unmarkCell(this.cellEl);
 
     // If the editor still holds focus (keyboard commit/cancel), hand focus back to the grid root so
     // its keydown handler keeps receiving arrow keys. If focus already moved elsewhere (the user
     // clicked another element, causing a blur-commit), leave it alone.
-    const returnFocus = this.gui != null && this.gui.contains(document.activeElement);
+    const returnFocus = this.host != null && this.host.contains(document.activeElement);
 
+    this.closePopup();
     this.editor?.destroy?.();
     this.editor = null;
     this.gui = null;
+    this.host = null;
     this.cellEl = null;
     this.editingCell = null;
     this.multiline = false;
@@ -216,6 +379,7 @@ export class CellEditRenderer {
   private onEditorKeyDown = (e: KeyboardEvent) => {
     // Keep the editor's keys away from the grid's navigation handler.
     e.stopPropagation();
+    if (this.popupOpen && this.params.popup.isParked()) this.revealPopupCell();
 
     // Enter reads both modifiers: Mod commits from a textarea, Shift picks the direction to move.
     // Alt is not part of the chord, so Alt+Enter is left to the browser rather than committing.
@@ -249,7 +413,7 @@ export class CellEditRenderer {
     if (this.tearingDown) return;
     // Focus moving between elements of the editor's own GUI is not leaving the editor.
     const next = e.relatedTarget as Node | null;
-    if (next && this.gui?.contains(next)) return;
+    if (next && this.host?.contains(next)) return;
     // Committing on blur is opt-out; when disabled, focus loss leaves the editor open.
     if (!this.params.core.options.commitOnBlur) return;
     if (this.commit()) return;
@@ -326,13 +490,12 @@ export class CellEditRenderer {
   // as the GUI's tooltip, and one announcement per refusal.
   private markInvalid(message: string | undefined) {
     const gui = this.gui;
-    const cellEl = this.cellEl;
-    if (!gui || !cellEl) return;
+    if (!gui) return;
     const text = message || this.params.core.getLocaleText("invalidCellValue");
     if (!this.invalid) this.guiTitle = gui.getAttribute("title");
     this.invalid = true;
-    cellEl.classList.add(INVALID_CELL_CLASS);
-    cellEl.setAttribute("aria-invalid", "true");
+    this.markCellInvalid(this.cellEl);
+    if (this.popupOpen) this.host?.classList.add(INVALID_CELL_CLASS);
     gui.setAttribute("aria-invalid", "true");
     gui.setAttribute("title", text);
     this.params.announce?.(text);

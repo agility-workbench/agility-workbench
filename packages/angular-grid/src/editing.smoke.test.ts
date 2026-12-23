@@ -18,6 +18,7 @@ import { mountGridHost, syncGridInputs } from "./test-utils";
 class AngularEditor implements ICellEditorNgComp {
   static focusCalls = 0;
   static current: AngularEditor | null = null;
+  static popup = false;
   value = "";
 
   constructor() {
@@ -30,6 +31,10 @@ class AngularEditor implements ICellEditorNgComp {
 
   getValue(): unknown {
     return this.value;
+  }
+
+  isPopup(): boolean {
+    return AngularEditor.popup;
   }
 
   updateValue(event: Event): void {
@@ -184,6 +189,19 @@ describe("AwbGrid editing", () => {
 
     expect(host.api!.getCore().getCellValue("1", "name")).toBe("Moved");
     expect(host.api!.getCore().getActiveCell()).toMatchObject({ row: 1, colIdx: 1 });
+  });
+
+  it("opens in a popup when the component's isPopup says so", async () => {
+    AngularEditor.popup = true;
+    try {
+      const { gridEl, host } = await mountGridHost(EditingHost);
+      host.api!.startEditingCell({ rowId: "1", colId: "name" });
+      expect(gridEl.querySelector(".pte-cell-editor-popup .angular-cell-editor")).not.toBeNull();
+      host.api!.cancelEditing();
+      expect(gridEl.querySelector(".pte-cell-editor-popup")).toBeNull();
+    } finally {
+      AngularEditor.popup = false;
+    }
   });
 
   it("Tab opens the next editable cell's editor", async () => {

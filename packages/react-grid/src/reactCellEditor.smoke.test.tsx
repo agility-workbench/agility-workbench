@@ -102,6 +102,32 @@ describe("React cell editors in a live grid", () => {
     expect(unmounts).toBe(1);
     await unmountTestRoot(root);
   });
+
+  it("opens in a popup when the handle's isPopup says so", async () => {
+    const PopupEditor = React.forwardRef<ReactCellEditorHandle, ICellEditorParams>(function PopupEditor(props, ref) {
+      const inputRef = React.useRef<HTMLInputElement | null>(null);
+      React.useImperativeHandle(ref, () => ({
+        getValue: () => inputRef.current?.value,
+        focus: () => inputRef.current?.focus(),
+        isPopup: () => true,
+      }), []);
+      return <input ref={inputRef} className="popup-editor" defaultValue={String(props.value ?? "")} />;
+    });
+    const { container, apiRef, root } = await mount({
+      columnDefs: [COLS[0], { ...COLS[1], cellEditor: PopupEditor }],
+    });
+    await act(async () => { apiRef.current!.startEditingCell({ rowId: "1", colId: "name" }); });
+    const input = container.querySelector<HTMLInputElement>(".pte-cell-editor-popup .popup-editor")!;
+    expect(document.activeElement).toBe(input);
+    input.value = "Popped";
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await tick();
+    });
+    expect(container.querySelector(".pte-cell-editor-popup")).toBeNull();
+    expect(apiRef.current!.getRowNode("1")!.data.name).toBe("Popped");
+    await unmountTestRoot(root);
+  });
 });
 
 describe("selection and sort event callbacks", () => {

@@ -58,7 +58,7 @@ params, so keep no per-row state outside what `refresh` receives.
 | `row` | `IRowNode` | The edited row's node; its data is `row.data` |
 | `col` | `Column` | The runtime column |
 | `editorParams` | `any` | The column's `cellEditorParams` |
-| `eCell` | `HTMLElement` | The cell element the editor is mounted over |
+| `eCell` | `HTMLElement` | The cell element the editor opens in or over. Rows are recycled, so do not keep it in a popup editor |
 | `api` | `IGridAPI` | The grid API |
 | `getDistinctColumnValues` | `() => any[]` | The column's distinct non-empty values across the loaded rows, in first-seen order (what the select editor offers by default). Computed when called |
 | `cellStartedEdit` | `boolean` | `true` when the edit starts on this cell |
@@ -75,6 +75,7 @@ An editor's methods:
 | `isCancelBeforeStart()` | no | Return `true` to not open the editor at all |
 | `isCancelAfterEnd()` | no | Asked when a commit is about to happen (Enter, Tab, blur, `api.stopEditing()`): `true` treats it as a cancel, like Escape |
 | `getValidationMessage()` | no | Asked on each commit attempt: a non-empty message refuses the commit before it reaches the parser, and the editor stays open with the cell marked invalid and the message shown and announced |
+| `isPopup()` | no | Asked once, after `init`: return `true` to open in a popup over the cell. The column's `cellEditorPopup` wins when set |
 | `destroy()` | no | As above |
 
 ## Header components
