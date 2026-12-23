@@ -1,0 +1,221 @@
+/**
+ * Excel export round (1.24): cell styles with fonts/fills/borders, class-mapped `excelStyles`,
+ * `headerStyle` and `autoFilter` (#97). Every workbook is read back with exceljs, so the
+ * assertions hold for what a spreadsheet reader sees.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import ExcelJS from "exceljs";
+import JSZip from "jszip";
+import { GridCore } from "../core/core";
+import { ExportRenderer } from "./exportRenderer";
+import { ColumnType, type ColDef } from "../interfaces/column";
+import { ITextMeasurer } from "../interfaces/iTextMeasure";
+
+const measurer: ITextMeasurer = { measure: (t: string) => t.length * 7 };
+
+const ROWS = [
+  { id: "1", name: "Alice", team: "Red", qty: 10, secret: "a1" },
+  { id: "2", name: "Bob", team: "Red", qty: 20, secret: "b2" },
+  { id: "3", name: "Carol", team: "Blue", qty: 30, secret: "c3" },
+];
+
+const COLUMNS: ColDef[] = [
+  { colId: "name", key: "name", label: "Name", type: ColumnType.STRING },
+  { colId: "team", key: "team", label: "Team", type: ColumnType.STRING },
+  { colId: "qty", key: "qty", label: "Qty", type: ColumnType.NUMBER },
+  { colId: "secret", key: "secret", label: "Secret", type: ColumnType.STRING, hidden: true },
+];
+
+function makeGrid(options: object = {}, columns: ColDef[] = COLUMNS) {
+  const core = new GridCore(measurer, { rowIdKey: "id", rowModelType: "clientSide", ...options });
+  core.dispatch({ type: "themeFontSet", headerFont: "12px sans", cellFont: "12px sans", reason: "test" });
+  core.setRowData(ROWS.map(r => ({ ...r })));
+  core.setColumnDefsFromProps(columns);
+  return core;
+}
+
+function makeExporter(core: GridCore) {
+  return new ExportRenderer({
+    core,
+    leafColumns: () => core.getColumnModel().getLeaves().filter(c => !c.isInternal()),
+    columnWidths: () => new Map(),
+    selectionRange: () => core.getSelectionRange(),
+    selectedColumnIDs: () => core.getSelectedColumnIds(),
+  });
+}
+
+async function workbook(bytes: Uint8Array | null): Promise<ExcelJS.Workbook> {
+  if (!bytes) throw new Error("nothing exported");
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer);
+  return wb;
+}
+
+async function sheet(bytes: Uint8Array | null): Promise<ExcelJS.Worksheet> {
+  return (await workbook(bytes)).worksheets[0];
+}
+
+async function part(bytes: Uint8Array | null, path: string): Promise<string> {
+  const zip = await JSZip.loadAsync(bytes!);
+  return zip.file(path)!.async("string");
+}
+
+function rowValues(ws: ExcelJS.Worksheet, r: number): unknown[] {
+  const out: unknown[] = [];
+  for (let c = 1; c <= ws.columnCount; c++) {
+    const v = ws.getRow(r).getCell(c).value as any;
+    out.push(v && typeof v === "object" && "result" in v ? v.result : v);
+  }
+  return out;
+}
+
+let downloads: Uint8Array[] = [];
+let downloadNames: string[] = [];
+
+beforeEach(() => {
+  downloads = [];
+  downloadNames = [];
+  (globalThis as any).URL.createObjectURL = vi.fn(() => "blob:mock");
+  (globalThis as any).URL.revokeObjectURL = vi.fn();
+  (globalThis as any).document = {
+    createElement: () => ({
+      set href(_v: string) {},
+      set download(v: string) { downloadNames.push(v); },
+      click() {},
+    }),
+  };
+  const RealBlob = globalThis.Blob;
+  vi.spyOn(globalThis, "Blob").mockImplementation((...args: any[]) => {
+    const p = (args[0] ?? [])[0];
+    if (p && typeof p !== "string") downloads.push(p instanceof Uint8Array ? p : new Uint8Array(p as ArrayBuffer));
+    return new RealBlob(args[0] ?? []);
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("#97 Excel styling", () => {
+  it("writes font, fill, border and indent from processCellForExcel", async () => {
+    const ws = await sheet(await makeExporter(makeGrid()).getDataAsExcel({
+      processCellForExcel: ({ column, rowIndex }) => column.colId === "qty" && rowIndex === 0
+        ? {
+            style: {
+              italic: true,
+              underline: true,
+              strikethrough: true,
+              fontColor: "#c00",
+              fontSize: 14,
+              fillColor: "FFEB9C",
+              border: { style: "medium", color: "#000080" },
+              alignment: { horizontal: "right", indent: 2 },
+            },
+          }
+        : undefined,
+    }));
+    const cell = ws.getCell("C2");
+    expect(cell.value).toBe(10);
+    expect(cell.font).toMatchObject({ italic: true, underline: true, strike: true, size: 14, color: { argb: "FFCC0000" } });
+    expect(cell.fill).toMatchObject({ type: "pattern", pattern: "solid", fgColor: { argb: "FFFFEB9C" } });
+    for (const side of ["top", "right", "bottom", "left"] as const) {
+      expect(cell.border[side]).toMatchObject({ style: "medium", color: { argb: "FF000080" } });
+    }
+    expect(cell.alignment).toMatchObject({ horizontal: "right", indent: 2 });
+    // The neighbour is untouched.
+    expect((ws.getCell("C3").fill as any)?.pattern ?? "none").toBe("none");
+  });
+
+  it("sets borders per side, and ignores a colour Excel cannot read with one warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const ws = await sheet(await makeExporter(makeGrid()).getDataAsExcel({
+      processCellForExcel: () => ({ style: { border: { bottom: { style: "double" } }, fillColor: "tomato" } }),
+    }));
+    const cell = ws.getCell("A2");
+    expect(cell.border.bottom).toMatchObject({ style: "double" });
+    expect(cell.border.top).toBeUndefined();
+    expect((cell.fill as any)?.pattern ?? "none").toBe("none");
+    expect(warn.mock.calls.filter(c => String(c[0]).includes("tomato"))).toHaveLength(1);
+    warn.mockRestore();
+  });
+
+  it("maps the classes a cell wears on screen through excelStyles", async () => {
+    const core = makeGrid(
+      {
+        getRowClass: ({ data }: any) => (data.team === "Blue" ? "blue-row" : null),
+        getRowPresentation: ({ data }: any) => (data.qty === 20 ? { cellClass: "flagged" } : undefined),
+      },
+      [
+        { colId: "name", key: "name", label: "Name", type: ColumnType.STRING, cellClass: "name-cell" },
+        { colId: "team", key: "team", label: "Team", type: ColumnType.STRING },
+        {
+          colId: "qty", key: "qty", label: "Qty", type: ColumnType.NUMBER,
+          cellClass: ({ value }) => (value >= 20 ? ["big", "unknown-class"] : null),
+        },
+      ],
+    );
+    const ws = await sheet(await makeExporter(core).getDataAsExcel({
+      excelStyles: {
+        "name-cell": { bold: true },
+        "blue-row": { fillColor: "#0000FF" },
+        flagged: { fontColor: "#FF0000" },
+        big: { italic: true, numFmt: "0.0" },
+      },
+      processCellForExcel: ({ column, rowIndex }) =>
+        column.colId === "name" && rowIndex === 2 ? { style: { fillColor: "#00FF00" } } : undefined,
+    }));
+    // Column class.
+    expect(ws.getCell("A2").font?.bold).toBe(true);
+    // Row presentation's cellClass reaches every inheriting cell of Bob's row; `big` adds italic.
+    expect(ws.getCell("B3").font?.color?.argb).toBe("FFFF0000");
+    expect(ws.getCell("C3").font).toMatchObject({ italic: true, color: { argb: "FFFF0000" } });
+    expect(ws.getCell("C3").numFmt).toBe("0.0");
+    // Row class fills Carol's row; processCellForExcel's fill wins on her name cell.
+    expect((ws.getCell("B4").fill as any).fgColor.argb).toBe("FF0000FF");
+    expect((ws.getCell("A4").fill as any).fgColor.argb).toBe("FF00FF00");
+    // A cell with no mapped class keeps the default style.
+    expect(ws.getCell("C2").font?.italic).toBeFalsy();
+  });
+
+  it("merges headerStyle over the default header style", async () => {
+    const ws = await sheet(await makeExporter(makeGrid()).getDataAsExcel({
+      headerStyle: { fillColor: "#1F4E78", fontColor: "#FFFFFF" },
+    }));
+    const header = ws.getCell("A1");
+    expect(header.value).toBe("Name");
+    expect(header.font).toMatchObject({ bold: true, color: { argb: "FFFFFFFF" } });
+    expect((header.fill as any).fgColor.argb).toBe("FF1F4E78");
+    expect(header.alignment).toMatchObject({ horizontal: "center", wrapText: true });
+  });
+
+  it("puts filter drop-downs on the last header row, over the data rows but not the footer", async () => {
+    const core = makeGrid({}, [
+      { colId: "name", key: "name", label: "Name", type: ColumnType.STRING },
+      {
+        headerName: "Numbers", label: "Numbers", key: "grp", children: [
+          { colId: "qty", key: "qty", label: "Qty", type: ColumnType.NUMBER },
+        ],
+      } as ColDef,
+    ]);
+    core.dispatch({
+      type: "aggregateModelSet",
+      aggregateModels: [{ key: core.getColumnModel().getByColId("qty")!.instanceID, type: "sum" as any }],
+    } as any);
+    const bytes = await makeExporter(core).getDataAsExcel({ autoFilter: true });
+    const xml = await part(bytes, "xl/worksheets/sheet1.xml");
+    // Two header rows, three body rows, the footer on row 6 stays outside.
+    expect(xml).toContain(`<autoFilter ref="A2:B5"/>`);
+    expect(xml.indexOf("<autoFilter")).toBeLessThan(xml.indexOf("<mergeCells"));
+    const wbXml = await part(bytes, "xl/workbook.xml");
+    expect(wbXml).toContain(`<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">&apos;Export&apos;!$A$2:$B$5</definedName>`);
+    const ws = await sheet(bytes);
+    expect(ws.autoFilter).toBe("A2:B5");
+  });
+
+  it("writes no filter without headers, and none unless asked", async () => {
+    const exporter = makeExporter(makeGrid());
+    expect(await part(await exporter.getDataAsExcel({ autoFilter: true, includeHeaders: false }), "xl/worksheets/sheet1.xml"))
+      .not.toContain("autoFilter");
+    expect(await part(await exporter.getDataAsExcel(), "xl/workbook.xml")).not.toContain("definedName");
+  });
+});

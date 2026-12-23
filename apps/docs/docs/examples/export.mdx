@@ -71,6 +71,9 @@ parameters:
 | `includeHeaders` | `true` | Write the header rows (all levels of a grouped header) |
 | `groupMode` | `"tree"` | For a row-grouped grid: `"tree"` writes group header rows with subtotals, `"leaves"` the data rows only. CSV always writes leaves |
 | `processCellForExcel` | | Excel only; see below |
+| `excelStyles` | | Excel only: styles by CSS class name; see [Styles from cell classes](#styles-from-cell-classes) |
+| `headerStyle` | | Excel only: merges over the header's bold, centered style |
+| `autoFilter` | `false` | Excel only: filter drop-downs on the header row |
 
 The CSV-only parameters follow in [CSV options](#csv-options).
 
@@ -99,11 +102,58 @@ grid writes it, or an object:
 | Field | Effect |
 | --- | --- |
 | `value` | The value to write. Omit it to keep the grid's; `null` empties the cell |
-| `style.numFmt` | An Excel number format code, such as `"0.00%"` or `"yyyy-mm-dd"` |
-| `style.bold` | Bold text |
-| `style.alignment` | `{ horizontal, vertical, wrapText }`: `"left"`, `"center"` or `"right"`; `"top"`, `"middle"` or `"bottom"` |
+| `style` | The cell's style, merged over the column's own number format; see below |
 
-The style merges over the column's own number format.
+A style takes these fields, the same wherever a style is accepted (`processCellForExcel`,
+`excelStyles`, `headerStyle`):
+
+| Field | Effect |
+| --- | --- |
+| `numFmt` | An Excel number format code, such as `"0.00%"` or `"yyyy-mm-dd"` |
+| `bold`, `italic`, `underline`, `strikethrough` | Font emphasis |
+| `fontColor` | Text colour |
+| `fontSize` | Font size in points (11 by default) |
+| `fillColor` | Solid background colour |
+| `border` | `{ style, color }` for all four sides, or `{ top, right, bottom, left }` with one such edge each. `style` is `"thin"` (the default), `"medium"`, `"thick"`, `"dashed"`, `"dotted"`, `"double"` or `"hair"` |
+| `alignment` | `{ horizontal, vertical, wrapText, indent }`: `"left"`, `"center"` or `"right"`; `"top"`, `"middle"` or `"bottom"`; `indent` in levels |
+
+Colours are hex strings, `#RGB` or `#RRGGBB` (the `#` optional). Any other value, such as a CSS
+colour name, is left out of the workbook with a console warning. The exporter never reads the
+page's computed styles, so a style reaches the workbook only through these fields.
+
+### Styles from cell classes
+
+`excelStyles` maps CSS class names to styles, so the classes that colour a cell on screen can
+colour it in the workbook:
+
+```ts
+api.exportDataAsExcel({
+  excelStyles: {
+    "negative": { fontColor: "#C00000" },
+    "overdue-row": { fillColor: "#FCE4D6" },
+  },
+});
+```
+
+A body or pinned cell takes the style of each class it wears, in the order the grid applies
+them: the row's classes (`getRowClass`, then the row presentation's `rowClass`), then the cell's
+(the row presentation's `cellClass`, then the column's `cellClass`). Each later class merges over
+the earlier ones, and `processCellForExcel` merges over the result. Group header, subtotal and
+footer rows keep the grid's own styling.
+
+### Header style and filters
+
+```ts
+api.exportDataAsExcel({
+  headerStyle: { fillColor: "#1F4E78", fontColor: "#FFFFFF" },
+  autoFilter: true,
+});
+```
+
+`headerStyle` merges over the header's default style (bold, centered, wrapped). `autoFilter`
+puts Excel's filter drop-downs on the last header row, covering every exported column and every
+row down to the last data row. The aggregate footer stays outside the range. It needs
+`includeHeaders`.
 
 ## CSV options
 

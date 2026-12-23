@@ -3,6 +3,20 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## Unreleased
+
+### Features
+
+- **Excel styling: fonts, fills, borders, class-mapped styles, header style and filters.** An
+  Excel cell style now takes `italic`, `underline`, `strikethrough`, `fontColor`, `fontSize`,
+  `fillColor`, `border` (all sides, or per side, in seven line styles) and `alignment.indent`,
+  beside `numFmt`, `bold` and alignment. Colours are `#RGB` / `#RRGGBB`. The new `excelStyles`
+  export parameter maps CSS class names to styles, so a cell takes the style of every class it
+  wears on screen (`getRowClass`, the row presentation's `rowClass` / `cellClass`, the column's
+  `cellClass`), with `processCellForExcel` merging over the result. `headerStyle` restyles the
+  header rows, and `autoFilter: true` puts Excel's filter drop-downs on the last header row over
+  the data rows. (Finding #97.)
+
 ## 1.23.0 — 2026-12-22
 
 ### Features

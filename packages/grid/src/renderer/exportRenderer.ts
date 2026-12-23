@@ -13,6 +13,17 @@ import {
   ExportOptions,
   ExportScope,
 } from "../export/export";
+import type { ExcelExportRowType } from "../interfaces/exportParams";
+import type { CellClassParams } from "../interfaces/column";
+import type { RowPinnedPosition, RowPresentation } from "../interfaces/gridOptions";
+
+/** A class result (string with spaces, array, or falsy) as single class tokens. */
+function classTokens(result: string | string[] | null | undefined): string[] {
+  if (!result) return [];
+  return (Array.isArray(result) ? result : [result])
+    .flatMap(value => (typeof value === "string" ? value.split(/\s+/) : []))
+    .filter(Boolean);
+}
 
 
 /** Append every data-bearing node under `node` (pre-order) to `out`. */
@@ -237,12 +248,18 @@ export class ExportRenderer {
   private commonExportConfig(options: ExportOptions): Pick<
     ExportConfig,
     "columnIds" | "includeHeaders" | "processCellForExcel" | "columnTree" | "columnWidths" | "groupLabel"
-    | "groupCellValue" | "aggFuncs" | keyof CsvWriteOptions
+    | "groupCellValue" | "aggFuncs" | "excelStyles" | "cellClasses" | "headerStyle"
+    | "autoFilter" | keyof CsvWriteOptions
   > {
     return {
       columnIds: options.columnIds,
       includeHeaders: options.includeHeaders,
       processCellForExcel: options.processCellForExcel,
+      // Excel-only workbook options; the CSV writer never reads them.
+      excelStyles: options.excelStyles,
+      cellClasses: options.excelStyles ? this.buildCellClassResolver() : undefined,
+      headerStyle: options.headerStyle,
+      autoFilter: options.autoFilter,
       // CSV-only output options; the Excel writer never reads them.
       columnSeparator: options.columnSeparator,
       lineEnding: options.lineEnding,
@@ -504,6 +521,76 @@ export class ExportRenderer {
     }
 
     return { nodeIds: null, columnIds: undefined, includeGroupColumn: true };
+  }
+
+  /**
+   * The classes each data cell wears on screen, for `excelStyles`: the row's (`getRowClass`, then
+   * the row presentation's `rowClass`), then the cell's (the presentation's `cellClass` where the
+   * column inherits it, then the column's `cellClass`). Rows are matched back to their nodes so the
+   * callbacks see what the body renderer gives them.
+   */
+  private buildCellClassResolver(): NonNullable<ExportConfig["cellClasses"]> {
+    const core = this.params.core;
+    const nodeByData = new Map<any, IRowNode>();
+    core.getRowModel().forEachNode(node => {
+      if (!node.isGroup && node.data != null && !nodeByData.has(node.data)) nodeByData.set(node.data, node);
+    });
+    for (const position of ["top", "bottom"] as const) {
+      for (let i = 0; ; i++) {
+        const node = core.getDisplayedPinnedRow(position, i);
+        if (!node) break;
+        if (!node.isGroup && node.data != null && !nodeByData.has(node.data)) nodeByData.set(node.data, node);
+      }
+    }
+    const { getRowClass } = core.getOptions();
+    // Per segment, since a data object can sit both in a band and in the body (a pinned model row).
+    type RowInfo = { node: IRowNode; presentation?: RowPresentation; rowClasses: string[] };
+    const cache = new Map<ExcelExportRowType, Map<any, RowInfo>>();
+    const rowInfo = (rowData: any, rowIndex: number, rowType: ExcelExportRowType): RowInfo => {
+      let segment = cache.get(rowType);
+      if (!segment) cache.set(rowType, segment = new Map());
+      const cached = segment.get(rowData);
+      if (cached) return cached;
+      const node: IRowNode = nodeByData.get(rowData)
+        ?? ({ data: rowData, isGroup: false, level: 0, id: "", viewIndex: rowIndex, selected: false, type: "leaf", isExpanded: false } as IRowNode);
+      const rowPinned: RowPinnedPosition | undefined =
+        rowType === "pinnedTop" ? "top" : rowType === "pinnedBottom" ? "bottom" : undefined;
+      const viewIndex = rowPinned ? rowIndex : (node.viewIndex >= 0 ? node.viewIndex : rowIndex);
+      const presentation = core.resolveRowPresentation(node, viewIndex, rowPinned);
+      const info: RowInfo = {
+        node,
+        presentation,
+        rowClasses: [
+          ...classTokens(getRowClass?.({ data: node.data, rowId: node.id, rowIndex: viewIndex, isGroup: false, node })),
+          ...classTokens(presentation?.rowClass),
+        ],
+      };
+      segment.set(rowData, info);
+      return info;
+    };
+    return (rowData, col, rowIndex, rowType) => {
+      const { node, presentation, rowClasses } = rowInfo(rowData, rowIndex, rowType);
+      const inherited = col.inheritsRowPresentation("cellClass") ? classTokens(presentation?.cellClass) : [];
+      let own: string[] = [];
+      if (col.cellClass != null) {
+        if (typeof col.cellClass === "function") {
+          const params: CellClassParams = {
+            value: core.getNodeCellValue(col, node),
+            data: node.data,
+            rowId: node.id,
+            rowIndex: node.viewIndex >= 0 ? node.viewIndex : rowIndex,
+            colDef: col.col,
+            rowPresentation: presentation,
+            node,
+            isGroup: false,
+          };
+          own = classTokens(col.cellClass(params));
+        } else {
+          own = classTokens(col.cellClass);
+        }
+      }
+      return [...rowClasses, ...inherited, ...own];
+    };
   }
 
   private resolveExportScope(options: ExportOptions): ExportScope {

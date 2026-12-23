@@ -455,8 +455,15 @@ like the grid around them. See [Localization](../examples/localization.mdx).
 
 ## Export
 
-`exportDataAsCsv` and `exportDataAsExcel` download files. `getDataAsCsv` and
-`getDataAsExcel` return content for custom upload, encryption, or storage.
+| Method | Purpose |
+| --- | --- |
+| `exportDataAsCsv(params?)` | Download the view as a CSV file |
+| `exportDataAsExcel(params?)` | Download the view as an `.xlsx` workbook |
+| `getDataAsCsv(params?)` | The CSV text, without downloading |
+| `getDataAsExcel(params?)` | The `.xlsx` bytes, without downloading |
+
+The `get*` methods return content for custom upload, encryption, or storage. All of them take
+the parameters in [CSV and Excel export](../examples/export.mdx#download-csv-or-excel).
 
 ## Events and cleanup
 
