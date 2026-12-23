@@ -3,6 +3,14 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## Unreleased
+
+### Fixes
+
+- **Fast keyboard moves across columns no longer scroll back.** Pressing Tab or an arrow key several
+  times within a frame or two could leave the active cell outside the visible columns, because the
+  header's copy of an earlier scroll position was applied to the body again.
+
 ## 1.24.0 — 2026-12-23
 
 ### Features
