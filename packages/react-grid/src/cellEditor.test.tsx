@@ -29,7 +29,7 @@ function initParams(value: any): ICellEditorParams {
     col: {} as any,
     editorParams: undefined,
     eCell: document.createElement("div"),
-    api: null,
+    api: null as any,
     getDistinctColumnValues: () => [],
   };
 }

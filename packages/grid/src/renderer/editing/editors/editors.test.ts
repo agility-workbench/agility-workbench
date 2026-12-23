@@ -23,7 +23,7 @@ function mount(editor: ICellEditor, params: Partial<ICellEditorParams> & { value
     row: row({}),
     editorParams: undefined,
     eCell: document.createElement("div"),
-    api: null,
+    api: null as any,
     getDistinctColumnValues: () => [],
     ...params,
   });

@@ -69,7 +69,8 @@ export interface LayoutMatrixConfig {
   rtl?: boolean;
   /** Every column editable (`defaultColDef.editable`), for the interaction probe's edit and fill steps. */
   editing?: boolean;
-  /** With `editing`: every editor opens in a popup (`cellEditorPopup`), a textarea on Notes. */
+  /** With `editing`: every editor opens in a popup (`cellEditorPopup`), a textarea on Notes
+   * and a searchable select of 300 values on Status. */
   popupEditors?: boolean;
   /** `columnVirtualization` (creation-only); false renders every centre cell, the benchmark baseline. */
   columnVirtualization?: boolean;
@@ -357,8 +358,11 @@ function buildOptions(config: Required<LayoutMatrixConfig>, rows: Row[]): Create
   if (config.editing) options.defaultColDef = { ...options.defaultColDef, editable: true };
   if (config.popupEditors) {
     options.defaultColDef = { ...options.defaultColDef, cellEditorPopup: true };
+    const statuses = Array.from({ length: 300 }, (_, i) => `Status ${i + 1}`);
     options.columnDefs = options.columnDefs!.map((def) =>
-      def.colId === "notes" || def.key === "notes" ? { ...def, cellEditor: "textarea" } : def);
+      def.key === "notes" ? { ...def, cellEditor: "textarea" }
+        : def.key === "status" ? { ...def, cellEditor: "searchSelect", cellEditorParams: { values: statuses } }
+          : def);
   }
   if (config.rowDrag) {
     options.rowDragManaged = true;

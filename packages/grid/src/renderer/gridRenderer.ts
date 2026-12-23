@@ -448,7 +448,7 @@ export class GridRenderer {
       findPinnedCellEl: (position, rowIndex, colIdx) =>
         this._pinnedRowsRenderer?.findCellElement(position, rowIndex, colIdx) ?? null,
       repaintCell: (rowId, colId) => this._repaintCell(rowId, colId),
-      api: () => null,
+      api: () => this.api,
       announce: (message) => this._announcer.announce(message),
     });
     // `api.stopEditing()` with no value commits the open editor's own value (probed structurally,

@@ -21,8 +21,17 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   of view. A custom editor can ask for a popup with the new optional `isPopup()` method, also on
   React handles and Angular components. (Finding #49.)
 
+- **Searchable select editor.** `cellEditor: "searchSelect"` opens a search box over the options, for
+  lists too long for the browser's own dropdown: typing filters by label, the arrow keys move the
+  highlight, and Enter, Tab or a click chooses. It takes the same `cellEditorParams.values` as
+  `"select"`, async loaders included. New locale keys: `selectEditorSearch`, `selectEditorNoMatches`.
+  (Finding #50.)
+
 ### Fixes
 
+- **Cell editors receive the grid API.** `ICellEditorParams.api` was always `null`; it is now the
+  grid API, as documented, and typed as `IGridAPI`. The select editor's "Loading…" text follows the
+  grid's locale again.
 - **`api.startEditingCell` opens an editor on a row far outside the rendered ones.** It scrolled to
   the row but opened nothing, and `getEditingCell()` went on reporting the cell. A cell that cannot
   be shown (on another page, for example) now ends the edit with `editingChanged`

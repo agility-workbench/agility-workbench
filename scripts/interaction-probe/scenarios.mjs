@@ -529,6 +529,77 @@ export const SCENARIOS = [
     },
   },
 
+  // Finding #50: the searchable select, typed into, arrowed through and clicked.
+  {
+    name: "editing-search-select",
+    directions: ["ltr", "rtl"],
+    config: { columns: "flat", editing: true, popupEditors: true },
+    async run(t) {
+      const value = (rowId) => t.api(`api.getCellValue({ rowId: "${rowId}", colId: "status" })`);
+      const list = () => t.page.evaluate(`(() => {
+        const list = document.querySelector(".pte-search-select-list");
+        const active = list.querySelector(".pte-search-select-option-active");
+        const l = list.getBoundingClientRect(), a = active && active.getBoundingClientRect();
+        const input = document.querySelector(".pte-search-select-input");
+        return { active: active && active.textContent, options: list.childElementCount, height: l.height,
+          activeInView: !!a && a.top >= l.top - 1 && a.bottom <= l.bottom + 1, focused: document.activeElement === input,
+          inputTop: input.getBoundingClientRect().top,
+          described: input.getAttribute("aria-activedescendant") === (active && active.id) };
+      })()`);
+      const open = async (rowId) => {
+        await t.api(`api.startEditingCell({ rowId: "${rowId}", colId: "status" })`);
+        await t.settle();
+        const e = await t.q("popupEditor");
+        t.expect(e.open && e.inputFocused && e.inViewport, "the list opens in a popup with the search box focused", e);
+      };
+      await t.step("type-to-filter-and-enter", async () => {
+        await open("r2");
+        const before = await list();
+        t.expect(before.height > 100 && before.options <= 200, "a long list scrolls and is drawn in part", before);
+        await t.page.type("us 24");
+        await t.settle();
+        const l = await list();
+        t.expectEqual([l.active, l.options, l.described], ["Status 24", 11, true], "typing filters the list and highlights the first match");
+        t.expectEqual(l.inputTop, before.inputTop, "the search box does not move while the list shrinks");
+        await t.page.press("ArrowDown");
+        t.expectEqual((await list()).active, "Status 240", "ArrowDown moves the highlight");
+        await t.page.press("Enter");
+        await t.settle();
+        t.expect(!(await t.q("popupEditor")).open, "Enter closes the list", {});
+        t.expectEqual(await value("r2"), "Status 240", "Enter commits the highlighted option");
+      });
+      await t.step("opens-on-the-current-value", async () => {
+        await open("r2");
+        const l = await list();
+        t.expect(l.active === "Status 240" && l.activeInView, "the cell's own value is highlighted and scrolled to", l);
+        for (let i = 0; i < 5; i++) await t.page.press("PageDown");
+        const m = await list();
+        t.expect(m.active === "Status 280" && m.activeInView && m.focused, "PageDown pages through the list", m);
+        await t.page.press("Escape");
+        await t.settle();
+        t.expectEqual(await value("r2"), "Status 240", "Escape keeps the value");
+      });
+      await t.step("click-an-option", async () => {
+        await open("r3");
+        await t.page.type("Status 1");
+        await t.settle();
+        const p = await t.page.evaluate(`(() => { const r = document.querySelectorAll(".pte-search-select-option")[2].getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+        await t.page.click(p);
+        await t.settle();
+        t.expect(!(await t.q("popupEditor")).open, "clicking an option closes the list", {});
+        t.expectEqual(await value("r3"), "Status 11", "and commits it");
+      });
+      await t.step("click-elsewhere-keeps-the-value", async () => {
+        await open("r3");
+        await t.page.type("99");
+        await t.page.click(await t.q("cellPoint", 9, 1));
+        await t.settle();
+        t.expect(!(await t.q("popupEditor")).open, "clicking another cell closes the list", {});
+        t.expectEqual(await value("r3"), "Status 11", "a search that was not chosen from changes nothing");
+      });
+    },
+  },
+
   /* -------------------------------------------------------------- column resize ------------ */
   {
     name: "column-resize",

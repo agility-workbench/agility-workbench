@@ -1,5 +1,6 @@
 import { Column } from "../../column/column";
 import { IRowNode } from "../../interfaces/iRowNode";
+import type { IGridAPI } from "../../interfaces/iGridAPI";
 
 // `TData` is the row type (default `any`); `row` is the edited row's node (data on `row.data`).
 export interface ICellEditorParams<TData = any> {
@@ -12,8 +13,9 @@ export interface ICellEditorParams<TData = any> {
   // The cell element the editor is mounted into (or over, in a popup). Rows are recycled, so while a
   // popup editor is open this element can come to show another row: do not keep it.
   eCell: HTMLElement;
-  // Grid API reference (for editors that need to read row/column data, distinct values, etc.).
-  api: any;
+  // The grid API. An editor that commits on its own (a click on an option) calls
+  // `api.stopEditing()`; one that gives up calls `api.cancelEditing()`.
+  api: IGridAPI<TData>;
   // Distinct non-null values of this column across the loaded rows (in first-seen order). Used by
   // the select editor's "fromRows" value source; computed lazily by the host.
   getDistinctColumnValues: () => any[];
@@ -96,11 +98,11 @@ export type SelectValueSource =
   | "fromRows"
   | ((params: SelectValueAsyncParams) => void | Promise<void>);
 
-/** cellEditorParams shape for the select editor. */
+/** cellEditorParams shape for the select editors (`"select"` and `"searchSelect"`). */
 export interface SelectCellEditorParams {
   values?: SelectValueSource;
 }
 
 // A built-in editor selected by string alias, a custom class, or a factory function.
-export type CellEditorAlias = "text" | "number" | "date" | "boolean" | "select" | "textarea";
+export type CellEditorAlias = "text" | "number" | "date" | "boolean" | "select" | "searchSelect" | "textarea";
 export type CellEditor<TData = any> = CellEditorAlias | CellEditorClass<TData> | ICellEditorFn<TData>;

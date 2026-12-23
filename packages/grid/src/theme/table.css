@@ -4856,6 +4856,7 @@
   max-width: calc(100vw - 2px);
   min-height: inherit;
   max-height: 70vh;
+  padding-block: 8px;
   border-radius: 3px;
   resize: both;
 }
@@ -4878,6 +4879,78 @@
   font: inherit;
   color: inherit;
   background: var(--pte-input-bg-color, #fff);
+}
+
+/* Searchable select editor: a search box the size of the cell over the option list, in a popup. */
+.pte-search-select {
+  display: flex;
+  flex-direction: column;
+  min-width: 12em;
+  max-width: 24em;
+}
+
+.pte-search-select-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding-block: 8px;
+  padding-inline: var(--pte-cell-padding-left) var(--pte-cell-padding-right);
+  border: none;
+  border-bottom: 1px solid var(--pte-border-color);
+  border-radius: 3px 3px 0 0;
+  outline: none;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+
+.pte-search-select-input::placeholder {
+  color: var(--pte-muted-text-color);
+  opacity: 1;
+}
+
+.pte-search-select-list {
+  max-height: min(240px, 50vh);
+  overflow-y: auto;
+}
+
+.pte-search-select-option {
+  box-sizing: border-box;
+  min-height: 28px;
+  padding-block: 5px;
+  padding-inline: var(--pte-cell-padding-left) var(--pte-cell-padding-right);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pte-search-select-option:hover {
+  background-color: var(--pte-hover-bg-color);
+}
+
+.pte-search-select-option[aria-selected="true"] {
+  font-weight: 600;
+}
+
+.pte-search-select-option.pte-search-select-option-active {
+  background-color: var(--pte-selected-bg-color);
+}
+
+.pte-search-select-status {
+  padding-block: 6px;
+  padding-inline: var(--pte-cell-padding-left) var(--pte-cell-padding-right);
+  color: var(--pte-muted-text-color);
+}
+
+.pte-search-select-status:empty {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .pte-search-select-option {
+    padding-block: 10px;
+  }
 }
 
 /* Multi-line textarea editor — overlays the cell without forcing the row taller. */
@@ -6244,8 +6317,9 @@
     outline-offset: -2px;
   }
 
-  /* The current menu item. */
-  .pte-menu-item:focus {
+  /* The current menu item, and the searchable select's highlighted option. */
+  .pte-menu-item:focus,
+  .pte-search-select-option.pte-search-select-option-active {
     forced-color-adjust: none;
     background-color: Highlight;
     color: HighlightText;

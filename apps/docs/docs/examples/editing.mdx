@@ -17,7 +17,7 @@ navigation after commit, history, and spreadsheet-style clipboard workflows.
 
 ## Built-in editors
 
-Choose `text`, `number`, `date`, `boolean`, `select`, or `textarea`. If
+Choose `text`, `number`, `date`, `boolean`, `select`, `searchSelect`, or `textarea`. If
 `cellEditor` is omitted, the grid chooses from `ColumnType`. `valueParser`
 converts raw text before writing; typed editors can report already-parsed values.
 
@@ -41,6 +41,33 @@ const columnDefs: ColDef[] = [
 The select editor's `values` is a list of options, `"fromRows"` (the column's distinct values),
 or a loader that receives `{ col, row, success, error, signal }`: call `success(options)` or
 `error(err)`, and stop when `signal` aborts, which happens when the editor closes.
+
+### Searchable select
+
+`select` is the browser's own dropdown. For a long list, `searchSelect` takes the same `values` and
+opens a search box over the options, in a [popup](#popup-editors):
+
+```ts
+const column: ColDef = {
+  key: "country",
+  label: "Country",
+  editable: true,
+  cellEditor: "searchSelect",
+  cellEditorParams: {
+    values: [
+      { value: "DE", label: "Germany" },
+      { value: "JP", label: "Japan" },
+    ],
+  },
+};
+```
+
+Typing keeps the options whose label contains the text and highlights the first; the arrow keys and
+PageUp/PageDown move the highlight. Enter, Tab or a click chooses the highlighted option. Leaving any
+other way (Escape, a click elsewhere, `api.stopEditing()`) keeps the cell's value, and Enter on a
+search with no match is refused as an [invalid edit](#invalid-edits-keep-the-editor-open). To let
+users clear the cell, include an option such as `{ value: null, label: "None" }`. The texts are the
+`selectEditorSearch`, `selectEditorNoMatches` and `selectEditorLoading` locale keys.
 
 Without a `valueParser`, text is parsed by the column's `type` — and this
 applies to every path that carries text, not just the editors: paste, the fill
@@ -237,6 +264,9 @@ const column = {
   cellEditor: uppercaseEditor,
 } satisfies ColDef;
 ```
+
+An editor that commits on its own, such as a picker where a click is the choice, calls
+`params.api.stopEditing()`; `params.api.cancelEditing()` closes it without writing.
 
 The React and Angular bindings accept framework components in the same
 `cellEditor` slot, with editor handles for value, focus, and parse state.
