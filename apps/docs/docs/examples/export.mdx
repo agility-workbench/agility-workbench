@@ -31,6 +31,17 @@ a time of day. It never writes a UTC timestamp, which would move a local-midnigh
 date to the previous day east of Greenwich. Excel receives a real date, and
 date-only text such as `"2026-03-01"` is read as that local day.
 
+Number, currency and date cells are written as raw values with an Excel number format taken from the
+column's `formatterOptions`, so the workbook shows what the grid shows: the currency's symbol where its
+locale puts it, the same decimals, `%` and units, and the date pattern. A few things differ:
+
+- Decimal, thousands and date separators are the ones of the person opening the file, as Excel does for
+  every workbook.
+- Negative currency amounts are red.
+- Excel has no compact notation (`1.2K`): such a number is written unformatted, and such a currency in full.
+- When `formatterOptions` is a function it is asked for each cell. A total has no row to ask about; if
+  the function throws without one, the total is written as a plain number.
+
 Grouped export supports a tree with outline levels and per-group subtotals, or
 a flat leaf mode with full group paths. Selection export prunes the group tree
 to relevant rows.

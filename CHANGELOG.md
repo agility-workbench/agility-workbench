@@ -3,6 +3,20 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## Unreleased
+
+### Fixes
+
+- **Excel export follows a currency or date column's display.** Every currency column was written
+  with a `$` format and every date column as `yyyy-mm-dd`, whatever its `formatterOptions` said, so
+  euro and yen amounts opened as dollars. The workbook now takes the currency symbol and its place,
+  the decimals and the sign from the column's `currency`, `locale` and digit options, and the date
+  pattern from its `format`. A pivot total of a currency column keeps its currency too.
+  **Exported files change** where they used to disagree with the grid. (Finding #58.)
+- **A `formatterOptions` function is asked for every exported cell**, so a column that mixes
+  currencies exports each row in its own. A total over several rows has no row to ask about: when
+  the function cannot answer without one, the total is written as a plain number.
+
 ## 1.25.0 — 2026-12-23
 
 ### Features

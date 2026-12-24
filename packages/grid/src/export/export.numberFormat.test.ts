@@ -1,7 +1,7 @@
 /**
  * A NUMBER column's built-in formatter options map to an Excel number format, so the workbook
  * shows what the cell shows while the cell keeps its raw number. Options Excel can't express
- * (compact notation) and per-row (function) options stay General. When the options leave the
+ * (compact notation) stay General. When the options leave the
  * decimal count open (min < max) it follows the data: the most decimals any exported value needs.
  */
 import { describe, it, expect } from "vitest";
@@ -129,10 +129,8 @@ describe("NUMBER formatterOptions → Excel numFmt", () => {
     expect(value).toBe(1234.5);
   });
 
-  it("keeps function-valued formatterOptions on General", async () => {
-    const { numFmt, value } = await numberCell(() => ({ fractionDigits: 2 }));
-    expect(numFmt ?? "General").toBe("General");
-    expect(value).toBe(1234.5);
+  it("asks function-valued formatterOptions per row", async () => {
+    expect(await numberCell(() => ({ fractionDigits: 2 }))).toEqual({ numFmt: "#,##0.00", value: 1234.5 });
   });
 
   it("keeps a column format over the options, and a column with no options on General", async () => {
