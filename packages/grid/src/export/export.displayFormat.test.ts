@@ -102,3 +102,26 @@ describe("a formatterOptions function", () => {
     expect(ws.getCell("A4").numFmt ?? "General").toBe("General");
   });
 });
+
+describe("exporterOptions.excelFormat", () => {
+  const excelFormat = "0.0000";
+
+  it("wins over the display options and the deprecated format, per-row options included", async () => {
+    expect(await formatOf({
+      type: ColumnType.CURRENCY, formatterOptions: { currency: "EUR" }, format: "0.0", exporterOptions: { excelFormat },
+    }, 1)).toBe(excelFormat);
+    expect(await formatOf({
+      type: ColumnType.NUMBER, formatterOptions: () => ({ fractionDigits: 2 }), exporterOptions: { excelFormat },
+    }, 1)).toBe(excelFormat);
+  });
+
+  it("is used as written on any column type", async () => {
+    expect(await formatOf({ type: ColumnType.STRING, exporterOptions: { excelFormat: "@" } }, "007")).toBe("@");
+    expect(await formatOf({ type: ColumnType.NUMBER, exporterOptions: { excelFormat: '0 "days"' } }, 3)).toBe('0 "days"');
+  });
+
+  it("leaves the deprecated format working", async () => {
+    expect(await formatOf({ type: ColumnType.CURRENCY, format: "#,##0" }, 1)).toBe("#,##0");
+    expect(await formatOf({ type: ColumnType.DATE, format: "dd-mmm-yy" }, new Date(2026, 0, 2))).toBe("dd-mmm-yy");
+  });
+});

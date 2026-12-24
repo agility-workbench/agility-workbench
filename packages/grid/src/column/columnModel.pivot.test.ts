@@ -100,6 +100,17 @@ describe("buildPivotResultColDefs", () => {
     }
   });
 
+  it("inherits the source column's Excel format on the same aggregates, from either field", () => {
+    const excel = (def: Partial<ColDef>, type: AggregateType) => {
+      const model = makeModel(CURRENCY_DEFS.map(d => (d.colId === "price" ? { ...d, ...def } : d)));
+      return defsFor(model, ["Q1"], undefined, [entryFor(model, "price", type)])[0].children![0].exporterOptions;
+    };
+    expect(excel({ exporterOptions: { excelFormat: "0.0" } }, AggregateType.SUM)).toEqual({ excelFormat: "0.0" });
+    expect(excel({ format: "0.00" }, AggregateType.SUM)).toEqual({ excelFormat: "0.00" });
+    expect(excel({ exporterOptions: { excelFormat: "0.0" } }, AggregateType.COUNT)).toBeUndefined();
+    expect(excel({}, AggregateType.SUM)).toBeUndefined();
+  });
+
   it("leaves counts as plain numbers, inheriting neither formatter nor options", () => {
     const model = makeModel(CURRENCY_DEFS);
     const entries = [AggregateType.COUNT, AggregateType.DISTINCT_COUNT].map(type => entryFor(model, "price", type));

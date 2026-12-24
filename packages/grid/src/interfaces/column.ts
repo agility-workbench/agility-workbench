@@ -402,7 +402,13 @@ export interface ColDef<TData = any> {
    */
   sparklineType?: "line" | "bar" | "area";
   type?: ColumnType;
-  format?: string; // e.g., for date or currency formatting
+  /**
+   * @deprecated Use `formatterOptions` to format the column (a date column's pattern is
+   * `formatterOptions.format`), and `exporterOptions.excelFormat` when the workbook should differ
+   * from the grid. This field never affected the display: it still sets the Excel format of a
+   * number, currency or date column, unless `exporterOptions.excelFormat` is set.
+   */
+  format?: string;
   children?: ColDef<TData>[];
   hidden?: boolean;
   pinned?: "left" | "right";
@@ -595,6 +601,19 @@ export interface ColDef<TData = any> {
   columnGroupShow?: "open" | "closed";
   openByDefault?: boolean;
   exportable?: boolean;
+  /** How the column is written to exported files, where that should differ from the grid. */
+  exporterOptions?: ExporterOptions;
+}
+
+/** `ColDef.exporterOptions`: export-only settings of one column. */
+export interface ExporterOptions {
+  /**
+   * The Excel number format code of the column's cells, group and footer totals included: `"0.0%"`,
+   * `'"$"#,##0;[Red]-"$"#,##0'`, `"@"` for text. By default the format follows the column's
+   * `formatterOptions`, so set it only when the workbook should show something else. Cell values
+   * are unaffected, and CSV (which has no formats) ignores it.
+   */
+  excelFormat?: string;
 }
 
 /**

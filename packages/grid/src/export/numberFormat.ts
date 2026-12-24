@@ -222,8 +222,12 @@ const dateFmtFromOptions = (opts: FormatterOptions): string => {
 export const hasPerRowNumberFormat = (col: Column): boolean =>
   typeof col.formatterOptions === "function" && explicitNumberFormat(col) === undefined;
 
-/** The Excel format the column sets itself; a date-like code on a number column is ignored. */
+/**
+ * The Excel format the column sets itself: `exporterOptions.excelFormat` as written, on any type,
+ * else the deprecated `format` (ignored on a number column when it is a date-like code).
+ */
 const explicitNumberFormat = (col: Column): string | undefined => {
+  if (col.exporterOptions?.excelFormat) return col.exporterOptions.excelFormat;
   if (!col.format) return undefined;
   if (col.type === ColumnType.DATE) return col.format;
   if (col.type !== ColumnType.NUMBER && col.type !== ColumnType.CURRENCY) return undefined;

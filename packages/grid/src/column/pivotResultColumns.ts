@@ -110,6 +110,11 @@ function inheritedFormatterOptions(entry: PivotValueEntry): ColDef["formatterOpt
   return entry.column.formatterOptions ?? undefined;
 }
 
+// The source column's own Excel format, whichever field it came from.
+function inheritedExporterOptions(col: Column): ColDef["exporterOptions"] | undefined {
+  return col.exporterOptions ?? (col.format ? { excelFormat: col.format } : undefined);
+}
+
 // A generated group header shows the pivot value: the pivot column's explicit formatter when it
 // has one (fallback to the raw key if it throws on the synthetic row), otherwise the raw key.
 // Blanks always render the blank label.
@@ -145,6 +150,7 @@ export function buildPivotResultColDefs(params: BuildPivotResultColDefsParams): 
       type: aggregateOutputType(entry),
       valueFormatter: inheritedFormatter(entry),
       formatterOptions: inheritedFormatterOptions(entry),
+      exporterOptions: inheritsFormatting(entry) ? inheritedExporterOptions(entry.column) : undefined,
       ...pivotResultColumnDef,
       ...forcedLeafDef(pivotLeafColIdFromKey(pathKey, entry.colId, entry.type)),
       label: (colIdCounts.get(entry.colId) ?? 0) > 1 ? `${entry.label} (${entry.type})` : entry.label,

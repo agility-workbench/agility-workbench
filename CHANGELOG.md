@@ -5,6 +5,18 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 
 ## Unreleased
 
+### Features
+
+- **`ColDef.exporterOptions`.** `exporterOptions: { excelFormat }` sets the Excel number format of a
+  column's cells and totals, for a workbook that should differ from the grid. Without it the format
+  follows `formatterOptions`.
+
+### Deprecated
+
+- **`ColDef.format`.** It only ever set the Excel format, never the display, which reads
+  `formatterOptions`. It keeps working as a fallback for `exporterOptions.excelFormat` and will be
+  removed in 2.0.
+
 ### Fixes
 
 - **Excel export follows a currency or date column's display.** Every currency column was written
