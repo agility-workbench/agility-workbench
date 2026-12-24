@@ -141,8 +141,22 @@ again. The bindings warn in development if either changes on a mounted grid.
 
 ## Numbers and dates
 
-Formatting is separate from translation. Number, currency and date cells follow
-the column's `formatterOptions` — `locale` (default `"en-US"`), `currency`,
+Formatting is separate from translation. `defaultFormatterOptions` sets the
+locale, currency and date pattern for the whole grid:
+
+```ts
+const options = {
+  defaultFormatterOptions: { locale: "de-DE", currency: "EUR", format: "DD.MM.YYYY" },
+};
+```
+
+It covers what cells show, the text users type and paste, Excel exports, and the
+numbers in the pager and status bar (which otherwise follow the page's `lang`).
+Like `localeText`, it is creation-only. A plain number column still shows
+`1234.5` until it sets a number option such as `fractionDigits`.
+
+A column's own `formatterOptions` win, option by option. Number, currency and
+date cells follow the column's `formatterOptions` — `locale`, `currency`,
 `format` and the number options — and the set filter's tree layout names its
 months in that locale too:
 

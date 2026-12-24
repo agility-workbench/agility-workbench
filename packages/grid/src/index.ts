@@ -238,7 +238,7 @@ export type { MultiColumnMenuItemsGetter } from "./interfaces/gridOptions";
 export { ColumnType, NON_DEFAULTABLE_COLDEF_KEYS } from "./interfaces/column";
 export type {
   CellRendererAlias, ColDef, ColumnInitialFilter, ColumnMenuItemsGetter, DefaultColDef, GroupValueGetterParams,
-  EditableCallbackParams, RowDragCallbackParams, ValueSetterParams,
+  EditableCallbackParams, ExporterOptions, RowDragCallbackParams, ValueSetterParams,
 } from "./interfaces/column";
 export { AggregateType } from "./interfaces/aggregate";
 export type {
@@ -367,6 +367,7 @@ export { ServerSideDataError, isServerSideDataError } from "./ssrm/serverSideDat
 export type { ServerSideDataErrorReason } from "./ssrm/serverSideDataError";
 
 export type {
+  DefaultFormatterOptions,
   FormatterOptions,
   FormatterOptionsParams,
   NumberFormatStyle,

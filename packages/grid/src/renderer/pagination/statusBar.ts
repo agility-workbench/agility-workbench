@@ -1,5 +1,6 @@
 import type { GridCore } from "../../core/core";
 import type { Column } from "../../column/column";
+import { isCountAggregate } from "../../interfaces/aggregate";
 import type { IRowNode } from "../../interfaces/iRowNode";
 import {
   resolveStatusBarOptions,
@@ -86,7 +87,8 @@ export class StatusBarRenderer {
 
   private format(n: number): string {
     if (!this.numberFormat) {
-      const lang = this.zone.closest("[lang]")?.getAttribute("lang") || undefined;
+      const lang = this.core.getOptions().defaultFormatterOptions?.locale
+        || this.zone.closest("[lang]")?.getAttribute("lang") || undefined;
       try {
         this.numberFormat = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 });
       } catch {
@@ -144,6 +146,7 @@ export class StatusBarRenderer {
     let min = Infinity;
     let max = -Infinity;
     const numericCols = new Set<Column>();
+    let counts = false;
     for (const node of nodes) {
       for (const col of cols) {
         // Group and pivot rows hold aggregates, not leaf values.
@@ -156,10 +159,12 @@ export class StatusBarRenderer {
         if (value < min) min = value;
         if (value > max) max = value;
         numericCols.add(col);
+        if (node.isGroup && isCountAggregate(this.core.getAggregateType(col))) counts = true;
       }
     }
-    // One numeric column: its own formatter (currency, percent) says how the figures read.
-    const only = numericCols.size === 1 ? [...numericCols][0] : null;
+    // One numeric column: its own formatter (currency, percent) says how the figures read. Counts
+    // on group rows are not the column's values, so they stay plain numbers.
+    const only = numericCols.size === 1 && !counts ? [...numericCols][0] : null;
     const formatValue = (value: number) => {
       if (only) {
         try {

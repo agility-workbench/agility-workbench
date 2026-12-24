@@ -5,7 +5,7 @@ import { FilterInputType, FilterOption, FilterParams, FilterType } from "../inte
 import { ColumnFilterContext } from "./context";
 import { ColumnType } from "../interfaces/column";
 import { Column } from "../column/column";
-import { parseDateInput } from "../column/formatters";
+import { parseDateInput, resolveFormatterOptions } from "../column/formatters";
 import { FilterPanelSpec, FilterValueSource, getFilterKindForFilterType } from "./types";
 import {
   dateSegmentFormatter,
@@ -96,10 +96,7 @@ export class ColumnFilterMenuService {
   }
 
   private formatterLocale(column: Column): string | undefined {
-    const opts = typeof column.formatterOptions === "function"
-      ? column.formatterOptions({ col: column })
-      : column.formatterOptions;
-    return opts?.locale;
+    return resolveFormatterOptions(column).locale;
   }
 
   private getFilterParams(column: Column): FilterParams {

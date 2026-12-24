@@ -1,7 +1,7 @@
 import { Column } from "../column/column";
 import { ColumnType } from "../interfaces/column";
 import { groupRowLabel, IRowNode } from "../interfaces/iRowNode";
-import { AggregateKind, AggregateModel, AggregateType } from "../interfaces/aggregate";
+import { AggregateKind, AggregateModel, AggregateType, isCountAggregate } from "../interfaces/aggregate";
 import { GroupDisplayType } from "../interfaces/gridOptions";
 import { AggregateCalculator, AggregateRegistry } from "../aggregate/calculator";
 import { BorderEdge, Borders, CellStyle } from "./xlsx/styleRegistry";
@@ -10,7 +10,7 @@ import { columnName } from "./xlsx/xml";
 import { resolveColSpan } from "../renderer/body/colSpan";
 import { isoFromLocal, parseIsoDate, toLocalDate } from "../column/parsers";
 import { isTreeAggregateCell, type GroupCellValue } from "../core/groupCellValue";
-import { resolveNumberFormatOptions } from "../column/formatters";
+import { hasPerRowNumberFormat, resolveNumberFormat, settleOpenDecimalFormats } from "./numberFormat";
 import type {
   CsvExportCellProcessor,
   CsvExportHeaderProcessor,
@@ -211,187 +211,9 @@ interface HeaderLayout {
 interface ValueBundle {
   raw: any;
   formatted: string;
+  /** A count: written as a plain number, without the column's type or format. */
+  isCount?: boolean;
 }
-
-const DEFAULT_CURRENCY_FORMAT = '"$"#,##0.00;[Red]\-"$"#,##0.00';
-const DEFAULT_DATE_FORMAT = "yyyy-mm-dd";
-
-const isDateLikeFormat = (fmt?: string): boolean => {
-  if (!fmt) return false;
-  return /[dmyhs]/i.test(fmt);
-};
-
-// Quote literal text for an Excel number format. A `"` cannot sit inside a quoted run, so it is
-// written as an escaped `\"` between runs.
-const quoteNumFmtText = (text: string): string =>
-  text.split('"').map(part => (part ? `"${part}"` : "")).join('\\"');
-
-const NUMBER_PARTS = new Set(["integer", "group", "decimal", "fraction", "minusSign", "plusSign"]);
-
-/**
- * What a NUMBER column's built-in formatter implies for its Excel number format, worked out once
- * per options object: the text before and after the decimals, and the decimal range Intl allows.
- */
-interface NumberFmtSpec {
-  /** Unit prefix + integer part (`#,##0` or `0`). */
-  head: string;
-  /** `%` and/or the unit suffix. */
-  tail: string;
-  minDecimals: number;
-  maxDecimals: number;
-  percent: boolean;
-}
-
-// Keyed by the column's (static) formatterOptions object: building an Intl.NumberFormat per cell
-// would dominate a large export, and the options object only changes when the column def does.
-const numberFmtSpecCache = new WeakMap<object, NumberFmtSpec | null>();
-
-/**
- * The format spec a NUMBER column's built-in formatter implies, so the workbook shows what the
- * cell shows while keeping the raw number as the cell value. Null (Excel's General) when the
- * column sets no number options, sets them per row (a function — one format per column can't
- * speak for every row), uses compact notation (Excel has no `1.2K` format), or Intl rejects them.
- */
-const numberFmtSpec = (col: Column): NumberFmtSpec | null => {
-  const opts = col.formatterOptions;
-  if (!opts || typeof opts === "function") return null;
-  if (numberFmtSpecCache.has(opts)) return numberFmtSpecCache.get(opts)!;
-  const spec = computeNumberFmtSpec(opts);
-  numberFmtSpecCache.set(opts, spec);
-  return spec;
-};
-
-const computeNumberFmtSpec = (opts: NonNullable<Column["formatterOptions"]> & object): NumberFmtSpec | null => {
-  if (typeof opts === "function") return null;
-  const options = resolveNumberFormatOptions(ColumnType.NUMBER, opts);
-  if (!options || options.notation === "compact") return null;
-  let nf: Intl.NumberFormat;
-  try {
-    nf = new Intl.NumberFormat(opts.locale || "en-US", options);
-  } catch {
-    return null; // the formatter shows String(value) for options Intl refuses
-  }
-  // Read the digits Intl actually applies, so its defaults (0..3 decimals) count too.
-  const resolved = nf.resolvedOptions();
-  const minDecimals = resolved.minimumFractionDigits ?? 0;
-  const maxDecimals = Math.max(minDecimals, resolved.maximumFractionDigits ?? minDecimals);
-  // Excel codes are locale-neutral: `,` and `.` stand for the reader's own separators.
-  const integer = (resolved.useGrouping as unknown) === false ? "0" : "#,##0";
-  const percent = options.style === "percent";
-  let prefix = "";
-  let suffix = percent ? "%" : ""; // Excel multiplies by 100 for `%`, as Intl's percent does
-  if (options.style === "unit") {
-    // The unit text exactly as Intl writes it for this locale and unitDisplay (spacing included),
-    // on either side of the number.
-    const parts = nf.formatToParts(12);
-    const first = parts.findIndex(p => NUMBER_PARTS.has(p.type));
-    let last = -1;
-    parts.forEach((p, i) => { if (NUMBER_PARTS.has(p.type)) last = i; });
-    if (first >= 0) {
-      const text = (from: number, to: number) => parts.slice(from, to).map(p => p.value).join("");
-      const before = text(0, first);
-      const after = text(last + 1, parts.length);
-      prefix = before ? quoteNumFmtText(before) : "";
-      suffix = after ? quoteNumFmtText(after) : "";
-    }
-  }
-  return { head: prefix + integer, tail: suffix, minDecimals, maxDecimals, percent };
-};
-
-const fixedNumFmt = (spec: NumberFmtSpec, decimals: number): string =>
-  spec.head + (decimals > 0 ? "." + "0".repeat(decimals) : "") + spec.tail;
-
-// A column whose decimal count Intl leaves open (min < max) can't use Excel's optional `#`
-// digits: `0.###` writes a bare trailing `.` on whole numbers (`12.`). Its cells instead carry
-// this placeholder while the sheet is built, and `settleOpenDecimalFormats` replaces it with a
-// fixed count once every value the column writes is known.
-// The mark carries the column's id (so two columns with equal options settle apart) and its spec
-// (so no state outlives the export).
-const OPEN_DECIMALS_MARK = "\u0000awb-open-decimals:";
-
-const readOpenDecimalsMark = (mark: string): NumberFmtSpec =>
-  JSON.parse(mark.slice(OPEN_DECIMALS_MARK.length, mark.lastIndexOf("\u0000")));
-
-const numFmtFromFormatterOptions = (col: Column): string | undefined => {
-  const spec = numberFmtSpec(col);
-  if (!spec) return undefined;
-  if (spec.minDecimals === spec.maxDecimals) return fixedNumFmt(spec, spec.minDecimals);
-  // JSON escapes a NUL inside its strings, so the last raw NUL always ends the spec.
-  return `${OPEN_DECIMALS_MARK}${JSON.stringify(spec)}\u0000${col.instanceID}`;
-};
-
-/**
- * Decimal digits a number needs in its shortest round-trip form (`String(v)`), read from the text
- * rather than by float arithmetic: `0.07 * 100` is `7.000000000000001`, but `"0.07"` has two
- * decimals, so as a percent it needs none. Exponent forms count too (`1.5e-7` → 8, `1e21` → 0).
- * `shift` moves the decimal point right first (2 for a percent's display units).
- */
-const decimalsNeeded = (value: number, shift: number): number => {
-  const [mantissa, exponent = "0"] = String(Math.abs(value)).toLowerCase().split("e");
-  const fraction = mantissa.split(".")[1] ?? "";
-  return Math.max(0, fraction.length - Number(exponent) - shift);
-};
-
-/**
- * Replace every open-decimals placeholder with a fixed format: the most decimals any number
- * written under it needs (in display units), clamped to the column's [min, max] — so integer
- * counts get `#,##0`, prices `#,##0.00`, and 0.125 / 0.13 as a percent `0.0%`. A column with no
- * finite numbers gets its minimum. Scanning the finished sheet covers every path at once (flat,
- * grouped, tree, pinned, subtotals, footer, processCellForExcel results) and leaves a processor's
- * own numFmt alone, since only cells still carrying the placeholder are touched.
- */
-const settleOpenDecimalFormats = (sheetRows: SheetCell[][]): void => {
-  const needed = new Map<string, number>();
-  const specs = new Map<string, NumberFmtSpec>();
-  const specFor = (mark: string): NumberFmtSpec => {
-    let spec = specs.get(mark);
-    if (!spec) specs.set(mark, (spec = readOpenDecimalsMark(mark)));
-    return spec;
-  };
-  const marked: SheetCell[] = [];
-  for (const row of sheetRows) {
-    for (const cell of row) {
-      const mark = cell.style?.numFmt;
-      if (!mark?.startsWith(OPEN_DECIMALS_MARK)) continue;
-      marked.push(cell);
-      const spec = specFor(mark);
-      const v = cell.value;
-      const num = v.kind === "number" ? v.value : v.kind === "formula" ? v.cached : undefined;
-      const have = needed.get(mark) ?? spec.minDecimals;
-      if (typeof num === "number" && Number.isFinite(num)) {
-        needed.set(mark, Math.max(have, decimalsNeeded(num, spec.percent ? 2 : 0)));
-      } else {
-        needed.set(mark, have);
-      }
-    }
-  }
-  for (const cell of marked) {
-    const mark = cell.style!.numFmt!;
-    const spec = specFor(mark);
-    const decimals = Math.min(spec.maxDecimals, needed.get(mark) ?? spec.minDecimals);
-    cell.style = { ...cell.style, numFmt: fixedNumFmt(spec, decimals) };
-  }
-};
-
-const resolveNumberFormat = (col: Column): string | undefined => {
-  if (col.type === ColumnType.CURRENCY) {
-    // Always prefer a currency-friendly format; ignore date-like formats that might slip in.
-    if (col.format && !isDateLikeFormat(col.format)) {
-      return col.format;
-    }
-    return DEFAULT_CURRENCY_FORMAT;
-  }
-  if (col.type === ColumnType.NUMBER) {
-    if (col.format && !isDateLikeFormat(col.format)) {
-      return col.format;
-    }
-    return numFmtFromFormatterOptions(col);
-  }
-  if (col.type === ColumnType.DATE) {
-    return col.format || DEFAULT_DATE_FORMAT;
-  }
-  return undefined;
-};
 
 const ensureExtension = (fileName: string, ext: string): string => {
   if (!fileName.toLowerCase().endsWith(`.${ext}`)) {
@@ -556,21 +378,27 @@ const buildHeaderMatrix = (layout: HeaderLayout, columnCount: number): string[][
 const groupLabelFor = (config: Pick<ExportConfig, "groupLabel">, node: IRowNode, rowCount?: number): string =>
   config.groupLabel ? config.groupLabel(node, rowCount) : groupRowLabel(node, rowCount);
 
+/** The node a row is formatted with: an exported row is a node (pivot, groups) or a bare data object. */
+const exportRowNode = (row: any): IRowNode =>
+  row && typeof row === "object" && ("data" in row || (row as IRowNode).isGroup === true)
+    ? row as IRowNode
+    : { data: row } as IRowNode;
+
 const getValueBundle = (
   row: any,
   col: Column,
-  config: Pick<ExportConfig, "groupLabel" | "treeParents">,
+  config: Pick<ExportConfig, "groupLabel" | "treeParents" | "groupCellValue">,
 ): ValueBundle => {
   // A tree parent's aggregated column holds the aggregate over its leaves (what the grid shows).
   const treeParent = config.treeParents && row && typeof row === "object" ? config.treeParents.get(row) : undefined;
   if (treeParent && isTreeAggregateCell(col, treeParent)) {
     const raw = treeParent.aggregateValues![col.instanceID];
     if (raw == null || raw === "") return { raw: null, formatted: "" };
+    const shown = config.groupCellValue?.(col, treeParent);
+    if (shown) return { raw: shown.value, formatted: shown.formatted, isCount: shown.isCount };
     return { raw, formatted: col.formatValue(raw, treeParent) };
   }
-  const rowNode = row && typeof row === "object" && ("data" in row || (row as IRowNode).isGroup === true)
-    ? row as IRowNode
-    : { data: row } as IRowNode;
+  const rowNode = exportRowNode(row);
   // Pivot-export rows are group nodes. A generated value leaf reads the node's stamped aggregate
   // (there is no underlying data row to read from); the auto-group column renders the node's
   // label, level-indented so the hierarchy survives a flat sheet.
@@ -827,7 +655,11 @@ const exportDataCell = (
   const processedBundle = hasValueOverride
     ? { raw: value, formatted: value == null ? "" : String(value) }
     : bundle;
-  const classStyle = classCellStyle(config, rowData, col, rowIndex, rowType, defaultStyle);
+  // Per-row options (a `formatterOptions` function) give each cell its own format.
+  const baseStyle = bundle.isCount ? undefined : hasPerRowNumberFormat(col)
+    ? { ...defaultStyle, numFmt: resolveNumberFormat(col, exportRowNode(rowData)) }
+    : defaultStyle;
+  const classStyle = classCellStyle(config, rowData, col, rowIndex, rowType, baseStyle);
   return {
     value: toCellValue(processedBundle, col),
     style: mergeExcelCellStyle(classStyle, override?.style),
@@ -1115,6 +947,7 @@ const pinnedGroupValues = (config: ExportConfig, node: IRowNode, columns: Column
 const toCellValue = (bundle: ValueBundle, col: Column): CellValue => {
   const { raw, formatted } = bundle;
   if (raw == null) return { kind: "empty" };
+  if (bundle.isCount && Number.isFinite(Number(raw))) return { kind: "number", value: Number(raw) };
 
   switch (col.type) {
     case ColumnType.NUMBER:
@@ -1139,6 +972,7 @@ const toCellValue = (bundle: ValueBundle, col: Column): CellValue => {
 
 /** Body-cell style for a column: just its number format (dates always get a format). */
 const bodyCellStyle = (col: Column): CellStyle | undefined => {
+  if (hasPerRowNumberFormat(col)) return undefined; // each cell resolves its own
   const fmt = resolveNumberFormat(col);
   if (fmt) return { numFmt: fmt };
   return undefined;
@@ -1216,9 +1050,10 @@ const aggregateCell = (
   rangeStart: number,
   rangeEnd: number,
   useSubtotal: boolean,
+  node?: IRowNode,
 ): SheetCell => {
   const isNumeric = col.isComputableType();
-  const style: CellStyle = { bold: true, numFmt: resolveNumberFormat(col) };
+  const style = aggregateStyle(col, op, node);
   const colLetter = columnName(colIdx + 1);
   const range = `${colLetter}${rangeStart}:${colLetter}${rangeEnd}`;
   const cachedIsText = typeof computed !== "number";
@@ -1242,13 +1077,17 @@ const aggregateCell = (
   }
 
   // Static fallback: write the grid's computed value directly.
-  return staticAggregateCell(col, computed);
+  return staticAggregateCell(col, op, computed, node);
 };
 
+/** An aggregate's style: bold, in the column's number format unless the value is a count. */
+const aggregateStyle = (col: Column, op: AggregateKind | undefined, node?: IRowNode): CellStyle =>
+  isCountAggregate(op) ? { bold: true } : { bold: true, numFmt: resolveNumberFormat(col, node) };
+
 /** An aggregate cell holding a value as is — the grid's number, with no formula behind it. */
-const staticAggregateCell = (col: Column, value: any): SheetCell => {
+const staticAggregateCell = (col: Column, op: AggregateKind | undefined, value: any, node?: IRowNode): SheetCell => {
   if (typeof value === "number") {
-    return { value: { kind: "number", value }, style: { bold: true, numFmt: resolveNumberFormat(col) } };
+    return { value: { kind: "number", value }, style: aggregateStyle(col, op, node) };
   }
   return { value: { kind: "string", value: String(value ?? "") }, style: { bold: true } };
 };
@@ -1275,7 +1114,7 @@ const buildAggregateFooter = (
   if (displayed) {
     const cells = columns.map(col =>
       opByCol.has(col.instanceID) && displayed.get(col.instanceID) != null
-        ? staticAggregateCell(col, displayed.get(col.instanceID))
+        ? staticAggregateCell(col, opByCol.get(col.instanceID), displayed.get(col.instanceID))
         : { value: { kind: "empty" } as CellValue });
     // Nothing displayed yet (the server has not answered, or the page holds no rows): no footer.
     return cells.some(cell => cell.value.kind !== "empty") ? cells : null;
@@ -1378,7 +1217,7 @@ const buildGroupedBody = (
       if (formatted === "") return;
       headerCells[colIdx] = {
         value: toCellValue({ raw: value, formatted }, col),
-        style: { bold: true, numFmt: resolveNumberFormat(col) },
+        style: { bold: true, numFmt: resolveNumberFormat(col, node) },
       };
     });
   };
@@ -1436,7 +1275,7 @@ const buildGroupedBody = (
       columns.forEach((col, colIdx) => {
         if (colIdx === labelColIdx || !opByCol.has(col.instanceID)) return;
         const value = node.aggregateValues?.[col.instanceID];
-        if (value != null) headerCells[colIdx] = staticAggregateCell(col, value);
+        if (value != null) headerCells[colIdx] = staticAggregateCell(col, opByCol.get(col.instanceID), value, node);
       });
       writeGroupValueCells(node, labelColIdx, headerCells);
       return;
@@ -1450,7 +1289,7 @@ const buildGroupedBody = (
         const op = opByCol.get(col.instanceID);
         if (op == null) return;
         const computed = calculator.calculateAggregate(col, op, groupLeaves);
-        headerCells[colIdx] = aggregateCell(col, colIdx, op, computed, firstChildRow, lastChildRow, true);
+        headerCells[colIdx] = aggregateCell(col, colIdx, op, computed, firstChildRow, lastChildRow, true, node);
       });
     }
     writeGroupValueCells(node, labelColIdx, headerCells);
@@ -1563,12 +1402,12 @@ const buildTreeDataBody = (
       if (colIdx === treeColumnIndex || !Object.prototype.hasOwnProperty.call(values, col.instanceID)) return;
       const op = opByCol.get(col.instanceID);
       const cell = op == null
-        ? staticAggregateCell(col, values[col.instanceID])
-        : aggregateCell(col, colIdx, op, calculator.calculateAggregate(col, op, leaves), firstChildRow, lastChildRow, true);
+        ? staticAggregateCell(col, op, values[col.instanceID], node)
+        : aggregateCell(col, colIdx, op, calculator.calculateAggregate(col, op, leaves), firstChildRow, lastChildRow, true, node);
       // A real parent is a data row: its aggregate keeps the row's body styling, not heading bold.
       cells[colIdx] = node.isGroup
         ? cell
-        : { ...cell, style: { ...bodyStyles[colIdx], numFmt: cell.style?.numFmt ?? bodyStyles[colIdx]?.numFmt } };
+        : { ...cell, style: { ...bodyStyles[colIdx], numFmt: cell.style?.numFmt ?? (isCountAggregate(op) ? undefined : bodyStyles[colIdx]?.numFmt) } };
     });
   };
 
@@ -1669,9 +1508,12 @@ const emitPinnedRowCells = (
   const values = pinnedGroupValues(config, node, columns);
   return {
     cells: columns.map((col, idx) => {
-      const { value, formatted } = values[idx];
+      const { value, formatted, isCount } = values[idx];
       if (formatted === "" && (value == null || value === "")) return { value: { kind: "empty" } as CellValue };
-      return { value: toCellValue({ raw: value, formatted }, col), style: { bold: true, numFmt: resolveNumberFormat(col) } };
+      return {
+        value: toCellValue({ raw: value, formatted, isCount }, col),
+        style: isCount ? { bold: true } : { bold: true, numFmt: resolveNumberFormat(col, node) },
+      };
     }),
     spanMerges: [],
     fullWidth: false,

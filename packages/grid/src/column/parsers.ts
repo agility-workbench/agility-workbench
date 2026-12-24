@@ -1,3 +1,4 @@
+import { parseDatePattern, type DateToken } from "./datePattern";
 import { ColumnType } from "../interfaces/column";
 import { REJECT } from "../interfaces/gridOptions";
 import { resolveNumberFormatOptions, type FormatterOptions } from "./formatters";
@@ -292,7 +293,7 @@ export function parseBooleanText(text: string): boolean | null | typeof REJECT {
  * an empty cell) takes a `Date`. Mirrors the date editor's stepping rule, so a column keeps one
  * shape however its cells are written. Anything else is refused: `new Date("10")` would happily
  * make October 2001, and `01/02/2026` means nothing without the column's format to say which is
- * the day.
+ * the day. A format that shows a time keeps ISO text's time (and stays UTC when the text named a zone).
  */
 export function parseDateText(
   text: string,
@@ -305,13 +306,12 @@ export function parseDateText(
   const date = parseIsoDate(trimmed)
     ?? (format ? parseFormattedDate(trimmed, format, locale || "en-US", toLocalDate(oldValue)) : null);
   if (!date) return REJECT;
-  if (typeof oldValue === "string") return isoFromLocal(date);
+  if (typeof oldValue === "string") {
+    return showsTime(format) ? isoDateTimeLike(date, oldValue) : isoFromLocal(date);
+  }
   if (typeof oldValue === "number") return date.getTime();
   return date;
 }
-
-// The date formatter's tokens (column/formatters.ts `dateFormatter`), longest first.
-const DATE_TOKENS = /YYYY|yyyy|YY|yy|MMMM|mmmm|MMM|mmm|MM|mm|M|m|DD|dd|D|d/g;
 
 const monthNameCache = new Map<string, string[]>();
 
@@ -328,34 +328,48 @@ function monthNames(locale: string, month: "short" | "long"): string[] {
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const TOKEN_PATTERNS: Partial<Record<DateToken, string>> = {
+  YYYY: "(\\d{4})",
+  MMMM: "(\\S(?:.*?\\S)?)",
+  MMM: "(\\S(?:.*?\\S)?)",
+  A: "([ap]\\.?m\\.?)",
+  a: "([ap]\\.?m\\.?)",
+};
+
 /**
- * Read `text` written in a date `format` made of the date formatter's tokens (YYYY, YY, MMMM, MMM,
- * MM, M, DD, D, either case) as a local-midnight `Date`; null when it does not match or names an
- * impossible date. A two-digit year lands in 2000-2049 or 1950-1999; a format without a year takes
- * `fallback`'s year (the cell's current value), else this year's. Exported for tests.
+ * Read `text` written in a date `format` (see `datePattern.ts`) as a local `Date`, at midnight when
+ * the format has no time; null when it does not match or names an impossible date or time. A
+ * two-digit year lands in 2000-2049 or 1950-1999; a format without a year takes `fallback`'s year
+ * (the cell's current value), else this year's, and a format that is only a time takes its whole
+ * day the same way. Exported for tests.
  */
 export function parseFormattedDate(text: string, format: string, locale = "en-US", fallback: Date | null = null): Date | null {
-  const fields: string[] = [];
+  const { parts, hasDate, hasTime } = parseDatePattern(format);
+  const fields: DateToken[] = [];
   let pattern = "";
-  let last = 0;
-  for (const m of format.matchAll(DATE_TOKENS)) {
-    pattern += escapeRegExp(format.slice(last, m.index)).replace(/\s+/g, "\\s+");
-    const token = m[0].toUpperCase();
-    fields.push(token);
-    pattern += token === "YYYY" ? "(\\d{4})"
-      : token === "MMMM" || token === "MMM" ? "(\\S(?:.*?\\S)?)"
-        : "(\\d{1,2})";
-    last = m.index! + m[0].length;
+  for (const part of parts) {
+    if ("text" in part) {
+      pattern += escapeRegExp(part.text).replace(/\s+/g, "\\s+");
+    } else {
+      fields.push(part.token);
+      pattern += TOKEN_PATTERNS[part.token] ?? "(\\d{1,2})";
+    }
   }
-  pattern += escapeRegExp(format.slice(last)).replace(/\s+/g, "\\s+");
   const match = new RegExp(`^${pattern}$`, "i").exec(text.trim());
   if (!match) return null;
-  let year = fallback?.getFullYear() ?? new Date().getFullYear();
-  let month = 0;
-  let day = 1;
+  const base = fallback ?? new Date();
+  let year = base.getFullYear();
+  let month = hasDate ? 0 : base.getMonth() + 1;
+  let day = hasDate ? 1 : base.getDate();
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+  let twelveHour = false;
+  let pm: boolean | null = null;
   for (let i = 0; i < fields.length; i++) {
     const raw = match[i + 1];
-    switch (fields[i]) {
+    const field = fields[i];
+    switch (field) {
       case "YYYY": year = Number(raw); break;
       case "YY": {
         const yy = Number(raw);
@@ -365,18 +379,32 @@ export function parseFormattedDate(text: string, format: string, locale = "en-US
       }
       case "MMMM":
       case "MMM": {
-        const idx = monthNames(locale, fields[i] === "MMMM" ? "long" : "short").indexOf(raw.toLocaleLowerCase(locale));
+        const idx = monthNames(locale, field === "MMMM" ? "long" : "short").indexOf(raw.toLocaleLowerCase(locale));
         if (idx < 0) return null;
         month = idx + 1;
         break;
       }
       case "MM":
       case "M": month = Number(raw); break;
-      default: day = Number(raw);
+      case "DD":
+      case "D": day = Number(raw); break;
+      case "hh":
+      case "h": twelveHour = true; hour = Number(raw); break;
+      case "HH":
+      case "H": hour = Number(raw); break;
+      case "minute": minute = Number(raw); break;
+      case "second": second = Number(raw); break;
+      case "A":
+      case "a": pm = /^p/i.test(raw); break;
     }
   }
   if (month === 0) return null;
-  const date = new Date(year, month - 1, day);
+  if (twelveHour && pm != null) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (pm ? 12 : 0);
+  }
+  if (hasTime && (hour > 23 || minute > 59 || second > 59)) return null;
+  const date = new Date(year, month - 1, day, hour, minute, second);
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
 }
 
@@ -429,4 +457,27 @@ export function isoFromLocal(d: Date): string {
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/** Whether a date column's `format` shows the time of day, so edits must keep it. */
+export function showsTime(format: string | undefined): boolean {
+  return !!format && parseDatePattern(format).hasTime;
+}
+
+/** The local date and time as `yyyy-mm-ddThh:mm`, with seconds and milliseconds only when set. */
+export function isoDateTimeFromLocal(d: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const ms = d.getMilliseconds();
+  const seconds = d.getSeconds() || ms ? `:${two(d.getSeconds())}` : "";
+  return `${isoFromLocal(d)}T${two(d.getHours())}:${two(d.getMinutes())}${seconds}${ms ? `.${String(ms).padStart(3, "0")}` : ""}`;
+}
+
+/** ISO text for `d` in the form `old` has: a UTC instant when it named a zone, else local time. */
+export function isoDateTimeLike(d: Date, old: string): string {
+  return /\d:\d.*(?:Z|[+-]\d{2}:?\d{2})$/.test(old.trim()) ? d.toISOString() : isoDateTimeFromLocal(d);
+}
+
+/** {@link toLocalDate}, keeping the time of ISO date-time text. */
+export function toLocalDateTime(value: unknown): Date | null {
+  return (typeof value === "string" ? parseIsoDate(value.trim()) : null) ?? toLocalDate(value);
 }

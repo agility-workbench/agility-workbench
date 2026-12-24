@@ -42,6 +42,35 @@ are the grid's displayed numbers written as values rather than formulas.
 Use `getDataAsCsv()` or `getDataAsExcel()` when the application needs bytes
 without triggering a browser download—for example, to upload or encrypt a file.
 
+### Column formats in Excel
+
+Number, currency and date cells are written as raw values with an Excel number format taken from the
+column's `formatterOptions`, so the workbook shows what the grid shows: the currency's symbol where its
+locale puts it, the same decimals, `%` and units, and the date pattern. A few things differ:
+
+- Decimal, thousands and date separators are the ones of the person opening the file, as Excel does for
+  every workbook.
+- Negative currency amounts are red.
+- Month names keep the column's language for most locales; for one the exporter has no Excel language
+  code for, they follow the reader's.
+- Excel has no compact notation (`1.2K`): such a number is written unformatted, and such a currency in full.
+- When `formatterOptions` is a function it is asked for each cell. A total has no row to ask about; if
+  the function throws without one, the total is written as a plain number.
+
+To give the workbook a format of its own, set `exporterOptions.excelFormat` to an Excel number format
+code. It applies to the column's cells and totals (a count stays a plain number), and CSV ignores it:
+
+```ts
+{
+  key: "profit",
+  type: ColumnType.CURRENCY,
+  formatterOptions: { currency: "EUR", fractionDigits: 0 },
+  exporterOptions: { excelFormat: '#,##0.00 "€";[Red](#,##0.00 "€")' },
+}
+```
+
+For a single cell, return a `numFmt` from [`processCellForExcel`](#excel-cell-values-and-styles).
+
 ## Enable export commands
 
 ```ts

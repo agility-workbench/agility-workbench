@@ -6,6 +6,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createGrid } from "../../createGrid";
 import type { CreateGridOptions } from "../../createGrid";
+import { AggregateType } from "../../interfaces/aggregate";
 import { ColumnType } from "../../interfaces/column";
 import type { IGridAPI } from "../../interfaces/iGridAPI";
 
@@ -94,6 +95,26 @@ describe("status bar", () => {
     api.updateGridOptions({ statusBar: true });
     expect(zone().hidden).toBe(false);
     expect(items()[0]).toBe("Rows: 3");
+  });
+
+  it("formats a range of group sums as the column does, and of group counts as plain numbers", async () => {
+    const api = mount({
+      statusBar: { panels: ["rangeAggregates"], rangeAggregates: ["sum"] },
+      columnDefs: [
+        { key: "name", label: "Name", type: ColumnType.STRING },
+        { key: "price", label: "Price", type: ColumnType.CURRENCY },
+      ],
+    });
+    api.setRowGroupColumns(["name"]);
+    const sumOf = async (type: AggregateType) => {
+      api.setAggregates([{ colId: "price", type }]);
+      api.selectRange(0, colIdx(api, "price"));
+      api.extendRangeTo(2, colIdx(api, "price"));
+      await raf();
+      return items();
+    };
+    expect(await sumOf(AggregateType.SUM)).toEqual(["Sum: $13.50"]);
+    expect(await sumOf(AggregateType.COUNT)).toEqual(["Sum: 3"]);
   });
 
   it("shows nothing for a single cell", async () => {

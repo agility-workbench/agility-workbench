@@ -34,6 +34,20 @@ function footerButtons(): HTMLButtonElement[] {
 }
 
 describe("aggregate footer with ColDef.aggFunc and custom functions", () => {
+  it("shows a count as a plain number and a sum in the column's format", () => {
+    createGrid(host, {
+      rowIdKey: "id",
+      columnDefs: [
+        { colId: "n", key: "units", label: "N", type: ColumnType.CURRENCY, aggFunc: AggregateType.COUNT },
+        { colId: "total", key: "units", label: "Total", type: ColumnType.CURRENCY, aggFunc: AggregateType.SUM },
+      ],
+      rowData,
+    });
+    const contents = Array.from(host.querySelectorAll(".pte-aggregate-row .pte-aggregate-cell-content"))
+      .map(el => el.textContent);
+    expect(contents).toEqual(expect.arrayContaining(["3", "$6.00"]));
+  });
+
   it("labels each footer cell with its function: custom by name with the generic icon, first/last with theirs", () => {
     createGrid(host, {
       rowIdKey: "id",

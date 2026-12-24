@@ -374,6 +374,7 @@ export class GridCore implements IGridCore {
       getColumns: () => this.columnModel.getLeaves()
         .filter(col => !col.isInternal() && !col.isTreeColumn() && !col.rendersNoText()),
       canFind: () => this.isFindAvailable(),
+      aggregateText: (col, node) => this.getGroupCellValue(col, node).formatted,
     });
     this.selectionModel = new SelectionModel({
       getRowModel: () => this.rowModel,
@@ -652,6 +653,7 @@ export class GridCore implements IGridCore {
       isFullWidthRow: options.isFullWidthRow,
       fullWidthCellRenderer: options.fullWidthCellRenderer,
       defaultColDef: options.defaultColDef,
+      defaultFormatterOptions: options.defaultFormatterOptions,
       tooltip: options.tooltip ?? true,
       quickFilter: options.quickFilter ?? false,
       columnPanel: options.columnPanel ?? false,
@@ -3686,6 +3688,7 @@ export class GridCore implements IGridCore {
   getGroupCellValue(col: Column, node: IRowNode): GroupCellValue {
     return groupCellValue(col, node, {
       isLabelColumn: (c, n) => this.isGroupLabelColumn(c, n),
+      aggregateType: c => this.getAggregateType(c),
       groupLabel: n => this.getGroupRowLabel(n),
       groupValueParams: n => this.groupValueGetterParams(n),
     });
@@ -3901,6 +3904,14 @@ export class GridCore implements IGridCore {
 
   getAggregateModel(): AggregateModel[] {
     return this.aggregates.slice();
+  }
+
+  /** The aggregate function set on a column (the last one registered, as every surface picks). */
+  getAggregateType(col: Column): AggregateKind | undefined {
+    for (let i = this.aggregates.length - 1; i >= 0; i--) {
+      if (this.aggregates[i].key === col.instanceID) return this.aggregates[i].type;
+    }
+    return undefined;
   }
 
   getAggregateScope(): AggregateScope {

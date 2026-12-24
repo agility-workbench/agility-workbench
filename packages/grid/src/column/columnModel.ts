@@ -795,6 +795,14 @@ export class ColumnModel implements IColumnModel {
    * Applied per level, so group children each inherit in turn.
    */
   private mergeColDef(colDef: ColDef): ColDef {
+    const merged = this.mergeDefaultColDef(colDef);
+    const formatterDefaults = this.options.defaultFormatterOptions;
+    return formatterDefaults
+      ? { ...merged, __formatterDefaults: formatterDefaults } as ColDef
+      : merged;
+  }
+
+  private mergeDefaultColDef(colDef: ColDef): ColDef {
     const dflt = this.options.defaultColDef;
     if (!dflt) return colDef;
     // Start from the inheritable defaults, dropping any per-column identity/structure keys. The type

@@ -6,7 +6,7 @@ import {
   PivotValueEntry,
   pivotLeafColIdFromKey,
 } from "../interfaces/pivot";
-import { AggregateType, isBuiltInAggregateType } from "../interfaces/aggregate";
+import { AggregateType, isBuiltInAggregateType, isCountAggregate } from "../interfaces/aggregate";
 import { BLANK_GROUP_KEY } from "../csrm/rowGroup";
 
 export interface BuildPivotResultColDefsParams {
@@ -91,7 +91,7 @@ function aggregateOutputType(entry: PivotValueEntry): ColumnType {
 
 // Counts are plain numbers and never inherit formatting.
 function inheritsFormatting(entry: PivotValueEntry): boolean {
-  return entry.type !== AggregateType.COUNT && entry.type !== AggregateType.DISTINCT_COUNT;
+  return !isCountAggregate(entry.type);
 }
 
 // Value-preserving aggregates inherit the source column's RESOLVED formatter (a currency formatter
@@ -108,6 +108,11 @@ function inheritedFormatter(entry: PivotValueEntry): ColDef["valueFormatter"] | 
 function inheritedFormatterOptions(entry: PivotValueEntry): ColDef["formatterOptions"] | undefined {
   if (!inheritsFormatting(entry)) return undefined;
   return entry.column.formatterOptions ?? undefined;
+}
+
+// The source column's own Excel format, whichever field it came from.
+function inheritedExporterOptions(col: Column): ColDef["exporterOptions"] | undefined {
+  return col.exporterOptions ?? (col.format ? { excelFormat: col.format } : undefined);
 }
 
 // A generated group header shows the pivot value: the pivot column's explicit formatter when it
@@ -145,6 +150,7 @@ export function buildPivotResultColDefs(params: BuildPivotResultColDefsParams): 
       type: aggregateOutputType(entry),
       valueFormatter: inheritedFormatter(entry),
       formatterOptions: inheritedFormatterOptions(entry),
+      exporterOptions: inheritsFormatting(entry) ? inheritedExporterOptions(entry.column) : undefined,
       ...pivotResultColumnDef,
       ...forcedLeafDef(pivotLeafColIdFromKey(pathKey, entry.colId, entry.type)),
       label: (colIdCounts.get(entry.colId) ?? 0) > 1 ? `${entry.label} (${entry.type})` : entry.label,

@@ -17,6 +17,7 @@ types widen component slots to accept their native component classes.
 | `valueGetter` | Compute the raw value on a leaf row: receives the row node, so the row is `node.data` |
 | `groupValueGetter` | The value on a group row when the column has no aggregate: receives `{ node, data, aggregates }` (`data` server-side only); never runs on a leaf |
 | `valueFormatter` / `formatterOptions` | Format display and export |
+| `exporterOptions` | Export-only settings, where a file should differ from the grid. `excelFormat` is the Excel number format code of the column's cells and totals (`"0.0%"`, `"@"`); by default it follows `formatterOptions`. See [column formats](../examples/export.mdx#column-formats-in-excel) |
 | `valueParser` | Convert committed text; built-in by `type` when omitted; return `REJECT` or `reject("message")` to refuse (an editor commit then stays open, marked invalid, with the message) |
 | `valueSetter` | Write an accepted value back to the row instead of `data[key] = value`: receives `{ node, data, colDef, colId, key, oldValue, newValue }` and returns `true` when it changed the row, `false` to write nothing (no repaint, no event, no undo step). Runs on every write path, after `valueParser` and `onBeforeCellCommit`. Needed to edit a `valueGetter` column. See [valueSetter](../examples/editing.mdx#writing-derived-values-valuesetter) |
 | `editable` | `true` to edit the column's cells, or a function of `{ node, data, colDef, colId, value }` returning `true` per row; asked when opening an editor and by paste, cut, clear, fill and the body menu. Group rows are never editable. See [per-row editability](../examples/editing.mdx#per-row-editability-editable-as-a-function) |
@@ -26,12 +27,13 @@ types widen component slots to accept their native component classes.
 
 `formatterOptions` (an object, or a function of `{ col, row }` for per-row options) configures the
 built-in formatter for the column's `type`, and the built-in parser reads the same shape back, so
-copy, paste, fill and typed edits round-trip. Number options go through `Intl.NumberFormat`.
+copy, paste, fill and typed edits round-trip. The grid's `defaultFormatterOptions` fills in `locale`,
+`currency` and `format` where a column leaves them out. Number options go through `Intl.NumberFormat`.
 
 | Option | Applies to | Purpose |
 | --- | --- | --- |
 | `locale` | all | BCP 47 locale for separators, symbols and month names. Default `"en-US"` |
-| `format` | date | Display pattern from `YYYY` `YY` `MMMM` `MMM` `MM` `M` `DD` `D`. Default `"YYYY-MM-DD"` |
+| `format` | date | Display pattern from `YYYY` `YY` `MMMM` `MMM` `MM` `M` `DD` `D`, and a [time](#times-in-a-date-column). Default `"YYYY-MM-DD"` |
 | `currency` | currency | ISO 4217 code. Default `"USD"` |
 | `style` | number | `"decimal"`, `"percent"` or `"unit"`. Default `"decimal"` (`"unit"` when only `unit` is set) |
 | `fractionDigits` | number, currency | Sets both minimum and maximum decimals |
@@ -58,6 +60,27 @@ A unit column accepts its own unit in any spelling (`12 kg`, `12 kilograms`) or 
 another unit; a compact column reads `1.2K` back as `1200`. Grouping and decimal separators follow
 the column's locale (`1.234,5` in `de-DE`). A `formatterOptions` the platform's `Intl` rejects
 (an unknown unit) logs one warning and shows the raw value.
+
+### Times in a date column
+
+A date column's `format` can show the time of day:
+
+```ts
+{ key: "created", type: ColumnType.DATE, formatterOptions: { format: "DD/MM/YYYY HH:mm" } } // 25/12/2026 14:30
+{ key: "starts", type: ColumnType.DATE, formatterOptions: { format: "MMM D, h:mm A" } } // Dec 25, 2:30 PM
+```
+
+| Token | Shows |
+| --- | --- |
+| `HH`, `H` | Hour, 00-23, with and without a leading zero |
+| `hh`, `h` | Hour, 01-12 |
+| `mm` | Minutes, directly after an hour and a `:` or `.` |
+| `ss` | Seconds, directly after the minutes and the same separator |
+| `A`, `a` | `AM`/`PM` or `am`/`pm`, directly after the time |
+
+Date tokens are read in either case, so anywhere else `mm` is the month: `dd/mm/yyyy` still means what it
+says. Times are local. A pattern with a time also changes editing: the date editor lets the user pick the
+time, and pasted text can carry it. ISO text cells keep their time, in UTC when they were stored with a zone.
 
 ## Layout and capability
 
@@ -261,9 +284,10 @@ column state you saved with `api.getColumnState()` through `api.applyColumnState
 
 ## Deprecated fields
 
-These are still accepted so existing definitions type-check, and have no effect:
+These are still accepted so existing definitions keep working. Only `format` still does anything:
 
 | Field | Instead |
 | --- | --- |
 | `sparklineType` | Set `cellRendererParams.type` on a sparkline column, or pass `sparklineType` to `api.addSparklineColumn` |
+| `format` | `formatterOptions` to format the column, or `exporterOptions.excelFormat` for a different format in Excel only. It never affected the display; it still sets the Excel format when `excelFormat` is not set |
 | `depth` | Nothing: the grid computes a column's nesting level itself and overwrites the field |

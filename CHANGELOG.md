@@ -3,6 +3,45 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## 1.26.0 — 2026-12-24
+
+### Features
+
+- **`ColDef.exporterOptions`.** `exporterOptions: { excelFormat }` sets the Excel number format of a
+  column's cells and totals, for a workbook that should differ from the grid. Without it the format
+  follows `formatterOptions`.
+- **Times in date columns.** `formatterOptions.format` accepts a time: `HH:mm`, `h:mm A`, with `:ss`
+  for seconds. The date editor of such a column edits the time as well, typed and pasted text is read
+  with it, and Excel shows it. `mm` means minutes only right after an hour, so existing patterns are
+  unchanged. (Finding #59.)
+- **`defaultFormatterOptions`.** One grid option sets the locale, currency and date pattern of every
+  column that does not set its own, for display, typed and pasted text and Excel. The locale also
+  writes the pager's and status bar's numbers. The defaults stay `en-US`, `USD` and `YYYY-MM-DD`.
+  (Finding #60.)
+
+### Deprecated
+
+- **`ColDef.format`.** It only ever set the Excel format, never the display, which reads
+  `formatterOptions`. It keeps working as a fallback for `exporterOptions.excelFormat` and will be
+  removed in 2.0.
+
+### Fixes
+
+- **Excel export follows a currency or date column's display.** Every currency column was written
+  with a `$` format and every date column as `yyyy-mm-dd`, whatever its `formatterOptions` said, so
+  euro and yen amounts opened as dollars. The workbook now takes the currency symbol and its place,
+  the decimals and the sign from the column's `currency`, `locale` and digit options, and the date
+  pattern from its `format`. A pivot total of a currency column keeps its currency too.
+  **Exported files change** where they used to disagree with the grid. (Finding #58.)
+- **A `formatterOptions` function is asked for every exported cell**, so a column that mixes
+  currencies exports each row in its own. A total over several rows has no row to ask about: when
+  the function cannot answer without one, the total is written as a plain number.
+- **Counts are plain numbers.** A `count` or `distinct_count` aggregate went through the column's
+  formatter, so counting a currency column showed `$3.00`, and counting dates a day in 1970. Counts
+  now show as `3` on group rows, tree parents, the footer and in exports, as they already did in
+  pivot columns. Every other aggregate keeps the column's formatter. A `valueFormatter` no longer
+  receives counts, so one written to format them has no effect on them any more. (Finding #171.)
+
 ## 1.25.0 — 2026-12-23
 
 ### Features
