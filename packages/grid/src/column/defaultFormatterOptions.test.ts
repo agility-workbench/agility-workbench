@@ -57,10 +57,12 @@ describe("defaultFormatterOptions", () => {
 
   it("reaches the Excel format, and columns in groups", () => {
     const { price, due } = columns([{
-      label: "Group", children: [{ key: "price", type: ColumnType.CURRENCY }, { key: "due", type: ColumnType.DATE }],
+      label: "Group", children: [
+        { key: "price", label: "Price", type: ColumnType.CURRENCY }, { key: "due", label: "Due", type: ColumnType.DATE },
+      ],
     }]);
     expect(resolveNumberFormat(price)).toBe('#,##0.00"\u00a0€";[Red]-#,##0.00"\u00a0€"');
-    expect(resolveNumberFormat(due)).toBe("[$-de-DE]d. mmmm yyyy");
+    expect(resolveNumberFormat(due)).toBe("[$-407]d. mmmm yyyy");
   });
 
   it("works alongside defaultColDef, and stays out of the definitions the API returns", () => {

@@ -51,6 +51,8 @@ locale puts it, the same decimals, `%` and units, and the date pattern. A few th
 - Decimal, thousands and date separators are the ones of the person opening the file, as Excel does for
   every workbook.
 - Negative currency amounts are red.
+- Month names keep the column's language for most locales; for one the exporter has no Excel language
+  code for, they follow the reader's.
 - Excel has no compact notation (`1.2K`): such a number is written unformatted, and such a currency in full.
 - When `formatterOptions` is a function it is asked for each cell. A total has no row to ask about; if
   the function throws without one, the total is written as a plain number.

@@ -195,12 +195,27 @@ const EXCEL_TOKENS: Partial<Record<DateToken, string>> = {
   HH: "hh", H: "h", minute: "mm", second: "ss", A: "AM/PM", a: "AM/PM",
 };
 
-/** `[$-fr-FR]`, which makes Excel write month names in the column's language, not the reader's. */
+// Windows language ids (hex) by language, and by region where the month names differ. The numeric
+// form is the one every spreadsheet reads: LibreOffice shows a raw number for `[$-fr-FR]`.
+const EXCEL_LANGUAGE_IDS: Record<string, string> = {
+  af: "436", ar: "401", az: "42C", be: "423", bg: "402", bn: "445", ca: "403", cs: "405", da: "406",
+  de: "407", "de-AT": "C07", el: "408", es: "C0A", et: "425", eu: "42D", fi: "40B", fr: "40C", he: "40D",
+  hi: "439", hr: "41A", hu: "40E", hy: "42B", id: "421", is: "40F", it: "410", ja: "411", ka: "437",
+  kk: "43F", ko: "412", lt: "427", lv: "426", mk: "42F", ms: "43E", nb: "414", nl: "413", nn: "814",
+  no: "414", pl: "415", pt: "416", "pt-PT": "816", ro: "418", ru: "419", sk: "41B", sl: "424", sq: "41C",
+  sv: "41D", sw: "441", ta: "449", th: "41E", tr: "41F", uk: "422", ur: "420", vi: "42A", zh: "804",
+};
+
+/**
+ * `[$-40C]`, which makes Excel write month names in the column's language instead of the reader's.
+ * Empty for English and for a language with no known id, whose names then follow the reader's.
+ */
 const excelLocalePrefix = (locale: string | undefined): string => {
   if (!locale) return "";
   try {
-    const { language, region } = new Intl.Locale(locale).maximize();
-    return language === "en" || !region ? "" : `[$-${language}-${region}]`;
+    const { language, region } = new Intl.Locale(locale);
+    const id = EXCEL_LANGUAGE_IDS[`${language}-${region}`] ?? EXCEL_LANGUAGE_IDS[language];
+    return id ? `[$-${id}]` : "";
   } catch {
     return "";
   }

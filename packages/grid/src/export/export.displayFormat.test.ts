@@ -79,7 +79,9 @@ describe("DATE formatterOptions → Excel numFmt", () => {
   });
 
   it("names the language only for month names outside English", async () => {
-    expect(await date({ format: "D MMMM YYYY", locale: "fr" })).toBe("[$-fr-FR]d mmmm yyyy");
+    expect(await date({ format: "D MMMM YYYY", locale: "fr" })).toBe("[$-40C]d mmmm yyyy");
+    expect(await date({ format: "MMMM", locale: "de-AT" })).toBe("[$-C07]mmmm");
+    expect(await date({ format: "MMMM", locale: "cy" })).toBe("mmmm"); // no id: the reader's language
     expect(await date({ format: "D MMMM YYYY", locale: "en-GB" })).toBe("d mmmm yyyy");
     expect(await date({ format: "DD/MM/YYYY", locale: "fr-FR" })).toBe("dd/mm/yyyy");
   });
