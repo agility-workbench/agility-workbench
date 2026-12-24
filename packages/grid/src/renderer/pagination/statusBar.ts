@@ -86,7 +86,8 @@ export class StatusBarRenderer {
 
   private format(n: number): string {
     if (!this.numberFormat) {
-      const lang = this.zone.closest("[lang]")?.getAttribute("lang") || undefined;
+      const lang = this.core.getOptions().defaultFormatterOptions?.locale
+        || this.zone.closest("[lang]")?.getAttribute("lang") || undefined;
       try {
         this.numberFormat = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 });
       } catch {

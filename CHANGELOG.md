@@ -16,6 +16,11 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   with it, and Excel shows it. `mm` means minutes only right after an hour, so existing patterns are
   unchanged. (Finding #59.)
 
+- **`defaultFormatterOptions`.** One grid option sets the locale, currency and date pattern of every
+  column that does not set its own, for display, typed and pasted text and Excel. The locale also
+  writes the pager's and status bar's numbers. The defaults stay `en-US`, `USD` and `YYYY-MM-DD`.
+  (Finding #60.)
+
 ### Deprecated
 
 - **`ColDef.format`.** It only ever set the Excel format, never the display, which reads

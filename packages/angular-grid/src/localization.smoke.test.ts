@@ -1,6 +1,6 @@
 import { Component } from "@angular/core";
 import { describe, expect, it } from "vitest";
-import type { GridOptions, IGridAPI } from "@agility-workbench/grid";
+import { ColumnType, type GridOptions, type IGridAPI } from "@agility-workbench/grid";
 import { AwbGrid } from "./grid.component";
 import type { NgColDef } from "./interface";
 import { mountGridHost } from "./test-utils";
@@ -17,14 +17,17 @@ import { mountGridHost } from "./test-utils";
       [pagination]="true"
       [localeText]="localeText"
       [getLocaleText]="getLocaleText"
+      [defaultFormatterOptions]="{ locale: 'de-DE', currency: 'EUR' }"
       (gridReady)="api = $event"
     />
   `,
 })
 class LocalizedHost {
   api: IGridAPI | null = null;
-  rows = [{ id: 1, name: "Acme" }, { id: 2, name: "Globex" }];
-  cols: NgColDef[] = [{ colId: "name", key: "name", label: "Name" }];
+  rows = [{ id: 1, name: "Acme", price: 1234.5 }, { id: 2, name: "Globex" }];
+  cols: NgColDef[] = [{ colId: "name", key: "name", label: "Name" },
+    { colId: "price", key: "price", label: "Price", type: ColumnType.CURRENCY },
+  ];
   localeText: GridOptions["localeText"] = { rowsPerPage: "Zeilen pro Seite", nextPage: "Nächste Seite" };
   getLocaleText: GridOptions["getLocaleText"] = ({ key, defaultValue }) =>
     key === "page" ? "Seite" : defaultValue;
@@ -38,5 +41,10 @@ describe("AwbGrid localization inputs", () => {
     expect(gridEl.querySelector(".pte-pagination-btn-next")?.getAttribute("aria-label")).toBe("Nächste Seite");
     expect(host.api?.getLocaleText("page")).toBe("Seite");
     expect(host.api?.getLocaleText("rowsPerPage")).toBe("Zeilen pro Seite");
+  });
+
+  it("passes defaultFormatterOptions to the grid", async () => {
+    const { gridEl } = await mountGridHost(LocalizedHost);
+    expect(gridEl.textContent).toContain("1.234,50\u00a0€");
   });
 });

@@ -296,6 +296,8 @@ export class AwbGrid<TData = any> implements OnDestroy {
   readonly pivotEmptyMessage = input<GridOptions["pivotEmptyMessage"]>();
 
   // --- localization (creation-only) ---
+  /** Every column's locale, currency and date pattern; see `GridOptions.defaultFormatterOptions`. */
+  readonly defaultFormatterOptions = input<GridOptions["defaultFormatterOptions"]>();
   /** Translations for the grid's own strings; see `GridOptions.localeText`. */
   readonly localeText = input<GridOptions["localeText"]>();
   /** Translate any grid string in code; see `GridOptions.getLocaleText`. */

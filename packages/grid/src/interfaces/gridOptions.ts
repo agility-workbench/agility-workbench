@@ -55,6 +55,7 @@ import type {
   GridEventViewportChangedParams,
 } from "../events/events";
 import type { GridViewFilterState, SavedViewsOptions, SheetsOptions } from "./gridView";
+import type { DefaultFormatterOptions } from "../column/formatters";
 import { DEFAULT_LOCALE_TEXT, defaultLocaleText, type GetLocaleText, type GridLocaleText, type LocaleTextResolver } from "./locale";
 
 /**
@@ -2334,6 +2335,17 @@ export interface GridOptions<TData = any> {
    */
   defaultColDef?: DefaultColDef<TData>;
   /**
+   * The locale, currency and date pattern of every column that does not set its own in
+   * `formatterOptions` (built-in defaults: `"en-US"`, `"USD"`, `"YYYY-MM-DD"`). Merged option by
+   * option, unlike `defaultColDef.formatterOptions`, which a column's own object replaces whole. It
+   * covers display, typed and pasted text, Excel export and the month names of the set filter's
+   * date tree, and the locale also writes the pager's and status bar's numbers (otherwise the
+   * page's `lang`). A number column still shows `String(value)` until it sets a number option.
+   *
+   * It does not translate the grid's own text: see `localeText`. Creation-only, like `localeText`.
+   */
+  defaultFormatterOptions?: DefaultFormatterOptions;
+  /**
    * Tooltips. Pass `true` (or omit) to enable with defaults, an options object to customise, or
    * `false` to disable all tooltips (including the built-in auto-truncation tooltip). Enabled by
    * default. See {@link TooltipOptions}.
@@ -2405,7 +2417,7 @@ export interface GridOptions<TData = any> {
    * `getLocaleText` wins over this map, and the dedicated message options (`loadingMessage`,
    * `noRowsMessage`, `pivotNoValuesMessage`, `pivotEmptyMessage`,
    * `paginationUnknownTotalTooltip`) win over their matching keys. Number and date formatting is
-   * separate: it follows `formatterOptions.locale` on the column.
+   * separate: it follows `defaultFormatterOptions` and the column's `formatterOptions`.
    *
    * Creation-only: the grid reads it once, so switching language means creating the grid again
    * (in React, remount it with a new `key`; the framework bindings warn in development when this
@@ -2568,6 +2580,7 @@ export interface InternalGridOptions extends GridOptions {
   isFullWidthRow?: (node: IRowNode) => boolean;
   fullWidthCellRenderer?: CellRenderer;
   defaultColDef?: DefaultColDef;
+  defaultFormatterOptions?: DefaultFormatterOptions;
   tooltip: boolean | TooltipOptions;
   quickFilter: boolean | QuickFilterOptions;
   columnPanel: boolean | ColumnPanelOptions;
@@ -2768,7 +2781,7 @@ const ALL_GRID_OPTION_KEYS: { readonly [K in keyof Required<GridOptions>]: true 
   groupDefaultExpanded: true, groupSortMode: true, pivotMode: true, pivotColumns: true,
   pivotResultColumnDef: true, maxPivotColumns: true, pivotColumnMoveMode: true, treeData: true,
   groupRowsSelectable: true, isRowPinned: true, groupRowsSticky: true, isFullWidthRow: true,
-  fullWidthCellRenderer: true, defaultColDef: true, tooltip: true, quickFilter: true,
+  fullWidthCellRenderer: true, defaultColDef: true, defaultFormatterOptions: true, tooltip: true, quickFilter: true,
   columnPanel: true, toolbar: true, statusBar: true, savedViews: true, sheets: true, loadingMessage: true,
   noRowsMessage: true, pivotNoValuesMessage: true, pivotEmptyMessage: true,
   localeText: true, getLocaleText: true,

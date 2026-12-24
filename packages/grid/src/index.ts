@@ -367,6 +367,7 @@ export { ServerSideDataError, isServerSideDataError } from "./ssrm/serverSideDat
 export type { ServerSideDataErrorReason } from "./ssrm/serverSideDataError";
 
 export type {
+  DefaultFormatterOptions,
   FormatterOptions,
   FormatterOptionsParams,
   NumberFormatStyle,

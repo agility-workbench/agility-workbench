@@ -33,9 +33,9 @@ export interface ValueParserParams<TData = any> {
  * notation options on top of `currency`.
  */
 export interface FormatterOptions {
-  /** ISO 4217 code for a currency column. Default `"USD"`. */
+  /** ISO 4217 code for a currency column. Default `"USD"`, or the grid's `defaultFormatterOptions`. */
   currency?: string;
-  /** BCP 47 locale for separators, month names and symbols. Default `"en-US"`. */
+  /** BCP 47 locale for separators, month names and symbols. Default `"en-US"`, or the grid's `defaultFormatterOptions`. */
   locale?: string;
   /**
    * A date column's display pattern: `YYYY YY MMMM MMM MM M DD D`, plus a time written `HH:mm`,
@@ -67,6 +67,13 @@ export interface FormatterOptions {
   /** `"compact"` abbreviates magnitudes (`1.2K`, `3.4M`); display only, it rounds. Default `"standard"`. */
   notation?: "standard" | "compact";
 }
+
+/**
+ * `GridOptions.defaultFormatterOptions`: the grid-wide defaults behind every column's
+ * `formatterOptions`. Only what a whole grid can share; an option that shapes one column's numbers
+ * belongs on that column.
+ */
+export type DefaultFormatterOptions = Pick<FormatterOptions, "locale" | "currency" | "format">;
 
 /** `FormatterOptions.style`: the `Intl.NumberFormat` styles a NUMBER column can take. */
 export type NumberFormatStyle = "decimal" | "percent" | "unit";
@@ -158,10 +165,17 @@ function getOptsFromCol(params: ValueFormatterParams): FormatterOptions {
   if (typeof opts === "function") {
     opts = opts({ col: params.col, row: params.row }) || {};
   }
-  return opts;
+  const defaults = params.col?.formatterDefaults;
+  if (!defaults) return opts;
+  return {
+    ...opts,
+    locale: opts.locale || defaults.locale,
+    currency: opts.currency || defaults.currency,
+    format: opts.format || defaults.format,
+  };
 }
 
-/** A column's `formatterOptions` for one row, the function form resolved — what its formatter reads. */
+/** A column's options for one row — the function form resolved, the grid's defaults filled in — as its formatter reads them. */
 export function resolveFormatterOptions(col: Column, row?: IRowNode): FormatterOptions {
   return getOptsFromCol({ value: undefined, col, row });
 }

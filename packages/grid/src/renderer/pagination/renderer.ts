@@ -579,7 +579,8 @@ export class PaginationRenderer {
 
   private formatCount(value: number): string {
     try {
-      this.numberFormat ??= new Intl.NumberFormat(this.params.root.closest("[lang]")?.getAttribute("lang") || undefined);
+      this.numberFormat ??= new Intl.NumberFormat(this.params.core.getOptions().defaultFormatterOptions?.locale
+        || this.params.root.closest("[lang]")?.getAttribute("lang") || undefined);
     } catch {
       this.numberFormat = new Intl.NumberFormat();
     }

@@ -1,4 +1,4 @@
-import { FormatterOptions, FormatterOptionsParams, getFormatterByType, resolveFormatterOptions, ValueFormatterParams, ValueParserParams } from "./formatters";
+import { DefaultFormatterOptions, FormatterOptions, FormatterOptionsParams, getFormatterByType, resolveFormatterOptions, ValueFormatterParams, ValueParserParams } from "./formatters";
 import { parseTextByType } from "./parsers";
 import { readKeyPath } from "./keyPath";
 import { normalizeFlex } from "./flexColumns";
@@ -23,6 +23,8 @@ type InternalColDef = ColDef & {
   __pinnable?: boolean;
   __groupLevel?: number;
   __treeColumn?: boolean;
+  /** The grid's `defaultFormatterOptions`, stamped by the column model. */
+  __formatterDefaults?: DefaultFormatterOptions;
 };
 
 export class Column {
@@ -63,6 +65,8 @@ export class Column {
   editableCallback?: (params: EditableCallbackParams) => boolean;
   valueSetter?: (params: ValueSetterParams) => boolean;
   formatterOptions?: FormatterOptions | ((params: FormatterOptionsParams) => FormatterOptions);
+  /** @internal The grid-wide defaults behind {@link formatterOptions}. */
+  formatterDefaults?: DefaultFormatterOptions;
   // The column's own renderer; a built-in alias is resolved to its class and a `"text"` alias is
   // normalized away (see textRendererRequested).
   cellRenderer?: CellRenderer;
@@ -219,6 +223,7 @@ export class Column {
     this.editable = this.editableCallback != null || isTrue(col.editable);
     this.valueSetter = col.valueSetter;
     this.formatterOptions = col.formatterOptions;
+    this.formatterDefaults = (col as InternalColDef).__formatterDefaults;
     this.textRendererRequested = col.cellRenderer === "text";
     // A built-in alias ("link", "image", ...) resolves to its class; "text" (and an unknown name)
     // leaves no renderer. `col.cellRenderer` keeps the alias string, so the defs round-trip.

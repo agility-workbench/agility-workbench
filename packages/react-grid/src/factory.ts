@@ -164,6 +164,7 @@ export function getGridOptions(props: GridProps): GridOptions {
   setIfDefined(options, "noRowsMessage", props.noRowsMessage);
   setIfDefined(options, "pivotNoValuesMessage", props.pivotNoValuesMessage);
   setIfDefined(options, "pivotEmptyMessage", props.pivotEmptyMessage);
+  setIfDefined(options, "defaultFormatterOptions", props.defaultFormatterOptions);
   setIfDefined(options, "localeText", props.localeText);
   setIfDefined(options, "getLocaleText", props.getLocaleText);
   setIfDefined(options, "filterDebounceMs", props.filterDebounceMs);

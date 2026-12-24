@@ -27,7 +27,8 @@ types widen component slots to accept their native component classes.
 
 `formatterOptions` (an object, or a function of `{ col, row }` for per-row options) configures the
 built-in formatter for the column's `type`, and the built-in parser reads the same shape back, so
-copy, paste, fill and typed edits round-trip. Number options go through `Intl.NumberFormat`.
+copy, paste, fill and typed edits round-trip. The grid's `defaultFormatterOptions` fills in `locale`,
+`currency` and `format` where a column leaves them out. Number options go through `Intl.NumberFormat`.
 
 | Option | Applies to | Purpose |
 | --- | --- | --- |

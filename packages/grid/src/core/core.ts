@@ -652,6 +652,7 @@ export class GridCore implements IGridCore {
       isFullWidthRow: options.isFullWidthRow,
       fullWidthCellRenderer: options.fullWidthCellRenderer,
       defaultColDef: options.defaultColDef,
+      defaultFormatterOptions: options.defaultFormatterOptions,
       tooltip: options.tooltip ?? true,
       quickFilter: options.quickFilter ?? false,
       columnPanel: options.columnPanel ?? false,
