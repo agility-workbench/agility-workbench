@@ -3,19 +3,17 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
-## Unreleased
+## 1.26.0 — 2026-12-24
 
 ### Features
 
 - **`ColDef.exporterOptions`.** `exporterOptions: { excelFormat }` sets the Excel number format of a
   column's cells and totals, for a workbook that should differ from the grid. Without it the format
   follows `formatterOptions`.
-
 - **Times in date columns.** `formatterOptions.format` accepts a time: `HH:mm`, `h:mm A`, with `:ss`
   for seconds. The date editor of such a column edits the time as well, typed and pasted text is read
   with it, and Excel shows it. `mm` means minutes only right after an hour, so existing patterns are
   unchanged. (Finding #59.)
-
 - **`defaultFormatterOptions`.** One grid option sets the locale, currency and date pattern of every
   column that does not set its own, for display, typed and pasted text and Excel. The locale also
   writes the pager's and status bar's numbers. The defaults stay `en-US`, `USD` and `YYYY-MM-DD`.
@@ -38,7 +36,6 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 - **A `formatterOptions` function is asked for every exported cell**, so a column that mixes
   currencies exports each row in its own. A total over several rows has no row to ask about: when
   the function cannot answer without one, the total is written as a plain number.
-
 - **Counts are plain numbers.** A `count` or `distinct_count` aggregate went through the column's
   formatter, so counting a currency column showed `$3.00`, and counting dates a day in 1970. Counts
   now show as `3` on group rows, tree parents, the footer and in exports, as they already did in
