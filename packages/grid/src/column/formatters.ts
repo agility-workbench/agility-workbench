@@ -1,6 +1,7 @@
 import { ColumnType } from "../interfaces/column";
 import { IRowNode } from "../interfaces/iRowNode";
 import type { Column } from "./column";
+import { parseDatePattern, type DateToken } from "./datePattern";
 
 export interface ValueFormatterParams<TData = any> {
   value: any;
@@ -36,7 +37,11 @@ export interface FormatterOptions {
   currency?: string;
   /** BCP 47 locale for separators, month names and symbols. Default `"en-US"`. */
   locale?: string;
-  /** A date column's display pattern (`YYYY-MM-DD` tokens). Default `"YYYY-MM-DD"`. */
+  /**
+   * A date column's display pattern: `YYYY YY MMMM MMM MM M DD D`, plus a time written `HH:mm`,
+   * `h:mm A` or with seconds (`HH:mm:ss`). `mm` is minutes only after an hour; elsewhere it is the
+   * month. With a time in it, the date editor edits the time too. Default `"YYYY-MM-DD"`.
+   */
   format?: string;
   /**
    * How a NUMBER column shows its value. `"percent"` treats the value as a fraction, as
@@ -259,58 +264,45 @@ export const parseDateInput = (value: Date | string | number): Date | null => {
   return isValidDate(parsed) ? parsed : null;
 };
 
-// dateFormatter formats a date-like input according to the provided format string in opts.format.
-// The format string can include the following tokens (case-insensitive):
-// YYYY - 4-digit year
-// YY   - 2-digit year
-// MM   - zero-padded month (01-12)
-// M    - month (1-12)
-// DD   - zero-padded day of month (01-31)
-// D    - day of month (1-31)
-// MMM  - abbreviated month name (Jan, Feb, etc.)
-// MMMM - full month name (January, February, etc.)
-// If opts.format is not provided, defaults to 'YYYY-MM-DD'.
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+
+/**
+ * The DATE column's default formatter: a `Date`, epoch number or date text in the pattern of
+ * `formatterOptions.format` (`YYYY-MM-DD` by default), month names in its `locale`. The date tokens
+ * are `YYYY YY MMMM MMM MM M DD D`, in either case; a time is `HH:mm`, `H:mm`, `hh:mm A` or
+ * `h:mm a`, with `:ss` for seconds and `.` allowed as the separator (see `datePattern.ts`).
+ */
 export function dateFormatter(params: ValueFormatterParams): string {
   const date = parseDateInput(params.value);
   if (!date) return "";
 
   const opts = params.col ? getOptsFromCol(params) : {};
-
-  const format = opts.format || DATE_FORMAT_DEFAULT;
   const locale = opts.locale || "en-US";
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-
-  const needsShortMonth = /MMM/.test(format) || /mmm/.test(format);
-  const needsLongMonth = /MMMM/.test(format) || /mmmm/.test(format);
-  const shortMonth = needsShortMonth
-    ? new Intl.DateTimeFormat(locale, { month: "short" }).format(date)
-    : "";
-  const longMonth = needsLongMonth
-    ? new Intl.DateTimeFormat(locale, { month: "long" }).format(date)
-    : "";
-
-  const tokens: Record<string, string> = {
-    YYYY: String(year),
-    yyyy: String(year),
-    YY: String(year % 100).padStart(2, "0"),
-    yy: String(year % 100).padStart(2, "0"),
-    MMMM: longMonth,
-    mmmm: longMonth,
-    MMM: shortMonth,
-    mmm: shortMonth,
-    MM: String(month).padStart(2, "0"),
-    mm: String(month).padStart(2, "0"),
-    M: String(month),
-    m: String(month),
-    DD: String(day).padStart(2, "0"),
-    dd: String(day).padStart(2, "0"),
-    D: String(day),
-    d: String(day),
+  const month = (width: "short" | "long") => new Intl.DateTimeFormat(locale, { month: width }).format(date);
+  const hours = date.getHours();
+  const read = (token: DateToken): string => {
+    switch (token) {
+      case "YYYY": return String(date.getFullYear());
+      case "YY": return pad2(date.getFullYear() % 100);
+      case "MMMM": return month("long");
+      case "MMM": return month("short");
+      case "MM": return pad2(date.getMonth() + 1);
+      case "M": return String(date.getMonth() + 1);
+      case "DD": return pad2(date.getDate());
+      case "D": return String(date.getDate());
+      case "HH": return pad2(hours);
+      case "H": return String(hours);
+      case "hh": return pad2(hours % 12 || 12);
+      case "h": return String(hours % 12 || 12);
+      case "minute": return pad2(date.getMinutes());
+      case "second": return pad2(date.getSeconds());
+      case "A": return hours < 12 ? "AM" : "PM";
+      case "a": return hours < 12 ? "am" : "pm";
+    }
   };
-
-  return format.replace(/YYYY|yyyy|YY|yy|MMMM|mmmm|MMM|mmm|MM|mm|M|m|DD|dd|D|d/g, match => tokens[match]);
+  return parseDatePattern(opts.format || DATE_FORMAT_DEFAULT).parts
+    .map(part => ("token" in part ? read(part.token) : part.text))
+    .join("");
 }
 
 export function getFormatterByType(type: ColumnType): ((params: ValueFormatterParams) => string) | null {

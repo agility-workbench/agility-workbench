@@ -11,6 +11,11 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   column's cells and totals, for a workbook that should differ from the grid. Without it the format
   follows `formatterOptions`.
 
+- **Times in date columns.** `formatterOptions.format` accepts a time: `HH:mm`, `h:mm A`, with `:ss`
+  for seconds. The date editor of such a column edits the time as well, typed and pasted text is read
+  with it, and Excel shows it. `mm` means minutes only right after an hour, so existing patterns are
+  unchanged. (Finding #59.)
+
 ### Deprecated
 
 - **`ColDef.format`.** It only ever set the Excel format, never the display, which reads

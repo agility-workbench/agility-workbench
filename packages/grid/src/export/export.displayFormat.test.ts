@@ -70,6 +70,14 @@ describe("DATE formatterOptions → Excel numFmt", () => {
     expect(await date({ format: "YYYY年M月" })).toBe('yyyy"年"m"月"');
   });
 
+  it("writes times, and the time of day in the cell value", async () => {
+    expect(await date({ format: "DD/MM/YYYY HH:mm" })).toBe("dd/mm/yyyy hh:mm");
+    expect(await date({ format: "h:mm:ss a" })).toBe("h:mm:ss AM/PM");
+    const col = new Column({ key: "v", label: "V", type: ColumnType.DATE, formatterOptions: { format: "HH:mm" } } as ColDef);
+    const value = (await sheetOf({ columns: [col], rows: [{ v: new Date(2026, 0, 2, 14, 30) }] })).getCell("A2").value as Date;
+    expect(value.toISOString()).toBe("2026-01-02T14:30:00.000Z"); // a serial has no zone; exceljs reads it as UTC
+  });
+
   it("names the language only for month names outside English", async () => {
     expect(await date({ format: "D MMMM YYYY", locale: "fr" })).toBe("[$-fr-FR]d mmmm yyyy");
     expect(await date({ format: "D MMMM YYYY", locale: "en-GB" })).toBe("d mmmm yyyy");

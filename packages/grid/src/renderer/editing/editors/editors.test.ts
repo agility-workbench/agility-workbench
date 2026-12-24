@@ -338,10 +338,10 @@ describe("DateCellEditor (native mode) local dates and stored shape", () => {
     expect((fromEpoch.getGui() as HTMLInputElement).value).toBe("2026-01-31");
   });
 
-  function commitThroughGrid(stored: unknown, typed: string): unknown {
+  function commitThroughGrid(stored: unknown, typed: string, format?: string): unknown {
     const core = new GridCore({ measure: (t: string) => t.length * 7 }, { rowIdKey: "id", rowModelType: "clientSide" });
     core.setRowData([{ id: "1", d: stored }]);
-    core.setColumnDefsFromProps([{ colId: "d", key: "d", label: "D", type: ColumnType.DATE, editable: true }]);
+    core.setColumnDefsFromProps([{ colId: "d", key: "d", label: "D", type: ColumnType.DATE, editable: true, formatterOptions: { format } }]);
     const column = core.getColumnModel().getLeaves().find(c => c.key === "d")!;
     const node = core.getRowModel().getRowNode("1")!;
     const editor = mount(new DateCellEditor(), { value: stored, col: column, row: node });
@@ -363,6 +363,33 @@ describe("DateCellEditor (native mode) local dates and stored shape", () => {
 
   it("a cleared input commits null", () => {
     expect(commitThroughGrid(new Date(2026, 0, 31), "")).toBeNull();
+  });
+
+  describe("a format with a time", () => {
+    const format = "DD/MM/YYYY HH:mm";
+    const open = (value: unknown, editorParams?: any) => mount(new DateCellEditor(), {
+      value, editorParams, col: col({ type: ColumnType.DATE, formatterOptions: { format } }),
+    }).getGui() as HTMLInputElement;
+
+    it("opens a date-and-time input on the cell's local time, without losing its seconds", () => {
+      expect(open(new Date(2026, 0, 31, 14, 5)).type).toBe("datetime-local");
+      expect(open(new Date(2026, 0, 31, 14, 5)).value).toBe("2026-01-31T14:05");
+      expect(open("2026-01-31T14:05").value).toBe("2026-01-31T14:05");
+      const withSeconds = open(new Date(2026, 0, 31, 14, 5, 9));
+      expect([withSeconds.value, withSeconds.step]).toEqual(["2026-01-31T14:05:09", "1"]);
+    });
+
+    it("widens date-only bounds to whole days", () => {
+      const input = open(null, { min: "2026-01-01", max: "2026-12-31" });
+      expect([input.min, input.max]).toEqual(["2026-01-01T00:00", "2026-12-31T23:59"]);
+    });
+
+    it("commits the time in the stored shape", () => {
+      const next = new Date(2026, 1, 14, 9, 30);
+      expect(commitThroughGrid(new Date(2026, 0, 31), "2026-02-14T09:30", format)).toEqual(next);
+      expect(commitThroughGrid(0, "2026-02-14T09:30", format)).toBe(next.getTime());
+      expect(commitThroughGrid("2026-01-31T08:00", "2026-02-14T09:30", format)).toBe("2026-02-14T09:30");
+    });
   });
 });
 

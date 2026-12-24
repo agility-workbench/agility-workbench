@@ -32,7 +32,7 @@ copy, paste, fill and typed edits round-trip. Number options go through `Intl.Nu
 | Option | Applies to | Purpose |
 | --- | --- | --- |
 | `locale` | all | BCP 47 locale for separators, symbols and month names. Default `"en-US"` |
-| `format` | date | Display pattern from `YYYY` `YY` `MMMM` `MMM` `MM` `M` `DD` `D`. Default `"YYYY-MM-DD"` |
+| `format` | date | Display pattern from `YYYY` `YY` `MMMM` `MMM` `MM` `M` `DD` `D`, and a [time](#times-in-a-date-column). Default `"YYYY-MM-DD"` |
 | `currency` | currency | ISO 4217 code. Default `"USD"` |
 | `style` | number | `"decimal"`, `"percent"` or `"unit"`. Default `"decimal"` (`"unit"` when only `unit` is set) |
 | `fractionDigits` | number, currency | Sets both minimum and maximum decimals |
@@ -59,6 +59,27 @@ A unit column accepts its own unit in any spelling (`12 kg`, `12 kilograms`) or 
 another unit; a compact column reads `1.2K` back as `1200`. Grouping and decimal separators follow
 the column's locale (`1.234,5` in `de-DE`). A `formatterOptions` the platform's `Intl` rejects
 (an unknown unit) logs one warning and shows the raw value.
+
+### Times in a date column
+
+A date column's `format` can show the time of day:
+
+```ts
+{ key: "created", type: ColumnType.DATE, formatterOptions: { format: "DD/MM/YYYY HH:mm" } } // 25/12/2026 14:30
+{ key: "starts", type: ColumnType.DATE, formatterOptions: { format: "MMM D, h:mm A" } } // Dec 25, 2:30 PM
+```
+
+| Token | Shows |
+| --- | --- |
+| `HH`, `H` | Hour, 00-23, with and without a leading zero |
+| `hh`, `h` | Hour, 01-12 |
+| `mm` | Minutes, directly after an hour and a `:` or `.` |
+| `ss` | Seconds, directly after the minutes and the same separator |
+| `A`, `a` | `AM`/`PM` or `am`/`pm`, directly after the time |
+
+Date tokens are read in either case, so anywhere else `mm` is the month: `dd/mm/yyyy` still means what it
+says. Times are local. A pattern with a time also changes editing: the date editor lets the user pick the
+time, and pasted text can carry it. ISO text cells keep their time, in UTC when they were stored with a zone.
 
 ## Layout and capability
 

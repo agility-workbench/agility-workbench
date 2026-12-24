@@ -133,7 +133,9 @@ The `date` editor is the native `<input type="date">` calendar by default,
 opened on the cell's local calendar date (`min`/`max` bound it). It commits
 through the column's built-in date parsing, so the stored shape survives the
 edit — a `Date` column keeps `Date`s, an epoch column numbers, an ISO-text
-column `yyyy-mm-dd` text — and a cleared input commits `null`. **With a `valueParser`** it switches to typed-format entry, the same
+column `yyyy-mm-dd` text — and a cleared input commits `null`. When the column's
+`formatterOptions.format` shows a time (`DD/MM/YYYY HH:mm`), it is an
+`<input type="datetime-local">` and the commit keeps the time. **With a `valueParser`** it switches to typed-format entry, the same
 mechanism as the number editor: a text input seeded with the column's
 *formatted* display value that commits the raw string through your parser — so
 a `MM/DD/YYYY` formatter/parser pair lets users type `12/25/2026` directly.

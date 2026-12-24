@@ -1,5 +1,8 @@
 import { canonicalKey, matchesAnyChord } from "../../interaction/keyChord";
-import { isoFromLocal, toLocalDate } from "../../../column/parsers";
+import { resolveFormatterOptions } from "../../../column/formatters";
+import {
+  isoDateTimeFromLocal, isoDateTimeLike, isoFromLocal, showsTime, toLocalDate, toLocalDateTime,
+} from "../../../column/parsers";
 import { ICellEditor, ICellEditorParams } from "../cellEditor";
 
 const INPUT_CLASS = "pte-cell-editor-input";
@@ -15,6 +18,17 @@ function toDateInputValue(value: unknown): string {
   return d ? isoFromLocal(d) : "";
 }
 
+/** The same for `<input type=datetime-local>`, seconds included when the value has them. */
+function toDateTimeInputValue(value: unknown): string {
+  if (value == null || value === "") return "";
+  const d = toLocalDateTime(value);
+  return d ? isoDateTimeFromLocal(d) : "";
+}
+
+// A date-only bound covers its whole day.
+const dateTimeBound = (bound: unknown, time: string): string =>
+  /^\d{4}-\d{2}-\d{2}$/.test(String(bound)) ? `${bound}T${time}` : String(bound);
+
 /**
  * Date editor. Two modes, decided by whether the column has a valueParser:
  *  - Without one (default): the native <input type="date"> calendar, seeded with the cell's local
@@ -23,7 +37,8 @@ function toDateInputValue(value: unknown): string {
  *    keeps the stored shape: a Date column stays Date-valued, an epoch column numeric, an ISO-text
  *    column text (blank commits null). editorParams `min`/`max` (yyyy-mm-dd strings) map onto the
  *    input's own bounds. A type-to-edit keystroke opens the calendar on the cell's date: a native
- *    date input cannot hold a partial date.
+ *    date input cannot hold a partial date. A column whose `formatterOptions.format` shows a time
+ *    gets <input type="datetime-local"> instead, and the committed text carries the time.
  *  - With one: typed-format entry — a text input seeded from the column's formatted display value
  *    (you edit what the cell displays, e.g. "12/25/2026"), and getValue() returns the raw string
  *    with isParsed = false so the commit path round-trips it through the parser (blank included —
@@ -38,9 +53,11 @@ export class DateCellEditor implements ICellEditor {
   private input!: HTMLInputElement;
   private params!: ICellEditorParams;
   private charSeeded = false;
+  private withTime = false;
 
   init(params: ICellEditorParams): void {
     this.params = params;
+    this.withTime = showsTime(resolveFormatterOptions(params.col, params.row).format);
     const input = document.createElement("input");
     input.className = INPUT_CLASS;
     if (this.hasParser()) {
@@ -48,6 +65,14 @@ export class DateCellEditor implements ICellEditor {
       this.charSeeded = params.charPress != null;
       input.value = this.charSeeded ? params.charPress! : this.seedText();
       input.addEventListener("keydown", this.onKeyDown);
+    } else if (this.withTime) {
+      input.type = "datetime-local";
+      const p = params.editorParams ?? {};
+      if (p.min != null) input.min = dateTimeBound(p.min, "00:00");
+      if (p.max != null) input.max = dateTimeBound(p.max, "23:59");
+      input.value = toDateTimeInputValue(params.value);
+      // Offer seconds when the value has them: without a step the input would flag them as invalid.
+      if (/:\d{2}:/.test(input.value)) input.step = input.value.includes(".") ? "0.001" : "1";
     } else {
       input.type = "date";
       const p = params.editorParams ?? {};
@@ -110,12 +135,12 @@ export class DateCellEditor implements ICellEditor {
     // behavior); non-blank text must parse to a date — don't guess a date to step from.
     const blank = this.input.value.trim() === "";
     const parsed = blank ? value : col.parseValue(this.input.value, row, value);
-    const d = toLocalDate(parsed) ?? (blank ? new Date() : null);
+    const d = (this.withTime ? toLocalDateTime(parsed) : toLocalDate(parsed)) ?? (blank ? new Date() : null);
     if (!d) return;
     d.setDate(d.getDate() + dir * step);
     const restored = parsed instanceof Date ? d
       : typeof parsed === "number" ? d.getTime()
-        : isoFromLocal(d);
+        : this.withTime ? isoDateTimeLike(d, String(parsed ?? "")) : isoFromLocal(d);
     this.input.value = col.formatValue(restored, row);
   }
 }

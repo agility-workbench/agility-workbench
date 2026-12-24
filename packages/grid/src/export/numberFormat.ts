@@ -9,6 +9,7 @@ import {
   resolveNumberFormatOptions,
   type FormatterOptions,
 } from "../column/formatters";
+import { parseDatePattern, type DateToken } from "../column/datePattern";
 import { ColumnType } from "../interfaces/column";
 import type { IRowNode } from "../interfaces/iRowNode";
 import type { SheetCell } from "./xlsx/writeXlsx";
@@ -190,8 +191,9 @@ export const settleOpenDecimalFormats = (sheetRows: SheetCell[][]): void => {
   }
 };
 
-// The date formatter's tokens, longest first (it reads them case-insensitively, `mm` as the month).
-const DATE_TOKENS = /(YYYY|yyyy|YY|yy|MMMM|mmmm|MMM|mmm|MM|mm|M|m|DD|dd|D|d)/;
+const EXCEL_TOKENS: Partial<Record<DateToken, string>> = {
+  HH: "hh", H: "h", minute: "mm", second: "ss", A: "AM/PM", a: "AM/PM",
+};
 
 /** `[$-fr-FR]`, which makes Excel write month names in the column's language, not the reader's. */
 const excelLocalePrefix = (locale: string | undefined): string => {
@@ -204,16 +206,16 @@ const excelLocalePrefix = (locale: string | undefined): string => {
   }
 };
 
-/** A date column's display pattern as an Excel format. `/ - . ,` and spaces need no quoting. */
+/** A date column's display pattern as an Excel format. `/ - . , :` and spaces need no quoting. */
 const dateFmtFromOptions = (opts: FormatterOptions): string => {
   if (!opts.format) return DEFAULT_DATE_FORMAT;
-  const parts = opts.format.split(DATE_TOKENS); // odd entries are the tokens
-  // A pattern with no date token is constant text on screen; Excel has nothing to format.
-  if (parts.length === 1) return DEFAULT_DATE_FORMAT;
+  const { parts, hasDate, hasTime } = parseDatePattern(opts.format);
+  // A pattern with no token is constant text on screen; Excel has nothing to format.
+  if (!hasDate && !hasTime) return DEFAULT_DATE_FORMAT;
   const code = parts
-    .map((part, i) => i % 2 === 1
-      ? part.toLowerCase()
-      : part.replace(/[^\s/\-.,]+/g, quoteNumFmtText))
+    .map(part => "token" in part
+      ? EXCEL_TOKENS[part.token] ?? part.token.toLowerCase()
+      : part.text.replace(/[^\s/\-.,:]+/g, quoteNumFmtText))
     .join("");
   return /mmm/.test(code) ? excelLocalePrefix(opts.locale) + code : code;
 };
