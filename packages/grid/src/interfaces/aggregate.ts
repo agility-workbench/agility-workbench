@@ -44,6 +44,14 @@ export function isBuiltInAggregateType(type: AggregateKind): type is AggregateTy
   return BUILT_IN_AGGREGATE_TYPES.has(type);
 }
 
+/**
+ * Whether an aggregate counts values rather than producing one of the column's own. A count shows as
+ * a plain number everywhere: the column's formatter would turn three prices into `$3.00`.
+ */
+export function isCountAggregate(type: AggregateKind | undefined): boolean {
+  return type === AggregateType.COUNT || type === AggregateType.DISTINCT_COUNT;
+}
+
 /** The locale key of each built-in aggregate type's display name. */
 const AGGREGATE_TYPE_LOCALE_KEYS: Readonly<Record<AggregateType, GridLocaleKey>> = {
   [AggregateType.COUNT]: "aggCount",

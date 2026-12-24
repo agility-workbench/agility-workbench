@@ -6,7 +6,7 @@ import {
   PivotValueEntry,
   pivotLeafColIdFromKey,
 } from "../interfaces/pivot";
-import { AggregateType, isBuiltInAggregateType } from "../interfaces/aggregate";
+import { AggregateType, isBuiltInAggregateType, isCountAggregate } from "../interfaces/aggregate";
 import { BLANK_GROUP_KEY } from "../csrm/rowGroup";
 
 export interface BuildPivotResultColDefsParams {
@@ -91,7 +91,7 @@ function aggregateOutputType(entry: PivotValueEntry): ColumnType {
 
 // Counts are plain numbers and never inherit formatting.
 function inheritsFormatting(entry: PivotValueEntry): boolean {
-  return entry.type !== AggregateType.COUNT && entry.type !== AggregateType.DISTINCT_COUNT;
+  return !isCountAggregate(entry.type);
 }
 
 // Value-preserving aggregates inherit the source column's RESOLVED formatter (a currency formatter

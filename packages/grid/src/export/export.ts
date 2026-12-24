@@ -1,7 +1,7 @@
 import { Column } from "../column/column";
 import { ColumnType } from "../interfaces/column";
 import { groupRowLabel, IRowNode } from "../interfaces/iRowNode";
-import { AggregateKind, AggregateModel, AggregateType } from "../interfaces/aggregate";
+import { AggregateKind, AggregateModel, AggregateType, isCountAggregate } from "../interfaces/aggregate";
 import { GroupDisplayType } from "../interfaces/gridOptions";
 import { AggregateCalculator, AggregateRegistry } from "../aggregate/calculator";
 import { BorderEdge, Borders, CellStyle } from "./xlsx/styleRegistry";
@@ -211,6 +211,8 @@ interface HeaderLayout {
 interface ValueBundle {
   raw: any;
   formatted: string;
+  /** A count: written as a plain number, without the column's type or format. */
+  isCount?: boolean;
 }
 
 const ensureExtension = (fileName: string, ext: string): string => {
@@ -385,13 +387,15 @@ const exportRowNode = (row: any): IRowNode =>
 const getValueBundle = (
   row: any,
   col: Column,
-  config: Pick<ExportConfig, "groupLabel" | "treeParents">,
+  config: Pick<ExportConfig, "groupLabel" | "treeParents" | "groupCellValue">,
 ): ValueBundle => {
   // A tree parent's aggregated column holds the aggregate over its leaves (what the grid shows).
   const treeParent = config.treeParents && row && typeof row === "object" ? config.treeParents.get(row) : undefined;
   if (treeParent && isTreeAggregateCell(col, treeParent)) {
     const raw = treeParent.aggregateValues![col.instanceID];
     if (raw == null || raw === "") return { raw: null, formatted: "" };
+    const shown = config.groupCellValue?.(col, treeParent);
+    if (shown) return { raw: shown.value, formatted: shown.formatted, isCount: shown.isCount };
     return { raw, formatted: col.formatValue(raw, treeParent) };
   }
   const rowNode = exportRowNode(row);
@@ -652,7 +656,7 @@ const exportDataCell = (
     ? { raw: value, formatted: value == null ? "" : String(value) }
     : bundle;
   // Per-row options (a `formatterOptions` function) give each cell its own format.
-  const baseStyle = hasPerRowNumberFormat(col)
+  const baseStyle = bundle.isCount ? undefined : hasPerRowNumberFormat(col)
     ? { ...defaultStyle, numFmt: resolveNumberFormat(col, exportRowNode(rowData)) }
     : defaultStyle;
   const classStyle = classCellStyle(config, rowData, col, rowIndex, rowType, baseStyle);
@@ -943,6 +947,7 @@ const pinnedGroupValues = (config: ExportConfig, node: IRowNode, columns: Column
 const toCellValue = (bundle: ValueBundle, col: Column): CellValue => {
   const { raw, formatted } = bundle;
   if (raw == null) return { kind: "empty" };
+  if (bundle.isCount && Number.isFinite(Number(raw))) return { kind: "number", value: Number(raw) };
 
   switch (col.type) {
     case ColumnType.NUMBER:
@@ -1048,7 +1053,7 @@ const aggregateCell = (
   node?: IRowNode,
 ): SheetCell => {
   const isNumeric = col.isComputableType();
-  const style: CellStyle = { bold: true, numFmt: resolveNumberFormat(col, node) };
+  const style = aggregateStyle(col, op, node);
   const colLetter = columnName(colIdx + 1);
   const range = `${colLetter}${rangeStart}:${colLetter}${rangeEnd}`;
   const cachedIsText = typeof computed !== "number";
@@ -1072,13 +1077,17 @@ const aggregateCell = (
   }
 
   // Static fallback: write the grid's computed value directly.
-  return staticAggregateCell(col, computed, node);
+  return staticAggregateCell(col, op, computed, node);
 };
 
+/** An aggregate's style: bold, in the column's number format unless the value is a count. */
+const aggregateStyle = (col: Column, op: AggregateKind | undefined, node?: IRowNode): CellStyle =>
+  isCountAggregate(op) ? { bold: true } : { bold: true, numFmt: resolveNumberFormat(col, node) };
+
 /** An aggregate cell holding a value as is — the grid's number, with no formula behind it. */
-const staticAggregateCell = (col: Column, value: any, node?: IRowNode): SheetCell => {
+const staticAggregateCell = (col: Column, op: AggregateKind | undefined, value: any, node?: IRowNode): SheetCell => {
   if (typeof value === "number") {
-    return { value: { kind: "number", value }, style: { bold: true, numFmt: resolveNumberFormat(col, node) } };
+    return { value: { kind: "number", value }, style: aggregateStyle(col, op, node) };
   }
   return { value: { kind: "string", value: String(value ?? "") }, style: { bold: true } };
 };
@@ -1105,7 +1114,7 @@ const buildAggregateFooter = (
   if (displayed) {
     const cells = columns.map(col =>
       opByCol.has(col.instanceID) && displayed.get(col.instanceID) != null
-        ? staticAggregateCell(col, displayed.get(col.instanceID))
+        ? staticAggregateCell(col, opByCol.get(col.instanceID), displayed.get(col.instanceID))
         : { value: { kind: "empty" } as CellValue });
     // Nothing displayed yet (the server has not answered, or the page holds no rows): no footer.
     return cells.some(cell => cell.value.kind !== "empty") ? cells : null;
@@ -1266,7 +1275,7 @@ const buildGroupedBody = (
       columns.forEach((col, colIdx) => {
         if (colIdx === labelColIdx || !opByCol.has(col.instanceID)) return;
         const value = node.aggregateValues?.[col.instanceID];
-        if (value != null) headerCells[colIdx] = staticAggregateCell(col, value, node);
+        if (value != null) headerCells[colIdx] = staticAggregateCell(col, opByCol.get(col.instanceID), value, node);
       });
       writeGroupValueCells(node, labelColIdx, headerCells);
       return;
@@ -1393,12 +1402,12 @@ const buildTreeDataBody = (
       if (colIdx === treeColumnIndex || !Object.prototype.hasOwnProperty.call(values, col.instanceID)) return;
       const op = opByCol.get(col.instanceID);
       const cell = op == null
-        ? staticAggregateCell(col, values[col.instanceID], node)
+        ? staticAggregateCell(col, op, values[col.instanceID], node)
         : aggregateCell(col, colIdx, op, calculator.calculateAggregate(col, op, leaves), firstChildRow, lastChildRow, true, node);
       // A real parent is a data row: its aggregate keeps the row's body styling, not heading bold.
       cells[colIdx] = node.isGroup
         ? cell
-        : { ...cell, style: { ...bodyStyles[colIdx], numFmt: cell.style?.numFmt ?? bodyStyles[colIdx]?.numFmt } };
+        : { ...cell, style: { ...bodyStyles[colIdx], numFmt: cell.style?.numFmt ?? (isCountAggregate(op) ? undefined : bodyStyles[colIdx]?.numFmt) } };
     });
   };
 
@@ -1499,9 +1508,12 @@ const emitPinnedRowCells = (
   const values = pinnedGroupValues(config, node, columns);
   return {
     cells: columns.map((col, idx) => {
-      const { value, formatted } = values[idx];
+      const { value, formatted, isCount } = values[idx];
       if (formatted === "" && (value == null || value === "")) return { value: { kind: "empty" } as CellValue };
-      return { value: toCellValue({ raw: value, formatted }, col), style: { bold: true, numFmt: resolveNumberFormat(col, node) } };
+      return {
+        value: toCellValue({ raw: value, formatted, isCount }, col),
+        style: isCount ? { bold: true } : { bold: true, numFmt: resolveNumberFormat(col, node) },
+      };
     }),
     spanMerges: [],
     fullWidth: false,

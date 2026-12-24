@@ -39,6 +39,12 @@ All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
   currencies exports each row in its own. A total over several rows has no row to ask about: when
   the function cannot answer without one, the total is written as a plain number.
 
+- **Counts are plain numbers.** A `count` or `distinct_count` aggregate went through the column's
+  formatter, so counting a currency column showed `$3.00`, and counting dates a day in 1970. Counts
+  now show as `3` on group rows, tree parents, the footer and in exports, as they already did in
+  pivot columns. Every other aggregate keeps the column's formatter. A `valueFormatter` no longer
+  receives counts, so one written to format them has no effect on them any more. (Finding #171.)
+
 ## 1.25.0 — 2026-12-23
 
 ### Features

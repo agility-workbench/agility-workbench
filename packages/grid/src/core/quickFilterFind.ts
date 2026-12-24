@@ -16,6 +16,8 @@ export interface QuickFilterFindDeps {
    * (every displayed row is a group row, and group cells are not find targets).
    */
   canFind: () => boolean;
+  /** The text of a tree parent's aggregated cell. */
+  aggregateText: (col: Column, node: IRowNode) => string;
 }
 
 /**
@@ -198,8 +200,7 @@ export class QuickFilterFind {
     // A tree parent's aggregated cell shows (and so is found by) its aggregate, not its own value.
     let formatted: string;
     if (isTreeAggregateCell(col, node)) {
-      const agg = node.aggregateValues![col.instanceID];
-      formatted = agg == null || agg === "" ? "" : col.formatValue(agg, node);
+      formatted = this.deps.aggregateText(col, node);
     } else {
       formatted = col.formatValue(col.getValue(node), node);
     }

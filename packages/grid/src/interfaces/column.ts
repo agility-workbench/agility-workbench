@@ -608,7 +608,8 @@ export interface ColDef<TData = any> {
 /** `ColDef.exporterOptions`: export-only settings of one column. */
 export interface ExporterOptions {
   /**
-   * The Excel number format code of the column's cells, group and footer totals included: `"0.0%"`,
+   * The Excel number format code of the column's cells, group and footer totals included (a count
+   * stays a plain number): `"0.0%"`,
    * `'"$"#,##0;[Red]-"$"#,##0'`, `"@"` for text. By default the format follows the column's
    * `formatterOptions`, so set it only when the workbook should show something else. Cell values
    * are unaffected, and CSV (which has no formats) ignores it.

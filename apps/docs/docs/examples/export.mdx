@@ -58,7 +58,7 @@ locale puts it, the same decimals, `%` and units, and the date pattern. A few th
   the function throws without one, the total is written as a plain number.
 
 To give the workbook a format of its own, set `exporterOptions.excelFormat` to an Excel number format
-code. It applies to the column's cells and totals, and CSV ignores it:
+code. It applies to the column's cells and totals (a count stays a plain number), and CSV ignores it:
 
 ```ts
 {

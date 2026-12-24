@@ -142,6 +142,10 @@ api.setAggregates([
 ]);
 ```
 
+An aggregate shows through its column's formatter, so a sum of prices reads `$1,200.00`. `count` and
+`distinct count` are the exception: they count values rather than produce one, and always show as a
+plain number, on screen and in exports.
+
 Blank cells (`null`, `undefined`, or `""`) take no part in an aggregate. `count`
 is the number of non-blank values — what the Excel export's `COUNTA` formula
 counts — and `distinct count` the number of distinct ones; a group's row count is

@@ -1,9 +1,15 @@
 import type { Column } from "../column/column";
 import type { IRowNode } from "../interfaces/iRowNode";
 import type { GroupValueGetterParams } from "../interfaces/column";
+import { isCountAggregate, type AggregateKind } from "../interfaces/aggregate";
 
 /** What a group row's cell holds: the raw value and the text a surface writes for it. */
-export type GroupCellValue = { value: unknown; formatted: string };
+export type GroupCellValue = {
+  value: unknown;
+  formatted: string;
+  /** The value is a count: a plain number, not one of the column's own type. */
+  isCount?: true;
+};
 
 const EMPTY: GroupCellValue = { value: undefined, formatted: "" };
 
@@ -16,6 +22,8 @@ export type GroupCellValueResolvers = {
   /** Whether `col` is the column that holds `node`'s label. Defaults to the auto-group / tree
    * column and the level's own column; the core widens it for footers under "groupRows". */
   isLabelColumn?: (col: Column, node: IRowNode) => boolean;
+  /** The column's aggregate function, which says whether its value is a count. */
+  aggregateType?: (col: Column) => AggregateKind | undefined;
   groupLabel: (node: IRowNode) => string;
   groupValueParams: (node: IRowNode) => GroupValueGetterParams;
 };
@@ -42,6 +50,14 @@ export function readsGroupCellValue(col: Column, node: IRowNode): boolean {
   return !!node.isGroup || isTreeAggregateCell(col, node);
 }
 
+function aggregateCellValue(
+  col: Column, node: IRowNode, value: unknown, resolvers: GroupCellValueResolvers,
+): GroupCellValue {
+  return isCountAggregate(resolvers.aggregateType?.(col))
+    ? { value, formatted: String(value), isCount: true }
+    : { value, formatted: col.formatValue(value, node) };
+}
+
 /**
  * The value convention for a group row's cell. A group row has no underlying data row, so a value
  * column reads the aggregate stamped on the node and the group's label column reads the label the
@@ -63,7 +79,7 @@ export function groupCellValue(
     const agg = node.aggregateValues![col.instanceID];
     return agg == null || agg === ""
       ? { value: agg, formatted: "" }
-      : { value: agg, formatted: col.formatValue(agg, node) };
+      : aggregateCellValue(col, node, agg, resolvers);
   }
   const isLabelColumn = resolvers.isLabelColumn
     ? resolvers.isLabelColumn(col, node)
@@ -75,7 +91,7 @@ export function groupCellValue(
     return { value: label, formatted: label };
   }
   const agg = node.aggregateValues?.[col.instanceID];
-  if (agg != null && agg !== "") return { value: agg, formatted: col.formatValue(agg, node) };
+  if (agg != null && agg !== "") return aggregateCellValue(col, node, agg, resolvers);
   if (isLabelColumn) {
     const label = resolvers.groupLabel(node);
     return { value: label, formatted: label };

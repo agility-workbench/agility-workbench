@@ -2103,7 +2103,7 @@ export class GridRenderer {
     for (const col of this._leafColumns) {
       if (col.hidden) continue;
       const raw = rawValues.get(col.instanceID);
-      const display = raw == null ? "" : this._aggregateCalculator.formatAggregateDisplay(col, raw);
+      const display = raw == null ? "" : this._aggregateCalculator.formatAggregateDisplay(col, raw, typeFor(col));
       values.set(col.instanceID, display ?? "");
     }
 
