@@ -110,7 +110,8 @@ parent carries its totals on its own row.
 By default a filter keeps every matching row plus the ancestors needed to reach
 it, so a matching parent shows only those of its children that match too. Set
 `treeData.filterIncludesDescendants: true` to keep every descendant of a
-matching row as well — filtering on a folder's name then shows the whole folder:
+matching row as well — filtering on a folder's name then shows the whole folder.
+The kept rows count as filtered rows for select-all, row counts and exports:
 
 ```ts
 const options = {

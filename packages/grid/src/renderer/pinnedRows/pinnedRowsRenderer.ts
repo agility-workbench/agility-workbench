@@ -380,7 +380,7 @@ export class PinnedRowsRenderer implements PinnedRowsController {
     const core = this.params.core;
     const active = core.getActiveCell();
     const range = core.getSelectionRange();
-    const highlight = !!core.options.highlightActiveCell;
+    const highlight = !!core.options.highlightActiveCell || core.isDetachedCellCursor();
     const leaves = core.getColumnModel().getLeaves();
     const selectedColumnIDs = core.getSelectedColumnIds();
     const colSelectedAt = (idx: number): boolean => {

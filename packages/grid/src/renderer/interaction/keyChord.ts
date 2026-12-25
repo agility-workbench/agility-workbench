@@ -34,7 +34,7 @@ export function canonicalKey(e: KeyboardEvent): string {
 }
 
 /** True when `e` carries the platform's command modifier. */
-export function hasMod(e: KeyboardEvent): boolean {
+export function hasMod(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey">): boolean {
   return e.ctrlKey || e.metaKey;
 }
 

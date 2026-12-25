@@ -3,6 +3,28 @@
 All three packages (`@agility-workbench/grid`, `@agility-workbench/react-grid`,
 `@agility-workbench/angular-grid`) are versioned and released together.
 
+## Unreleased
+
+### Features
+
+- **Click a row to select it.** `rowSelection: { enableClickSelection: true }` selects a row from a
+  click anywhere on it, with Ctrl/Cmd+click to toggle, Shift+click for a range, and `Space` /
+  `Shift+Space` from the keyboard. The arrow keys move the cell cursor and keep the selected rows;
+  dragging still selects cells. Off by default. (Finding #110.)
+- **`selectionPersistence: "keep"` keeps the cell selection.** The cell cursor follows its row
+  through a sort, filter or quick filter, and a cell range stays while its rows are still together.
+  Before, the cell selection was always cleared. Client-side row model. (Finding #111.)
+
+### Fixes
+
+- **A Shift row range starts at the row that was picked.** After a sort, filter or page change with
+  `selectionPersistence: "keep"`, it started at whichever row had taken that position. When the
+  picked row is not on the page, Shift+click on a checkbox now adds the row; before, with no row
+  picked yet, it replaced the selection.
+- **Tree data: rows kept by `filterIncludesDescendants` count as filtered rows.** They were shown but
+  left out of select-all, the status bar's row count, group check states, exports of the selected
+  rows and `forEachNodeAfterFilter`. (Finding #169.)
+
 ## 1.26.0 — 2026-12-24
 
 ### Features

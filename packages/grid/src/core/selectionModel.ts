@@ -63,11 +63,29 @@ interface SelectionModelDeps {
   // Row-number cells are keyboard stops only while row selection is enabled. Keep this dynamic so
   // a framework wrapper can change rowSelection without rebuilding the core/selection model.
   isRowNumberNavigable?: () => boolean;
+  /** The page-local view index of a row, or null when it is not on the current page. */
+  getViewIndexForRowId?: (rowId: string) => number | null;
+  /**
+   * Rows are selected by clicking anywhere on them (`rowSelection.enableClickSelection`): placing
+   * the cursor on a data cell then leaves an existing row selection alone.
+   */
+  keepsRowsOnCellFocus?: () => boolean;
   getPinnedRowCount?: (position: "top" | "bottom") => number;
   getPinnedRowNode?: (
     position: "top" | "bottom",
     rowIndex: number,
   ) => import("../interfaces/iRowNode").IRowNode | null;
+}
+
+/** The cell selection held by row and column identity, to put back after the rows moved. */
+export interface CellSelectionAnchors {
+  active: CellPos;
+  activeRowId: string;
+  anchorRowId: string | null;
+  anchorColIdx: number;
+  /** The range's row ids in view order; null for a cursor without a range. */
+  rowIds: string[] | null;
+  columnIds: string[];
 }
 
 /**
@@ -93,9 +111,13 @@ export class SelectionModel {
    */
   private selectedRowIds: Set<string> = new Set();
   private selectAllMode = false;
-  private rowAnchorViewIdx: number | null = null;
   /**
-   * The column a `"range"` extension grows from — the counterpart of `rowAnchorViewIdx` for columns.
+   * The row a row range grows from. Held by id as well: sorting, filtering or paging moves rows
+   * under a view index, and a range must start at the row the user picked (see rowAnchorIndex).
+   */
+  private rowAnchor: { viewIdx: number; rowId: string | null } | null = null;
+  /**
+   * The column a `"range"` extension grows from — the counterpart of `rowAnchor` for columns.
    * Set by every `"replace"` / `"toggle"` toggle, so an extension always grows from the column the
    * user last picked, and left alone by extensions themselves: that is what makes reversing
    * direction *shrink* the range instead of accumulating a second one.
@@ -563,7 +585,89 @@ export class SelectionModel {
   }
 
   selectSingleCell(viewIdx: number, colIdx: number, rowPinned?: "top" | "bottom"): boolean {
+    if (this.hasRowSelection() && this.deps.keepsRowsOnCellFocus?.()) {
+      const position: CellPos = { row: viewIdx, colIdx, rowPinned };
+      if (!this.isDataCell(position)) return this.startFromCell({ viewIdx, colIdx, rowPinned });
+      this.focusUtilityCell(position);
+      return true;
+    }
     return this.startFromCell({ viewIdx, colIdx, rowPinned });
+  }
+
+  /** Whether the position names an existing row and a data (not row-number / checkbox) column. */
+  private isDataCell(position: CellPos): boolean {
+    const rowCount = position.rowPinned
+      ? this.deps.getPinnedRowCount?.(position.rowPinned) ?? 0
+      : this.deps.getRowModel().getViewCount();
+    const column = this.leafColumns()[position.colIdx];
+    return position.row >= 0 && position.row < rowCount && !!column && !this.isUtilityColumn(column);
+  }
+
+  /** Whether the cursor rests on a data cell with no range under it: the rows are what is selected. */
+  isDetachedCellCursor(): boolean {
+    return !!this.active && !this.range && !!this.deps.keepsRowsOnCellFocus?.() && this.isDataCell(this.active);
+  }
+
+  /**
+   * Capture the cursor and range by row and column id before the rows are re-derived. Null when
+   * there is nothing to follow: no cursor, a range left on another page, or one that reaches into a
+   * pinned band (its rows are not in the body's order).
+   */
+  captureCellSelection(): CellSelectionAnchors | null {
+    const { active, anchor, range } = this;
+    if (!active || active.rowPinned || anchor?.rowPinned) return null;
+    if (range && (range.pinnedTop || range.pinnedBottom || !this.getSelectionRange())) return null;
+    const activeRowId = this.deps.getRowIdAtViewIndex(active.row);
+    if (activeRowId == null) return null;
+    let rowIds: string[] | null = null;
+    if (range) {
+      rowIds = [];
+      for (let row = range.rowStart; row <= range.rowEnd; row++) {
+        const id = this.deps.getRowIdAtViewIndex(row);
+        if (id != null) rowIds.push(id);
+      }
+    }
+    return {
+      active: { ...active },
+      activeRowId,
+      anchorRowId: anchor ? this.deps.getRowIdAtViewIndex(anchor.row) : null,
+      anchorColIdx: anchor?.colIdx ?? active.colIdx,
+      rowIds,
+      columnIds: this.leafColumns().map(col => col.instanceID),
+    };
+  }
+
+  /**
+   * Put a captured cell selection back on its rows. The range survives when its rows are still one
+   * block with the anchor and cursor rows at the ends — in either direction, so flipping a sort
+   * keeps it — and otherwise shrinks to the cursor's cell. Clears everything when the cursor's row
+   * is not on the page any more or the columns changed. Leaves the row selection alone.
+   */
+  restoreCellSelection(captured: CellSelectionAnchors | null): void {
+    this.clearRange();
+    if (!captured) return;
+    const leaves = this.leafColumns();
+    if (leaves.length !== captured.columnIds.length
+      || leaves.some((col, idx) => col.instanceID !== captured.columnIds[idx])) return;
+    const indexOf = (rowId: string | null) => (rowId == null ? null : this.deps.getViewIndexForRowId?.(rowId) ?? null);
+    const activeRow = indexOf(captured.activeRowId);
+    if (activeRow == null) return;
+
+    this.active = { row: activeRow, colIdx: captured.active.colIdx };
+    if (!captured.rowIds) return;
+    this.anchor = { ...this.active };
+    const anchorRow = indexOf(captured.anchorRowId);
+    if (anchorRow != null) {
+      const start = Math.min(anchorRow, activeRow);
+      const end = Math.max(anchorRow, activeRow);
+      const rowsHeldTogether = end - start + 1 === captured.rowIds.length
+        && captured.rowIds.every(id => {
+          const row = indexOf(id);
+          return row != null && row >= start && row <= end;
+        });
+      if (rowsHeldTogether) this.anchor = { row: anchorRow, colIdx: captured.anchorColIdx };
+    }
+    this.range = this.buildRange(this.anchor, this.active);
   }
 
   /** Focus a row-selection utility cell without treating focus as selection or clearing selected rows. */
@@ -830,6 +934,9 @@ export class SelectionModel {
       if (utilityTarget) return this.active;
       if (!this.anchor) {
         this.anchor = this.active ? { ...this.active } : { ...position };
+        // A range started from a cursor that sat on selected rows replaces them.
+        this.clearRows();
+        this.clearColumns();
       }
       this.updateRange(position.row, position.colIdx, position.rowPinned);
     } else {
@@ -1040,15 +1147,15 @@ export class SelectionModel {
     return id ? [id] : [];
   }
 
-  toggleRow(viewIdx: number, mode: "replace" | "toggle" | "range" | "rangeAdd") {
+  toggleRow(viewIdx: number, mode: "replace" | "set" | "toggle" | "range" | "rangeAdd") {
     const targets = this.rowTargets(viewIdx);
     if (targets.length === 0) return;
 
     // "range" replaces the selection with anchor..row (Excel-style, the row-number gesture);
     // "rangeAdd" unions it in (checkbox-style — shift-click never clears the rest). A subtree row
     // inside the range contributes its whole subtree, collapsed descendants included.
-    if ((mode === "range" || mode === "rangeAdd") && this.rowAnchorViewIdx != null) {
-      const anchorIdx = this.rowAnchorViewIdx;
+    const anchorIdx = mode === "range" || mode === "rangeAdd" ? this.rowAnchorIndex() : null;
+    if (anchorIdx != null) {
       const start = Math.min(anchorIdx, viewIdx);
       const end = Math.max(anchorIdx, viewIdx);
       // A replacing range leaves select-all mode: it IS the whole new selection. A union under
@@ -1062,19 +1169,41 @@ export class SelectionModel {
       return;
     }
 
+    // With no row to grow from (none picked yet, or it left the page) a range is this row alone;
+    // "rangeAdd" still never clears the rest.
+    if (mode === "rangeAdd") {
+      for (const id of targets) this.markRow(id, true);
+      this.setRowAnchor(viewIdx);
+      this.clearRange();
+      this.clearColumns();
+      return;
+    }
+
     if (mode === "toggle") {
       // One row is a plain flip; a subtree fills when any of it is unselected and clears when all
       // of it is selected, so a partial group's first click completes it. Under select-all the
       // flip moves the row into or out of the exclusions.
       const allSelected = targets.every(id => this.isRowIdSelected(id));
       for (const id of targets) this.markRow(id, !allSelected);
-      this.rowAnchorViewIdx = viewIdx;
+      this.setRowAnchor(viewIdx);
       this.clearRange();
       this.clearColumns();
       return;
     }
 
-    this.replaceRows(targets, viewIdx);
+    this.replaceRows(targets, viewIdx, mode === "replace");
+  }
+
+  private setRowAnchor(viewIdx: number): void {
+    this.rowAnchor = { viewIdx, rowId: this.deps.getRowIdAtViewIndex(viewIdx) };
+  }
+
+  // Where the anchor row is now, or null when it is not on the current page.
+  private rowAnchorIndex(): number | null {
+    if (!this.rowAnchor) return null;
+    const { viewIdx, rowId } = this.rowAnchor;
+    if (rowId == null || this.deps.getRowIdAtViewIndex(viewIdx) === rowId) return viewIdx;
+    return this.deps.getViewIndexForRowId?.(rowId) ?? null;
   }
 
   /**
@@ -1089,7 +1218,7 @@ export class SelectionModel {
     this.clearColumns();
     if (mode === "set") this.resetRowSelection();
     for (const id of rowIds) this.markRow(id, mode !== "remove");
-    this.rowAnchorViewIdx = null;
+    this.rowAnchor = null;
   }
 
   /**
@@ -1103,7 +1232,7 @@ export class SelectionModel {
     this.selectedRowIds.clear();
     for (const id of toggledRowIds) this.selectedRowIds.add(id);
     this.selectAllMode = selectAll;
-    this.rowAnchorViewIdx = null;
+    this.rowAnchor = null;
   }
 
   /**
@@ -1114,7 +1243,7 @@ export class SelectionModel {
   leaveSelectAll(): boolean {
     if (!this.selectAllMode) return false;
     this.resetRowSelection();
-    this.rowAnchorViewIdx = null;
+    this.rowAnchor = null;
     return true;
   }
 
@@ -1151,7 +1280,7 @@ export class SelectionModel {
       const id = this.deps.getRowIdAtViewIndex(i);
       if (id) this.selectedRowIds.add(id);
     }
-    this.rowAnchorViewIdx = null;
+    this.rowAnchor = null;
   }
 
   // Whether every checkable data row in the current view is selected. False when there are no
@@ -1168,28 +1297,29 @@ export class SelectionModel {
     return selectable > 0;
   }
 
-  // Replace the selection with `rowIds`; replacing with exactly what is already selected clears it.
+  // Replace the selection with `rowIds`; with `clearIfSame`, replacing with exactly what is already
+  // selected clears it.
   // A select-all selection is never "exactly these rows", so a replace there always leaves the mode
   // with `rowIds` as the new explicit selection.
-  private replaceRows(rowIds: string[], viewIdx: number) {
-    const wasOnlySelected = !this.selectAllMode
+  private replaceRows(rowIds: string[], viewIdx: number, clearIfSame: boolean) {
+    const wasOnlySelected = clearIfSame && !this.selectAllMode
       && this.selectedRowIds.size === new Set(rowIds).size
       && rowIds.every(id => this.selectedRowIds.has(id));
     this.resetRowSelection();
     if (!wasOnlySelected) {
       for (const id of rowIds) this.selectedRowIds.add(id);
-      this.rowAnchorViewIdx = viewIdx;
+      this.setRowAnchor(viewIdx);
     } else {
-      this.rowAnchorViewIdx = null;
+      this.rowAnchor = null;
     }
     this.clearRange();
     this.clearColumns();
   }
 
   clearRows() {
-    if (!this.selectAllMode && this.selectedRowIds.size === 0 && this.rowAnchorViewIdx == null) return;
+    if (!this.selectAllMode && this.selectedRowIds.size === 0 && this.rowAnchor == null) return;
     this.resetRowSelection();
-    this.rowAnchorViewIdx = null;
+    this.rowAnchor = null;
   }
 
   clearAll() {

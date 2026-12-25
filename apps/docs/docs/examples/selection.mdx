@@ -28,6 +28,8 @@ keyboard, clipboard, export, and API workflows.
 - `fillHandle` (default on) puts the spreadsheet fill handle on the range's
   bottom-right corner; see [Editing → Fill handle](./editing.mdx#fill-handle).
 - `rowSelection` uses the row-number cells for row selection.
+- `rowSelection: { enableClickSelection: true }` selects a row from a click anywhere on it; see
+  [Click a row to select it](#click-a-row-to-select-it).
 - `rowSelection: { mode: "multiple", checkboxes: true }` adds a dedicated checkbox column
   (independent of `rowNumbers`): click toggles the row — always additive, never
   clearing the rest — and Shift+click unions a range in. A tri-state select-all
@@ -82,6 +84,37 @@ api.navigate("down", { jump: "block" });
 api.navigate("down", { jump: "page", pageRows: 20 });
 api.navigateToCorner("bottomRight");
 ```
+
+## Click a row to select it
+
+```ts
+const options = { rowSelection: { enableClickSelection: true } };
+```
+
+| Gesture | Result |
+| --- | --- |
+| Click | Selects that row alone; clicking it again keeps it selected |
+| Ctrl/Cmd+click | Adds the row or takes it out |
+| Shift+click | Selects from the last picked row to this one |
+| `Space` | Adds or takes out the cursor's row (it no longer opens the editor) |
+| `Shift+Space` | Selects from the last picked row to the cursor's row |
+| Right-click | Selects the row, unless it is already part of the selection |
+
+- **With the cell cursor** (`cellSelection: true`, the default) the clicked cell takes the cursor,
+  which is always outlined while rows are selected. The arrow keys move it and keep the selected
+  rows. Dragging across cells, or `Shift+Arrow`, selects a cell range, which replaces the rows.
+- **Copy, cut and Delete act on the selected rows**, as they do for rows selected from the
+  row-number cells. Paste starts at the cursor.
+- **Without the cell cursor** (`cellSelection: false` or `"text"`) only the pointer selects rows:
+  the keyboard acts on the cursor, so there is no keyboard row selection.
+- **Rows that cannot be selected** (`isRowSelectable`, pinned rows, group rows without
+  `groupSelectsChildren`) take an ordinary cell click.
+- **Controls inside a cell.** A built-in link, checkbox or rating star handles its own click and
+  leaves the selection alone. For a control in your own renderer, call `stopPropagation()` on its
+  `mousedown`.
+
+The option combines with `checkboxes`, `mode: "single"` and `rowNumbers`, and can be changed on a
+mounted grid.
 
 ## Row selection for an external owner
 
@@ -152,9 +185,17 @@ fully selected group row paints as selected.
 **Persistence.** By default a filter, sort, or quick-filter change clears the
 row selection. Set `selectionPersistence: "keep"` to retain selected row ids
 across model changes — selection is id-based, so it survives rows moving pages
-or temporarily leaving the filtered view (the cell range is still cleared, and
-a `selectionChanged` with `reason: "model"` still fires). Exports with
+or temporarily leaving the filtered view (a `selectionChanged` with
+`reason: "model"` still fires). Exports with
 `scope: "selection"` honor the full cross-page selection.
+
+On the client-side row model `"keep"` covers the cell selection too. The cursor
+stays on its row, and a cell range stays while its rows are still next to each
+other with the same rows at its ends (flipping a sort, or a filter that hides
+only other rows). When its rows separate, the range shrinks to the cursor's
+cell; when the cursor's row is filtered out or moves to another page, the cell
+selection clears. A range that reaches into a pinned band always clears, and so
+does one on the server-side row model.
 
 ### Server-side select-all
 

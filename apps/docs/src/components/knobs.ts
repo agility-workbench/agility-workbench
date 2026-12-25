@@ -165,6 +165,7 @@ export const featureKnobs: Partial<Record<DemoFeature, FeatureKnobs>> = {
   selection: {
     knobs: [
       { id: "rowSelection", label: "Row selection", kind: "select", options: [{ value: "off" }, { value: "rowNumbers", label: "Row numbers" }, { value: "checkboxes", label: "Checkboxes (multiple)" }, { value: "single", label: "Checkboxes (single)" }], default: "rowNumbers" },
+      { id: "clickSelects", label: "Click selects the row", kind: "toggle", default: false, hint: "Row selection from a click anywhere on the row (rowSelection.enableClickSelection)" },
       { id: "rangeSelection", label: "Range selection", kind: "toggle", default: true },
       { id: "columnSelection", label: "Column selection", kind: "toggle", default: true },
       { id: "cellSelection", label: "Cell cursor", kind: "select", options: [{ value: "true", label: "Grid cursor" }, { value: "text", label: "Native text selection" }, { value: "false", label: "Off" }], default: "true" },
@@ -176,11 +177,11 @@ export const featureKnobs: Partial<Record<DemoFeature, FeatureKnobs>> = {
     toProps: (v) => ({
       rowNumbers: true,
       ...(v.rowSelection === "rowNumbers"
-        ? { rowSelection: true }
+        ? { rowSelection: bool(v.clickSelects) ? { enableClickSelection: true } : true }
         : v.rowSelection === "checkboxes"
-          ? { rowSelection: { mode: "multiple", checkboxes: true } }
+          ? { rowSelection: { mode: "multiple", checkboxes: true, ...onOff(v.clickSelects, "enableClickSelection") } }
           : v.rowSelection === "single"
-            ? { rowSelection: { mode: "single", checkboxes: true } }
+            ? { rowSelection: { mode: "single", checkboxes: true, ...onOff(v.clickSelects, "enableClickSelection") } }
             : {}),
       // Fixed at construction, so it is always on: the row-number header selects all whenever row
       // selection is enabled by row numbers.

@@ -492,6 +492,17 @@ export interface RowSelectionOptions {
    * This is independent of `checkboxColumnPinnable`, so a column can start in a chosen section and
    * be locked there. */
   checkboxColumnPinned?: "left" | "right" | null;
+  /**
+   * Select rows by clicking anywhere on them, not only on the row-number or checkbox cell. A plain
+   * click selects just that row, Ctrl/Cmd+click toggles it, Shift+click selects the rows from the
+   * last clicked one. `Space` on a cell toggles its row and `Shift+Space` selects the range. Rows
+   * `isRowSelectable` refuses are left out.
+   *
+   * With `cellSelection: true` the clicked cell also takes the cell cursor, the arrow keys move the
+   * cursor without dropping the selected rows, and dragging across cells still selects a cell range
+   * (which replaces the row selection). Defaults to false.
+   */
+  enableClickSelection?: boolean;
 }
 
 /**
@@ -1948,8 +1959,13 @@ export interface GridOptions<TData = any> {
   /**
    * What happens to the row selection when the filter / sort / quick-filter model changes:
    * "clear" (default) discards it; "keep" retains the selected row ids — selection is id-based,
-   * so it survives rows moving pages or leaving the filtered view. The cell range is always
-   * cleared (view indices shift).
+   * so it survives rows moving pages or leaving the filtered view.
+   *
+   * The cell selection follows the same setting. "clear" drops it; "keep" (client-side row model)
+   * moves it along with its rows: the cell cursor stays on its row while that row is on the current
+   * page, and a cell range stays while its rows are still next to each other with the same rows at
+   * its ends. Otherwise the range shrinks to the cursor's cell, or clears when that row is gone. A
+   * range that reaches into a pinned band is always cleared.
    */
   selectionPersistence?: "clear" | "keep";
   /**
@@ -2516,6 +2532,7 @@ export interface InternalGridOptions extends GridOptions {
   rowSelectionHeaderCheckbox: boolean;
   rowSelectionCheckboxColumnPinnable: boolean;
   rowSelectionCheckboxColumnPinned: "left" | "right" | null;
+  rowSelectionOnClick: boolean;
   cellSelection: CellSelectionMode;
   rangeSelection: boolean;
   fillHandle: boolean | FillHandleOptions;
