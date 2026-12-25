@@ -3,7 +3,7 @@ import { isInteractiveCellTarget } from "../../cellRenderers/interactiveTarget";
 import { GridCore } from "../../core/core";
 import type { SubtreeSelectionState } from "../../core/selectionModel";
 import { isTrue } from "../../misc";
-import { CellRef, SelectionRange } from "../../interfaces/selection";
+import { CellPos, CellRef, SelectionRange } from "../../interfaces/selection";
 import type { GridEventCellClickedParams, GridEventRowClickedParams } from "../../events/events";
 import { ActiveDescendantTracker, setAriaSelected } from "../aria";
 import { ClipboardRenderer } from "../clipboard/clipboardRenderer";
@@ -46,6 +46,9 @@ type NavDir = "up" | "down" | "left" | "right";
 export class SelectionRenderer {
   // Transient input-gesture state (mouse drag in progress) — NOT selection state.
   private isSelecting = false;
+  // The cell a press selected the row of (`enableClickSelection`): the range starts there only once
+  // the drag reaches another cell, so a plain click leaves the row selected.
+  private rowPressCell: CellPos | null = null;
   // Last pointer position of a range or fill drag, re-hit-tested after each auto-scroll step.
   private dragPointer: { x: number; y: number } | null = null;
   private readonly autoScroll: DragAutoScroller | null;
@@ -86,6 +89,12 @@ export class SelectionRenderer {
 
   private extendRangeTo(location: ReturnType<SelectionRenderer["getCellLocation"]>): void {
     if (!location) return;
+    const press = this.rowPressCell;
+    if (press) {
+      if (location.viewIdx === press.row && location.colIdx === press.colIdx && !location.rowPinned) return;
+      this.rowPressCell = null;
+      this.params.core.dispatch({ type: "rangeSelectSet", viewIdx: press.row, colIdx: press.colIdx, mode: "start" });
+    }
     this.params.core.dispatch({
       type: "rangeSelectSet",
       viewIdx: location.viewIdx,
@@ -115,7 +124,7 @@ export class SelectionRenderer {
     // (highlightActiveCell, off by default) and aria-activedescendant, which must track focus
     // in every configuration. So resolve focus unconditionally and gate only the class.
     const activeCell = this.params.core.getActiveCell();
-    const highlight = !!this.params.core.options.highlightActiveCell;
+    const highlight = !!this.params.core.options.highlightActiveCell || this.params.core.isDetachedCellCursor();
     // The cell this slot paints as focused, if any — claimed as the root's activedescendant
     // once both the per-column and full-width passes below have had their say.
     let focusedCellEl: HTMLElement | null = null;
@@ -584,6 +593,27 @@ export class SelectionRenderer {
         },
       },
 
+      // Rows selected by clicking anywhere (`enableClickSelection`): Space on a data cell toggles its
+      // row and Shift+Space selects from the last picked row, the cursor staying where it is. A
+      // chord, so it wins over type-to-edit; without the option Space still opens the editor.
+      {
+        id: "rowSelect.space",
+        chord: { key: "space", shift: "any" as const },
+        scope: "bodyCursor",
+        label: core.getLocaleText("shortcutToggleRowSelection"),
+        when: () => !!core.options.rowSelection && core.options.rowSelectionOnClick
+          && utilityActivation(col => !col.isLeadingUtilityColumn())(),
+        run: (e: KeyboardEvent) => {
+          core.dispatch({
+            type: "rowSelectSet",
+            viewIdx: activeCell()!.row,
+            mode: e.shiftKey ? "range" : "toggle",
+            preserveFocus: true,
+            reason: "keyboard",
+          });
+        },
+      },
+
       // F2 / Enter — begin editing the focused cell. (Core no-ops if the column isn't editable.)
       // A modified Enter (Ctrl+Enter, Shift+Enter) has no editing meaning and is left for the page.
       ...["f2", "enter"].map(key => ({
@@ -933,31 +963,46 @@ export class SelectionRenderer {
       return;
     }
 
+    const rowClick = this.selectRowFromClick(e);
+
     // Grid cell selection is only active when cellSelection === true. When it is false ("inert") or
     // "text" (native browser text selection), clicks neither select nor focus a cell — and we return
     // BEFORE preventDefault so the browser's own text selection can start in "text" mode. An
     // empty-space click can still clear an existing selection (e.g. one set via the API).
     if (this.params.core.options.cellSelection !== true) {
-      if (!this.getCellLocation(e.target)) this.clearSelectionFromEmptyBody();
+      if (!rowClick && !this.getCellLocation(e.target)) this.clearSelectionFromEmptyBody();
       return;
     }
 
     const location = this.getCellLocation(e.target);
     if (!location) {
-      this.clearSelectionFromEmptyBody();
+      if (rowClick) {
+        e.preventDefault();
+        this.params.root.focus();
+      } else {
+        this.clearSelectionFromEmptyBody();
+      }
       return;
     }
     e.preventDefault();
+    // A modified click is about the rows alone: no range drag, no editor.
+    if (rowClick && (e.shiftKey || hasMod(e))) {
+      this.params.root.focus();
+      return;
+    }
     // Only arm drag-to-extend when range selection is allowed. The "start" dispatch collapses the
     // selection to this single cell either way.
     this.isSelecting = this.params.core.options.rangeSelection;
-    this.params.core.dispatch({
-      type: "rangeSelectSet",
-      viewIdx: location.viewIdx,
-      colIdx: location.colIdx,
-      rowPinned: location.rowPinned,
-      mode: "start",
-    });
+    this.rowPressCell = rowClick ? { row: location.viewIdx, colIdx: location.colIdx } : null;
+    if (!rowClick) {
+      this.params.core.dispatch({
+        type: "rangeSelectSet",
+        viewIdx: location.viewIdx,
+        colIdx: location.colIdx,
+        rowPinned: location.rowPinned,
+        mode: "start",
+      });
+    }
     this.params.root.focus();
 
     // Single-click editing: the same click that selects the cell also opens the editor. Core no-ops
@@ -968,6 +1013,43 @@ export class SelectionRenderer {
       const cell = this.cellRefFromLocation(location.viewIdx, location.colIdx, location.rowPinned);
       if (cell) this.params.core.dispatch({ type: "editStart", cell, source: "mouse" });
     }
+  }
+
+  /**
+   * `rowSelection.enableClickSelection`: a press on any cell of a body row selects the row — alone,
+   * toggled with Ctrl/Cmd, or as a range with Shift — and leaves the cell cursor on the pressed cell
+   * when cell selection is on. Returns whether the press was handled as a row gesture; false means
+   * it goes on as an ordinary cell press (option off, a pinned band, a row that cannot be selected).
+   */
+  private selectRowFromClick(e: MouseEvent): boolean {
+    const core = this.params.core;
+    if (!core.options.rowSelection || !core.options.rowSelectionOnClick) return false;
+    const target = e.target as HTMLElement | null;
+    const rowEl = target?.closest(".pte-cell")?.closest(".pte-row") as HTMLElement | null | undefined;
+    if (!rowEl || !this.params.root.contains(rowEl) || rowEl.dataset.rowPinned) return false;
+    const viewIdx = Number(rowEl.getAttribute("data-view-idx"));
+    if (!Number.isFinite(viewIdx)) return false;
+
+    const location = core.options.cellSelection === true ? this.getCellLocation(target) : null;
+    const modified = e.shiftKey || hasMod(e);
+    // A link, a rating star or a boolean box acts on its own click, and a modified click on a row
+    // that cannot be selected has nothing to add: both move the cursor and keep the selected rows.
+    const interactive = isInteractiveCellTarget(target);
+    if (interactive || !core.isRowSelectableAtViewIndex(viewIdx)) {
+      if (!interactive && !modified) return false;
+      if (location) core.dispatch({ type: "focusSet", ...location, reason: "mouse" });
+      return true;
+    }
+    // Without cell selection the press keeps its default action (text selection), except that
+    // Shift would stretch the browser's text selection over the rows.
+    if (e.shiftKey) e.preventDefault();
+    core.dispatch({
+      type: "rowSelectSet",
+      viewIdx,
+      mode: e.shiftKey && core.options.rowSelectionMode !== "single" ? "range" : hasMod(e) ? "toggle" : "set",
+      focus: location ? { row: location.viewIdx, colIdx: location.colIdx } : undefined,
+    });
+    return true;
   }
 
   /** Empty-body clicks retain checkbox-owned row selection. Row-number selection keeps its legacy
@@ -1076,6 +1158,7 @@ export class SelectionRenderer {
     if (!this.isSelecting) return;
     this.endDragPointer();
     this.isSelecting = false;
+    this.rowPressCell = null;
   }
 
   /**

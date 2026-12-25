@@ -169,6 +169,12 @@ export interface BuildTreeDataParams<Row> {
 export interface TreeDataResult<Row> {
   roots: IRowNode<Row>[];
   expandableNodesById: Map<string, IRowNode<Row>>;
+  /**
+   * The data rows `filterIncludesDescendants` kept although they do not match themselves. Empty
+   * without the option. They are part of the filtered set, unlike the ancestors kept only to reach a
+   * match.
+   */
+  keptDescendantIds: Set<string>;
 }
 
 /**
@@ -399,7 +405,9 @@ export function buildTreeData<Row extends object>(
   // match by themselves. Clone child arrays through pruning so hidden branches do not leak into the
   // flattened view, while the full expandable-node map keeps expansion state stable across filters.
   const keepDescendants = options.filterIncludesDescendants === true;
+  const keptDescendantIds = new Set<string>();
   const prune = (node: IRowNode<Row>, ancestorMatched: boolean): IRowNode<Row> | undefined => {
+    if (ancestorMatched && !node.isGroup && !includedIds.has(node.id)) keptDescendantIds.add(node.id);
     const selfMatches = ancestorMatched || (!node.isGroup && includedIds.has(node.id));
     const keptChildren = (node.children ?? [])
       .map(child => prune(child, keepDescendants && selfMatches))
@@ -414,7 +422,7 @@ export function buildTreeData<Row extends object>(
     .filter((node): node is IRowNode<Row> => !!node);
   for (const root of roots) delete root.parentId;
   if (computeAggregates) stampTreeAggregates(roots, computeAggregates);
-  return { roots, expandableNodesById };
+  return { roots, expandableNodesById, keptDescendantIds };
 }
 
 /**

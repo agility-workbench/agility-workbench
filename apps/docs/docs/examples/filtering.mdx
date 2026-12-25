@@ -555,7 +555,7 @@ regionSelect.addEventListener("change", () => {
 ```
 
 `refreshExternalFilter()` behaves like a column-filter change: the page follows
-`resetPageOn`, the cell range clears, row selection follows
+`resetPageOn`, the cell and row selection follow
 `selectionPersistence`, and `filterChanged` fires with `source: "external"`.
 The React and Angular bindings call the latest props / inputs, so a new pair
 takes effect on the next filter pass without recreating the grid. The external

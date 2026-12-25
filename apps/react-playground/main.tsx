@@ -36,6 +36,7 @@ import KitchenSinkDemo from "./KitchenSinkDemo";
 import ColumnGroupExpanderDemo from "./ColumnGroupExpanderDemo";
 import FullyThemedDemo from "./FullyThemedDemo";
 import RowSelectionCheckboxDemo from "./RowSelectionCheckboxDemo";
+import RowClickSelectionDemo from "./RowClickSelectionDemo";
 import HighFrequencyDemo from "./HighFrequencyDemo";
 import IndexedInsertDemo from "./IndexedInsertDemo";
 import SetFilterComponentsDemo from "./SetFilterComponentsDemo";
@@ -53,6 +54,7 @@ const PAGES = [
   { id: "highFrequency", label: "High-frequency updates", render: () => <HighFrequencyDemo /> },
   { id: "selection", label: "Selection & keyboard nav", render: () => <SelectionDemo /> },
   { id: "rowSelectionCheckboxes", label: "Row selection checkboxes", render: () => <RowSelectionCheckboxDemo /> },
+  { id: "rowClickSelection", label: "Row click selection", render: () => <RowClickSelectionDemo /> },
   { id: "visualStates", label: "Hover & visual states", render: () => <VisualStatesDemo /> },
   { id: "fullyThemed", label: "Fully themed grid", render: () => <FullyThemedDemo /> },
   { id: "grouping", label: "Row grouping", render: () => <GroupingDemo /> },

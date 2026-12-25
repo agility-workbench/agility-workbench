@@ -402,7 +402,7 @@ export interface IGridAPI<TData = any> {
    * entries whose `dir` is `null`, so a toggle can pass its result straight through. A model equal
    * to the current one changes nothing and emits nothing; otherwise this behaves exactly like a
    * header-click sort: `columnsChanged` with `reason: "sort"`, `onSortChanged`, the page follows
-   * `resetPageOn`, the cell range clears, and row selection follows `selectionPersistence`.
+   * `resetPageOn`, and the cell and row selection follow `selectionPersistence`.
    *
    * ```ts
    * api.setSortModel([{ colId: "region", dir: "asc" }, { colId: "revenue", dir: "desc" }]);
@@ -721,8 +721,8 @@ export interface IGridAPI<TData = any> {
   /** Current per-column filters in serializable form (`colId` is the public ColDef colId). */
   getFilterModel(): GridViewFilterState[];
   /** Replace all column filters. Unknown colIds drop out; an empty array clears every filter.
-   * Pagination follows `resetPageOn` (the current page is kept by default), row selection follows
-   * `selectionPersistence`, and cell-range selection is always cleared. */
+   * Pagination follows `resetPageOn` (the current page is kept by default), and the cell and row
+   * selection follow `selectionPersistence`. */
   setFilterModel(filters: GridViewFilterState[]): void;
   /** Add or replace the filter for one column, keeping every other column's filter. */
   addFilterModel(filter: GridViewFilterState): void;

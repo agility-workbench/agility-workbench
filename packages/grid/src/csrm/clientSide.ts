@@ -393,6 +393,7 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
       });
       roots = result.roots;
       groupNodesById = result.expandableNodesById;
+      this.includeKeptDescendants(result.keptDescendantIds);
     } else {
       const result = buildGroupTree<Row>({
         leaves,
@@ -498,6 +499,20 @@ export class ClientSideRowModel<Row extends object = any> implements IRowModel<R
         if (!result.groupNodesById.has(id)) this.groupExpansion.delete(id);
       }
     }
+  }
+
+  // The descendants `filterIncludesDescendants` keeps are shown, so they belong to the filtered set
+  // too: select-all, the row counts, the group check states and the exports all read it. Which rows
+  // they are is known only once the tree is built, hence after the filter step. The widened set is
+  // closed under "descendant of", so a rebuild that keeps the filter (a re-sort) finds nothing new.
+  private includeKeptDescendants(ids: Set<string>): void {
+    if (ids.size === 0) return;
+    const filtered = new Set(this.filteredIdx);
+    this.filteredIdx = [];
+    for (let i = 0; i < this.nodes.length; i++) {
+      if (filtered.has(i) || ids.has(this.nodes[i].id)) this.filteredIdx.push(i);
+    }
+    this.setSorts(this.sortModel);
   }
 
   // Sibling order for the tree build. Normally the filtered display order; with

@@ -300,6 +300,43 @@ describe("tree data: filterIncludesDescendants", () => {
     expect(view(core).map(n => n.id)).toEqual(["docs", "work", "a", "b", "c"]);
     expect(size(core, "docs")).toBe(35);
   });
+
+  // #169: the kept descendants are on screen, so every reader of the filtered set must see them.
+  it("on: kept descendants belong to the filtered set (iteration, select-all, a later sort)", () => {
+    const core = createTree(WITH, PATH_ROWS, { rowSelection: true });
+    const filtered = () => {
+      const ids: string[] = [];
+      core.getRowModel().forEachNodeAfterFilter(n => ids.push(n.id));
+      return ids.sort();
+    };
+    filterName(core, "Work");
+    expect(filtered()).toEqual(["a", "b", "work"]);
+    core.selectAllRows();
+    expect([...core.getSelectedRowIds()].sort()).toEqual(["a", "b", "work"]);
+    expect(core.areAllRowsSelected()).toBe(true);
+
+    core.setSortModel([{ key: "size", dir: "desc" }]);
+    expect(filtered()).toEqual(["a", "b", "work"]);
+    const sorted: string[] = [];
+    core.getRowModel().forEachNodeAfterFilterAndSort(n => sorted.push(n.id));
+    expect(sorted.indexOf("b")).toBeLessThan(sorted.indexOf("a"));
+
+    // A new filter starts from the store again, not from the widened set.
+    filterName(core, "beta");
+    expect(filtered()).toEqual(["b"]);
+  });
+
+  it("on: an ancestor shown only to reach a match stays outside the filtered set", () => {
+    const core = createTree(
+      { mode: "parent", getParentId: (row: any) => row.parentId, filterIncludesDescendants: true },
+      PARENT_ROWS,
+      { rowSelection: true },
+    );
+    filterName(core, "Work");
+    expect(view(core).map(n => n.id)).toContain("docs");
+    core.selectAllRows();
+    expect([...core.getSelectedRowIds()].sort()).toEqual(["a", "b", "work"]);
+  });
 });
 
 describe("buildTreeData: computeAggregates", () => {

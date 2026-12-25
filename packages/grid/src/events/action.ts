@@ -3,7 +3,7 @@ import { ColDef } from "../interfaces/column";
 import { FilterItem } from "../interfaces/filter";
 import { GridViewColumnGroupState } from "../interfaces/gridView";
 import { ColumnState } from "../interfaces/iGridCore";
-import { CellRef } from "../interfaces/selection";
+import { CellPos, CellRef } from "../interfaces/selection";
 import { SortItemUpdate } from "../interfaces/sort";
 import { QuickFilterBehavior, QuickFilterMatchMode, TreeDataKeyboardNavigationMode } from "../interfaces/gridOptions";
 import type { ColumnChangeSource } from "./events";
@@ -327,11 +327,15 @@ export type GridActionHeaderNavigate = {
 export type GridActionRowSelectSet = {
   type: "rowSelectSet";
   viewIdx: number;
+  // "replace" clears the row when it already is the whole selection; "set" leaves it selected.
   // "range" replaces with anchor..row (row-number gesture); "rangeAdd" unions it in (checkbox).
-  mode: "replace" | "toggle" | "range" | "rangeAdd";
+  mode: "replace" | "set" | "toggle" | "range" | "rangeAdd";
   /** Utility-cell activation keeps the cursor on the row-number/checkbox cell after row selection
    * replaces the cell range. */
   preserveFocus?: boolean;
+  /** Put the cell cursor on this cell (a click on a data cell with `enableClickSelection`). Wins
+   * over `preserveFocus`. */
+  focus?: CellPos;
   reason?: "mouse" | "keyboard";
 };
 

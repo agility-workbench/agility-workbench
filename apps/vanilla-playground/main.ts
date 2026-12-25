@@ -24,6 +24,7 @@ import { mountPinnedRowsDemo } from "./demos/pinned-rows-demo";
 import { mountQuickFilterDemo } from "./demos/quick-filter-demo";
 import { mountResponsiveToolbarDemo } from "./demos/responsive-toolbar-demo";
 import { mountRowSelectionCheckboxDemo } from "./demos/row-selection-checkbox-demo";
+import { mountRowClickSelectionDemo } from "./demos/row-click-selection-demo";
 import { mountSavedViewsDemo } from "./demos/saved-views-demo";
 import { mountSelectionDemo } from "./demos/selection-demo";
 import { mountServerSideGroupingDemo } from "./demos/server-side-grouping-demo";
@@ -59,6 +60,7 @@ const PAGES: Array<{ id: string; label: string; mount: DemoMount }> = [
   { id: "highFrequency", label: "High-frequency updates", mount: mountHighFrequencyDemo },
   { id: "selection", label: "Selection & keyboard nav", mount: mountSelectionDemo },
   { id: "rowSelectionCheckboxes", label: "Row selection checkboxes", mount: mountRowSelectionCheckboxDemo },
+  { id: "rowClickSelection", label: "Row click selection", mount: mountRowClickSelectionDemo },
   { id: "visualStates", label: "Hover & visual states", mount: mountVisualStatesDemo },
   { id: "fullyThemed", label: "Fully themed grid", mount: mountFullyThemedDemo },
   { id: "grouping", label: "Row grouping", mount: mountGroupingDemo },

@@ -84,13 +84,13 @@ React and Angular expose `rowData` through their bindings; core integrations use
 | `clipboard` | `ClipboardOptions` | Not set (tab-delimited, no header row). `{ delimiter, copyHeaders, processCellForClipboard, processHeaderForClipboard, processCellFromClipboard }`; creation-only; see [Editing → Clipboard options](../examples/editing.mdx#clipboard-options) |
 | `columnSelection` | `boolean` | `true` |
 | `headerKeyboardNavigation` | `boolean` | `true` (`false` makes header sort/menu/selection mouse-only) |
-| `rowSelection` | `boolean \| RowSelectionOptions` | `false` (object form configures mode and the checkbox column) |
+| `rowSelection` | `boolean \| RowSelectionOptions` | `false` (object form configures mode, the checkbox column and `enableClickSelection`, which selects a row from a click anywhere on it) |
 | `isRowSelectable` | `(node) => boolean` | Not set (every row). `false` makes the row unselectable by every route — checkbox, Enter/Space, Shift ranges (skipped inside them), row numbers, select-all, `api.selectRowsById` — and paints its checkbox disabled. Selection only: the row stays navigable, editable and copyable. Rows already selected when it starts returning `false` are deselected; unloaded server-side rows count as selectable. Updatable at runtime |
 | `rowDragManaged` | `boolean` | `false` (a drop only fires `rowDragEnd`); `true` moves the rows with the `api.moveRows` rules — filters respected, an active sort cleared with the screen kept. Flat client-side data only. See [Row dragging](../examples/row-dragging.mdx) |
 | `rowDragMultiRow` | `boolean` | `false`; `true` drags every displayed selected row when a selected row is dragged |
 | `isRowDraggable` | `(node) => boolean` | Not set (every data row); `false` hides the row's grip and refuses the drag and the keyboard move |
 | `selectAllScope` | `"filtered" \| "page"` | `"filtered"` (select-all and `areAllRowsSelected` span the whole filtered set) |
-| `selectionPersistence` | `"clear" \| "keep"` | `"clear"` (row selection on filter/sort/quick-filter changes) |
+| `selectionPersistence` | `"clear" \| "keep"` | `"clear"` (row and cell selection on filter/sort/quick-filter changes) |
 | `selectAllRowsOnHeaderClick` | `boolean` | `false` |
 | `clearSelectionOnBodyClick` | `boolean` | `true` |
 | `highlightActiveCell` | `boolean` | `false` |

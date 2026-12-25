@@ -53,7 +53,7 @@ import { IColumnModel } from "../interfaces/iColumnModel";
 import { COLUMN_CHANGE_ACTION_TYPES, GridAction } from "../events/action";
 import { IRowModelOnAggregatesParams, IRowModelOnRowsParams } from "@grid/interfaces/iRowModelListener";
 import { IServerSideDataSource } from "../interfaces/serverSide";
-import { SelectionModel, SubtreeSelectionState } from "./selectionModel";
+import { CellSelectionAnchors, SelectionModel, SubtreeSelectionState } from "./selectionModel";
 import { resolveColSpan } from "../renderer/body/colSpan";
 import { CellEdit, cellStep, GridHistoryState, HistoryEntry, HistoryModel, HistorySortItem, HistoryStep } from "./historyModel";
 import { CellPos, CellRef, RowSelectionState, SelectionRange, SelectionSnapshot } from "../interfaces/selection";
@@ -388,6 +388,8 @@ export class GridCore implements IGridCore {
       isRowIdCheckable: (rowId) => this.isRowIdSelectAllCheckable(rowId),
       getLoadedCheckableRowIds: () => this.getLoadedSelectAllRowIds(),
       isRowNumberNavigable: () => this.options.rowSelection,
+      getViewIndexForRowId: (rowId) => this.getViewIndexForRowId(rowId),
+      keepsRowsOnCellFocus: () => this.options.rowSelection && this.options.rowSelectionOnClick,
       getPinnedRowCount: (position) => this.displayedPinnedRows[position].length,
       getPinnedRowNode: (position, rowIndex) =>
         this.displayedPinnedRows[position][rowIndex] ?? null,
@@ -583,6 +585,8 @@ export class GridCore implements IGridCore {
           ? "left"
           : options.rowSelection.checkboxColumnPinned)
         : "left",
+      rowSelectionOnClick: typeof options.rowSelection === "object"
+        && isTrue(options.rowSelection.enableClickSelection),
       cellSelection: options.cellSelection ?? true, // true | false | "text"
       rangeSelection: options.rangeSelection ?? true,
       fillHandle: options.fillHandle ?? true,
@@ -1435,7 +1439,7 @@ export class GridCore implements IGridCore {
   /**
    * Filter again after the application's external filter changed (`isExternalFilterPresent` /
    * `doesExternalFilterPass`). Same follow-ups as a column-filter change: the page follows
-   * `resetPageOn` ("filter") and clamps, the cell range clears, row selection follows
+   * `resetPageOn` ("filter") and clamps, the cell and row selection follow
    * `selectionPersistence`, and `filterChanged {source: "external"}` fires.
    */
   refreshExternalFilter(): void {
@@ -1443,10 +1447,11 @@ export class GridCore implements IGridCore {
       this.resolveExternalFilter();
       return;
     }
+    const cells = this.captureCellSelection();
     const range = this.pageRangeFor("filter");
     this.applyRowModelRequest(() => this.createRowModelRequest("filter", range, this.getInitialServerSideLoadRange()));
     this.clampPageToLastPage();
-    this.selectionModel.clearRange();
+    this.selectionModel.restoreCellSelection(cells);
     this.clearRowSelectionForFilterChange();
     this.emitSelectionChanged("model");
     this.emit("filterChanged", { source: "external", changedColIds: [], changedColInstanceIds: [] });
@@ -1987,10 +1992,11 @@ export class GridCore implements IGridCore {
   }
 
   private applyFilters(changedColIds: string[]) {
+    const cells = this.captureCellSelection();
     const range = this.pageRangeFor("filter");
     this.applyRowModelRequest(() => this.createRowModelRequest("filter", range, this.getInitialServerSideLoadRange()))
     if (this.rowModel.getType() !== "serverSide") this.clampPageToLastPage();
-    this.selectionModel.clearRange();
+    this.selectionModel.restoreCellSelection(cells);
     this.clearRowSelectionForFilterChange();
     this.emitSelectionChanged("model");
     this.emitColumnsChanged({ reason: "filter", ...this.columnsChangedIds(changedColIds) })
@@ -2053,11 +2059,12 @@ export class GridCore implements IGridCore {
       // page clamp, selection clear, filterChanged) apply.
       return;
     }
+    const cells = this.captureCellSelection();
     const range = this.pageRangeFor("quickFilter");
     this.applyRowModelRequest(() => this.createRowModelRequest("quickFilter", range, this.getInitialServerSideLoadRange()));
     // Server-side: the row count is provisional right after the purge (see clampPageToLastPage).
     if (this.rowModel.getType() !== "serverSide") this.clampPageToLastPage();
-    this.selectionModel.clearRange();
+    this.selectionModel.restoreCellSelection(cells);
     this.clearRowSelectionForFilterChange();
     this.emitSelectionChanged("model");
     this.emit("filterChanged", { source: "quickFilter", changedColIds: [], changedColInstanceIds: [] });
@@ -2235,13 +2242,14 @@ export class GridCore implements IGridCore {
   }
 
   // Shared tail of every user sort gesture (`setSortModel` and header-click `toggleSort`): apply
-  // the re-sort with the `resetPageOn`-resolved page range, clear the (positionally stale) cell
-  // range, honor `selectionPersistence` for row selection, and emit the sort signals. Sorting
+  // the re-sort with the `resetPageOn`-resolved page range, honor `selectionPersistence` for the
+  // cell and row selection, and emit the sort signals. Sorting
   // never changes the row count, so the keep-page path needs no clamp.
   private applySortRequest(changedColIds: string[]): void {
+    const cells = this.captureCellSelection();
     const range = this.pageRangeFor("sort");
     this.applyRowModelRequest(() => this.createRowModelRequest("sort", range, this.getInitialServerSideLoadRange()));
-    this.selectionModel.clearRange();
+    this.selectionModel.restoreCellSelection(cells);
     if (this.options.selectionPersistence !== "keep") this.selectionModel.clearRows();
     this.emitSelectionChanged("model");
     this.emitColumnsChanged({ reason: "sort", ...this.columnsChangedIds(changedColIds) });
@@ -2844,13 +2852,15 @@ export class GridCore implements IGridCore {
     const nextPinned = objectOptions?.checkboxColumnPinned === undefined
       ? "left"
       : objectOptions.checkboxColumnPinned;
+    const nextOnClick = isTrue(objectOptions?.enableClickSelection);
 
     const unchanged = this.options.rowSelection === nextEnabled
       && this.options.rowSelectionMode === nextMode
       && this.options.rowSelectionCheckboxes === nextCheckboxes
       && this.options.rowSelectionHeaderCheckbox === nextHeaderCheckbox
       && this.options.rowSelectionCheckboxColumnPinnable === nextPinnable
-      && this.options.rowSelectionCheckboxColumnPinned === nextPinned;
+      && this.options.rowSelectionCheckboxColumnPinned === nextPinned
+      && this.options.rowSelectionOnClick === nextOnClick;
     if (unchanged) return;
 
     this.options.rowSelection = nextEnabled;
@@ -2859,6 +2869,7 @@ export class GridCore implements IGridCore {
     this.options.rowSelectionHeaderCheckbox = nextHeaderCheckbox;
     this.options.rowSelectionCheckboxColumnPinnable = nextPinnable;
     this.options.rowSelectionCheckboxColumnPinned = nextPinned;
+    this.options.rowSelectionOnClick = nextOnClick;
 
     // Under a server-side select-all these are the loaded selected rows; single mode keeps the
     // first of them as an explicit selection (single mode never holds a select-all).
@@ -4768,6 +4779,32 @@ export class GridCore implements IGridCore {
     this.setAllRowsSelected(false, "api");
   }
 
+  // The cursor stays on its cell beside the selected rows. On a data cell with no row selected (the
+  // last one was just toggled off) it is an ordinary cell selection again, so copy has a target.
+  private placeCursorAfterRowSelect(cursor: CellPos): void {
+    if (this.columnModel.getLeaves()[cursor.colIdx]?.isLeadingUtilityColumn()) {
+      this.selectionModel.focusUtilityCell(cursor);
+    } else {
+      this.selectionModel.selectSingleCell(cursor.row, cursor.colIdx, cursor.rowPinned);
+    }
+  }
+
+  /** Whether a row-selection gesture on this body row would select anything (loaded rows only). */
+  isRowSelectableAtViewIndex(viewIdx: number): boolean {
+    const node = this.rowModel.getRowNodeAtViewIndex(viewIdx);
+    if (!node) return false;
+    const subtree = this.getRowSelectionTargetsAtViewIndex(viewIdx);
+    return subtree ? subtree.length > 0 : this.isNodeCheckable(node);
+  }
+
+  /**
+   * Whether the cursor rests on a data cell while rows, not cells, are selected
+   * (`enableClickSelection`). There is no range to show where it is, so it is always painted.
+   */
+  isDetachedCellCursor(): boolean {
+    return this.selectionModel.isDetachedCellCursor();
+  }
+
   isCellInActiveSelection(viewIdx: number, colIdx: number, rowId: string, colId: string, rowPinned?: "top" | "bottom"): boolean {
     return this.selectionModel.isCellInActiveSelection(viewIdx, colIdx, rowId, colId, rowPinned);
   }
@@ -5210,14 +5247,14 @@ export class GridCore implements IGridCore {
         break;
       }
       case "rowSelectSet":
-        const utilityFocus = action.preserveFocus ? this.selectionModel.getActiveCell() : null;
+        const cursor = action.focus ?? (action.preserveFocus ? this.selectionModel.getActiveCell() : null);
         this.selectionModel.toggleRow(
           action.viewIdx,
-          this.options.rowSelectionMode === "single" ? "replace" : action.mode,
+          this.options.rowSelectionMode === "single" && action.mode !== "set" ? "replace" : action.mode,
         );
-        if (utilityFocus) this.selectionModel.focusUtilityCell(utilityFocus);
+        if (cursor) this.placeCursorAfterRowSelect(cursor);
         this.emitSelectionChanged(action.reason ?? "mouse");
-        if (utilityFocus) this.emitFocusChanged(utilityFocus, action.reason ?? "mouse");
+        if (cursor) this.emitFocusChanged(cursor, action.reason ?? "mouse");
         break;
       case "rowSelectAll":
         this.setAllRowsSelected(action.selected, action.reason ?? "api");
@@ -5608,6 +5645,14 @@ export class GridCore implements IGridCore {
   // rows the app's isRowSelectable predicate now disables (their data may have changed under the
   // selection). Skipped on the server-side model, where an absent node just means "not loaded".
   // Group ids go too under groupSelectsChildren, which never stores a group row as itself.
+  // The cell selection to put back on its rows once a sort or filter has moved them: only under
+  // `selectionPersistence: "keep"`, and only client-side, where the rows are in place as soon as the
+  // request returns. Null = the change clears it.
+  private captureCellSelection(): CellSelectionAnchors | null {
+    if (this.options.selectionPersistence !== "keep" || this.rowModel.getType() !== "clientSide") return null;
+    return this.selectionModel.captureCellSelection();
+  }
+
   // A filter / quick-filter change discards the row selection per `selectionPersistence`. A
   // server-side select-all ends either way: its "all" was the old query's rows, and carrying it
   // over would silently select rows the user never saw. ("keep" keeps explicit ids only.)

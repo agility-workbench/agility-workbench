@@ -503,6 +503,10 @@ export class HeaderInteractionHandler {
     // route moves it; that also spares a cell selection the menu action may be about.
     if ((e.target as HTMLElement | null)?.closest(".pte-hcell-menu-btn")) return;
     const core = this.params.core;
+    // A sort gesture under `selectionPersistence: "keep"` moves the cell selection with its rows;
+    // taking the cursor to the header would drop it before the sort runs.
+    const sorts = e.shiftKey || !!(e.target as HTMLElement | null)?.closest(".pte-hcell-sort");
+    if (sorts && core.options.selectionPersistence === "keep" && core.getActiveCell()) return;
     const col = core.getColumnModel().getById(header.id);
     if (!col) return;
     const colIdx = core.getColumnModel().getLeaves().findIndex(l => l.instanceID === col.instanceID);

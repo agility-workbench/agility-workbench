@@ -21,6 +21,7 @@ import { PinnedRowsDemoComponent } from "./pinned-rows-demo.component";
 import { QuickFilterDemoComponent } from "./quick-filter-demo.component";
 import { ResponsiveToolbarDemoComponent } from "./responsive-toolbar-demo.component";
 import { RowSelectionCheckboxDemoComponent } from "./row-selection-checkbox-demo.component";
+import { RowClickSelectionDemoComponent } from "./row-click-selection-demo.component";
 import { SavedViewsDemoComponent } from "./saved-views-demo.component";
 import { SelectionDemoComponent } from "./selection-demo.component";
 import { ServerSideGroupingDemoComponent } from "./server-side-grouping-demo.component";
@@ -53,6 +54,7 @@ const PAGES = [
   { id: "highFrequency", label: "High-frequency updates" },
   { id: "selection", label: "Selection & keyboard nav" },
   { id: "rowSelectionCheckboxes", label: "Row selection checkboxes" },
+  { id: "rowClickSelection", label: "Row click selection" },
   { id: "visualStates", label: "Hover & visual states" },
   { id: "fullyThemed", label: "Fully themed grid" },
   { id: "grouping", label: "Row grouping" },
@@ -117,6 +119,7 @@ type PageId = (typeof PAGES)[number]["id"];
     QuickFilterDemoComponent,
     ResponsiveToolbarDemoComponent,
     RowSelectionCheckboxDemoComponent,
+    RowClickSelectionDemoComponent,
     SavedViewsDemoComponent,
     SelectionDemoComponent,
     ServerSideGroupingDemoComponent,
@@ -174,6 +177,9 @@ type PageId = (typeof PAGES)[number]["id"];
         }
         @case ("rowSelectionCheckboxes") {
           <row-selection-checkbox-demo />
+        }
+        @case ("rowClickSelection") {
+          <row-click-selection-demo />
         }
         @case ("visualStates") {
           <visual-states-demo />

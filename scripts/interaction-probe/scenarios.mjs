@@ -778,6 +778,57 @@ export const SCENARIOS = [
     },
   },
 
+  /* ------------------------------------------------------------ row click selection --------- */
+  // Finding #110: a press anywhere on a row selects it, the cell cursor and drag ranges staying.
+  {
+    name: "row-click-selection",
+    config: { columns: "flat", editing: true },
+    host: [1300, 600],
+    async run(t) {
+      const CTRL = 2, SHIFT = 8;
+      const rows = async () => (await t.api("api.getSelection().selectedRowIds")).slice().sort();
+      const range = async () => {
+        const { range: r } = await t.api("api.getSelection()");
+        return r && [r.rowStart, r.rowEnd, r.colStart, r.colEnd];
+      };
+      const at = (row, col) => t.q("cellPoint", row, col);
+      await t.api("api.updateGridOptions({ rowSelection: { enableClickSelection: true } })");
+      await t.settle();
+      await t.step("click-toggle-range", async () => {
+        await t.page.click(await at(1, 3));
+        t.expectEqual(await rows(), ["r2"], "a click selects its row");
+        await t.page.click(await at(3, 4), { modifiers: CTRL });
+        t.expectEqual(await rows(), ["r2", "r4"], "Ctrl+click adds a row");
+        await t.page.click(await at(5, 3), { modifiers: SHIFT });
+        t.expectEqual(await rows(), ["r4", "r5", "r6"], "Shift+click selects from the last picked row");
+        t.expectEqual(await t.page.evaluate("String(getSelection())"), "", "no page text is selected");
+      });
+      await t.step("cursor-keeps-rows", async () => {
+        await t.page.press("ArrowDown");
+        await t.page.press("ArrowDown");
+        t.expectEqual(await rows(), ["r4", "r5", "r6"], "arrows keep the selected rows");
+        t.expectEqual((await focused(t))?.rowId, "r8", "and move the cursor");
+        t.expectEqual(await t.page.evaluate("document.querySelectorAll('.pte-active-cell').length"), 1, "the cursor is drawn");
+        await t.page.press(" ");
+        t.expectEqual(await rows(), ["r4", "r5", "r6", "r8"], "Space adds the cursor's row");
+      });
+      await t.step("drag-selects-cells", async () => {
+        await t.page.drag(await at(1, 3), await at(3, 4), { steps: 8 });
+        await t.settle();
+        t.expectEqual(await rows(), [], "a drag replaces the rows");
+        t.expectEqual(await range(), [1, 3, 3, 4], "with the dragged cell range");
+      });
+      await t.step("cell-selection-off", async () => {
+        await t.api("api.updateGridOptions({ cellSelection: false })");
+        await t.settle();
+        await t.page.click(await at(2, 3));
+        await t.page.click(await at(4, 3), { modifiers: SHIFT });
+        t.expectEqual(await rows(), ["r3", "r4", "r5"], "rows select without a cell cursor");
+        t.expectEqual(await t.page.evaluate("String(getSelection())"), "", "Shift+click selects no page text");
+      });
+    },
+  },
+
   /* -------------------------------------------------------------- drag auto-scroll ---------- */
   // Finding #94: the range and fill drags scroll the body (and the centre section) while the
   // pointer is held near or past an edge, and keep extending to the cells the scroll brings in.

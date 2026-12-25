@@ -65,7 +65,22 @@ export class BodyMenuOpener {
 
     e.preventDefault();
 
-    if (!this.params.core.isCellInActiveSelection(viewIdx, colIdx, rowId, colId, rowPinned)) {
+    const core = this.params.core;
+    const isDataCell = !isSelectableRowNumber && !isSelectableCheckbox;
+    const clickSelectsRows = core.options.rowSelection && core.options.rowSelectionOnClick;
+    if (core.isCellInActiveSelection(viewIdx, colIdx, rowId, colId, rowPinned)) {
+      // The menu acts on the selection the pointer landed in.
+    } else if (clickSelectsRows && isDataCell) {
+      // As with a left click, the row is what gets selected; a row that cannot be is left to an
+      // ordinary cell selection, which replaces the selected rows so the menu never acts on them.
+      if (!rowPinned && core.isRowSelectableAtViewIndex(viewIdx)) {
+        core.dispatch({
+          type: "rowSelectSet", viewIdx, mode: "set", focus: { row: viewIdx, colIdx }, reason: "mouse",
+        });
+      } else {
+        core.dispatch({ type: "rangeSelectSet", viewIdx, colIdx, rowPinned, mode: "start" });
+      }
+    } else {
       this.params.core.dispatch({ type: "focusSet", viewIdx, colIdx, rowPinned, reason: "mouse" });
       if (isSelectableRowNumber && !rowPinned) {
         // A row-number context menu must operate on row data, never on the internal utility cell.
